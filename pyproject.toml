@@ -5,10 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "gpuggs"
 version = "0.1.0"
-description = "Simulation engine for GPU queues: the core of GPuggs, a GPU economics and capacity planning simulator"
+description = "GPU economics simulator: when does buying, renting, rescheduling or optimizing GPUs become worthwhile?"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 dependencies = []
+
+[project.scripts]
+gpuggs = "gpuggs.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-xdist>=3", "hypothesis>=6", "ruff>=0.6"]

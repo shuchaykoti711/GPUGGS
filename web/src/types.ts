@@ -80,11 +80,13 @@ export type ToWorker =
   | { type: 'init'; base: string; wheel: string; outcomes: string; example: string }
   | { type: 'scenario'; id: number; scenario: string; marginal: number | null }
   | { type: 'log'; file: File }
+  | { type: 'report'; format: 'html' | 'md' }
 
 export type FromWorker =
   | { type: 'ready' }
   | { type: 'failed'; message: string }
   | { type: 'log'; info: LogInfo }
+  | { type: 'report'; format: 'html' | 'md'; text: string }
   | { type: 'invalid'; id: number; message: string }
   | { type: 'view'; id: number; view: View }
   | { type: 'progress'; id: number; fraction: number; running: boolean }

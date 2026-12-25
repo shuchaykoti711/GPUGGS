@@ -39,6 +39,15 @@ export function assignColors(before: Record<string, number>, options: View['opti
 }
 export const colorOf = (colors: Record<string, number>, id: string) => (colors[id] ? `var(--series-${colors[id]})` : 'var(--series-keep)')
 
+/** Save text as a file through the browser. Nothing is uploaded. */
+export function download(name: string, type: string, text: string) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([text], { type }))
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+}
+
 /** Accepts a saved scenario file. The engine checks the fields; this only checks that it is one. */
 export function readScenario(text: string): Scenario {
   let data: unknown

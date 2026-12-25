@@ -21,7 +21,12 @@ Open-source GPU economics simulator. Python engine plus a static web app that ru
 - Plain, short code. No em dashes in code, docs or UI text. No emojis.
 - Scope is frozen to docs/spec.md. Put other ideas in docs/later.md.
 
+## Repository
+- No README. Usage is in docs/usage.md.
+
 ## Commands
-- Python: `pip install -e '.[dev]'`, `pytest -q`, `ruff check .`
+- Python: `pip install -e '.[dev]'`, `pytest -q` (`-n auto` runs it in parallel), `ruff check .`
 - Web: `cd web && npm install && npm run dev`, `npm run build`, `npm test`
+- After changing the engine, study, bridge or default scenario: `python web/scripts/precompute.py`
+- CLI: `gpuggs check | run | report`
 - Backtest: `python studies/helios/run.py`

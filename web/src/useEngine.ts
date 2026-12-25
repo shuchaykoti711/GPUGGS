@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import example from './generated/example.json'
 import outcomes from './generated/outcomes.json?url'
 import wheel from './generated/gpuggs.whl?url'
+import { download } from './format'
 import type { FromWorker, LogInfo, Scenario, ToWorker, View } from './types'
 
 export const EXAMPLE = example.scenario as unknown as Scenario
@@ -19,6 +20,7 @@ export interface Engine {
   log: LogInfo | null
   readingLog: boolean
   readLog(file: File): void
+  report(format: 'html' | 'md'): void
 }
 
 export function useEngine(): Engine {
@@ -40,6 +42,7 @@ export function useEngine(): Engine {
     w.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (data.type === 'ready') return setStatus('ready')
       if (data.type === 'failed') { setStatus('failed'); return setFailure(data.message) }
+      if (data.type === 'report') return download(`gpuggs-report.${data.format}`, data.format === 'html' ? 'text/html' : 'text/markdown', data.text)
       if (data.type === 'log') { setLog(data.info); return setReadingLog(false) }
       if (data.id !== latest.current) return
       if (data.type === 'invalid') { setInvalid(data.message); setRunning(false) }
@@ -73,5 +76,8 @@ export function useEngine(): Engine {
     setReadingLog(true)
     worker.current?.postMessage({ type: 'log', file } satisfies ToWorker)
   }, [])
-  return { status, failure, view, stale, running, fraction, invalid, send, log, readingLog, readLog }
+  const report = useCallback((format: 'html' | 'md') => {
+    worker.current?.postMessage({ type: 'report', format } satisfies ToWorker)
+  }, [])
+  return { status, failure, view, stale, running, fraction, invalid, send, log, readingLog, readLog, report }
 }

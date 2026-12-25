@@ -299,5 +299,6 @@ def prepare(log: RawLog, gpus: int, partition: str | None = None) -> Ready:
                "gpu_hours_kept": round(work(fits) / 3600, 1), "gpu_hours_dropped_share": round(share, 4),
                "first": iso(first), "last": iso(last),
                "full_weeks": weeks, "users": len({r.user for r in fits}), "partition": partition, "peak_gpus": log.peak(partition),
-               "estimates_from_limits": from_limits, "estimates_from_history": len(fits) - from_limits, "warnings": warnings}
+               "estimates_from_limits": from_limits, "estimates_from_history": len(fits) - from_limits, "warnings": warnings,
+               "hash": sha256(repr([(r.submit, r.start, r.runtime, r.gpus, r.limit) for r in fits]).encode()).hexdigest()[:12]}
     return Ready(records, Log(tuple(r.job for r in records), origin, weeks), has_starts, from_limits < len(fits), quality)

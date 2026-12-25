@@ -10,6 +10,7 @@ from typing import NamedTuple
 from .demand import MIN_WEEKS
 from .importer import ImportProblem, RawLog, prepare, read_log
 from .reliability import EXAMPLE, grade
+from .report import render
 from .scenario import DEFAULT, Scenario, ScenarioError, parse
 from .study import FIRST_BATCH, Log, Outcome, Study
 
@@ -87,6 +88,10 @@ class Session:
 
     def view(self) -> str:
         return json.dumps(view(self.study, self.checked), allow_nan=False)
+
+    def report(self, form: str) -> str:
+        """The results so far as html or md."""
+        return render(self.study.scenario, view(self.study, self.checked), form)
 
 
 def advice(reliability: dict, weeks: int | None) -> str:

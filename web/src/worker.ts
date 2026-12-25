@@ -77,6 +77,10 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     }
     return
   }
+  if (data.type === 'report') {
+    if (session) post({ type: 'report', format: data.format, text: session.report(data.format) })
+    return
+  }
   if (data.type === 'log') {
     current = -1   // stop the running simulation
     try {

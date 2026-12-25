@@ -1,0 +1,120 @@
+import json
+from html.parser import HTMLParser
+
+import pytest
+from logs import csv_text, history
+
+from gpuggs import __version__
+from gpuggs.bridge import Session
+from gpuggs.cli import main
+from gpuggs.scenario import DEFAULT
+
+NASTY = '<script>alert(1)</script> | *x* [a](http://b)'
+
+
+def raw(**changes):
+    return json.loads(json.dumps(DEFAULT)) | {"replicates": 2, "demand": DEFAULT["demand"][1:4]} | changes
+
+
+def session(data, log=None):
+    s = Session()
+    if log:
+        assert json.loads(s.read_log(log))["error"] is None
+    assert json.loads(s.set_scenario(json.dumps(data)))["error"] is None
+    s.begin(2)
+    while s.step():
+        pass
+    return s
+
+
+class Tags(HTMLParser):
+    def __init__(self, text):
+        super().__init__()
+        self.tags, self.links = [], []
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append(tag)
+        self.links += [v for k, v in attrs if k in ("src", "href")]
+
+
+@pytest.fixture(scope="module")
+def example():
+    s = session(raw())
+    return s, json.loads(s.view()), s.report("html"), s.report("md")
+
+
+def test_both_formats_have_everything(example):
+    s, view, html, md = example
+    k = view["v_grid"].index(1)
+    for text in (html, md):
+        for part in (view["answer"][k].replace("'", "&#x27;") if text is html else view["answer"][k],
+                     "Under what future demand", "2026-12-24", "exploration only", "Safest option", "What would change the answer",
+                     "Limits", __version__, "Seed", s.study.scenario.input_hash, "Rent after 24 h", "Cannot carry this demand"):
+            assert part in text, part
+
+
+def test_html_is_self_contained(example):
+    tags = Tags(example[2])
+    assert example[2].startswith("<!doctype html>") and "script" not in tags.tags and not tags.links
+    assert tags.tags.count("table") >= 4
+
+
+def test_text_from_files_is_escaped():
+    demand = [{"name": NASTY, "multiplier": 1}]
+    s = session(raw(name=NASTY, demand=demand, prices_as_of=NASTY))
+    html, md = s.report("html"), s.report("md")
+    assert "script" not in Tags(html).tags and "&lt;script&gt;" in html
+    assert "<script>" not in md and "[a](" not in md
+    tables = [line for line in md.splitlines() if line.startswith("|")]
+    # An unescaped bar would add a column. Input tables have 3 bars per row, result tables 11.
+    assert {line.replace("\\|", "").count("|") for line in tables} == {3, 11}
+
+
+def test_no_dollar_advice_without_support():
+    log = csv_text(*history(days=60), columns=("submit", "runtime_s", "gpus"))
+    md = session(raw(workload={"kind": "import"}), log).report("md")
+    assert "Not supported" in md and "does not support dollar advice" in md
+    assert "Net benefit" not in md and "Safest option" not in md and "Mean wait" in md
+
+
+def files(tmp_path, data=None, log=None):
+    scenario, jobs = tmp_path / "scenario.json", tmp_path / "jobs.csv"
+    scenario.write_text(json.dumps(data or raw()))
+    jobs.write_text(log or csv_text(*history()))
+    return str(scenario), str(jobs)
+
+
+def test_cli_check(tmp_path, capsys):
+    _, jobs = files(tmp_path)
+    assert main(["check", jobs, "--gpus", "8"]) == 0
+    out = capsys.readouterr().out
+    assert "Supported by past queues" in out and "does not prove a purchase will help" in out and "rows used" in out
+
+
+def test_cli_run_matches_the_session(tmp_path, capsys, example):
+    scenario, _ = files(tmp_path)
+    assert main(["run", scenario]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert got["scenarios"] == example[1]["scenarios"] and got["input_hash"] and got["version"] == __version__
+
+
+def test_cli_report_writes_the_format_of_the_file_name(tmp_path, capsys):
+    scenario, jobs = files(tmp_path, raw(workload={"kind": "import"}))
+    html, md = tmp_path / "r.html", tmp_path / "r.md"
+    assert main(["report", scenario, "--jobs", jobs, "-o", str(html)]) == 0
+    assert main(["report", scenario, "--jobs", jobs, "-o", str(md)]) == 0
+    assert html.read_text().startswith("<!doctype html>") and md.read_text().startswith("# ")
+
+
+@pytest.mark.parametrize("args,words", [
+    (["check", "missing.csv", "--gpus", "8"], "missing.csv"), (["check", "{jobs}", "--gpus", "1"], "GPU-hours"),
+    (["run", "missing.json"], "missing.json"), (["run", "{imported}"], "--jobs"), (["run", "{bad}"], "pool.gpus")])
+def test_cli_errors_are_one_clear_line(tmp_path, capsys, args, words):
+    _, jobs = files(tmp_path)
+    imported, bad = tmp_path / "i.json", tmp_path / "b.json"
+    imported.write_text(json.dumps(raw(workload={"kind": "import"})))
+    bad.write_text(json.dumps(raw(pool={"gpus": -1, "policy": "easy"})))
+    assert main([a.format(jobs=jobs, imported=imported, bad=bad) for a in args]) == 2
+    err = capsys.readouterr().err.strip()
+    assert words in err and "Traceback" not in err and len(err.splitlines()) == 1

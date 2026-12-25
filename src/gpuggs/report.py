@@ -1,0 +1,143 @@
+"""One report, as self-contained HTML or as Markdown. Both are drawn from the same blocks."""
+from __future__ import annotations
+
+import re
+from html import escape
+
+from . import __version__
+from .scenario import Scenario
+from .study import demand_words
+
+QUESTION = "Under what future demand does buying, renting, rescheduling or optimizing GPUs become worthwhile?"
+STYLE = """body{font:15px/1.5 system-ui,sans-serif;color:#191919;background:#fff;max-width:900px;margin:32px auto;padding:0 16px}
+h1{font-size:24px}h2{font-size:18px;margin-top:32px}h3{font-size:15px;margin-top:24px}.answer{font-size:19px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 12px;border-bottom:1px solid #ddd;white-space:nowrap;font-weight:400}
+th:first-child,td:first-child{text-align:left;padding-left:0}.facts th,.facts td{text-align:left;white-space:normal}thead th{color:#5f5f5f}
+@media(prefers-color-scheme:dark){body{color:#efefef;background:#191919}th,td{border-color:#383838}thead th{color:#a6a6a6}}"""
+
+
+def money(x: float) -> str:
+    return f"{'-' if round(x) < 0 else ''}${abs(round(x)):,}"
+
+
+def _inputs(s: Scenario, view: dict) -> list[list[str]]:
+    raw, own, cloud, q = s.raw, s.raw["ownership"], s.raw["cloud"], view["quality"]
+    kind = "example" if raw.get("prices_are_example") else "set by the user"
+    if q:
+        jobs = f"Imported log, {q['rows_kept']:,} jobs, {q['first']} to {q['last']}"
+        jobs += f", partition {q['partition']}" if q["partition"] else ""
+    else:
+        w = raw["workload"]
+        jobs = (f"Synthetic, {w['load']:.0%} load, median runtime {w['median_runtime_h']:g} h, sigma {w['sigma']:g}, "
+                f"at most {w['max_runtime_h']:g} h")
+    optimize = [f"{o.label}: {o.hours:g} engineering hours at ${o.wage:g} an hour" for o in s.options if o.kind == "optimize"]
+    return [["Workload", jobs], ["Pool", f"{s.gpus} GPUs, policy {s.policy}"],
+            ["Value of an hour", f"${s.v:,g} per job-hour of earlier results"],
+            ["Prices", f"{kind}, as of {raw['prices_as_of']}"],
+            ["Owned GPU", f"${own['price']:,g} with {own['resale_share']:.0%} resale, ${own['yearly_cost']:,g} a year to run, "
+                          f"{own['discount_rate']:.1%} discount rate, {own['years']} years: ${s.gpu_month:,.2f} a month"],
+            ["Cloud", f"${cloud['price_per_gpu_hour']:,.2f} per GPU-hour, ${cloud['fee_per_job']:,.2f} per job, "
+                      f"{cloud['provision_min']:g} minutes to start"],
+            *(["Optimization", x] for x in optimize),
+            ["Induced demand", f"on, elasticity {s.elasticity:g} (experimental)" if s.elasticity else "off"]]
+
+
+def _table(d: dict, k: int, dollars: bool) -> tuple:
+    over = d["overloaded"]
+    head = ["Option", *([] if not dollars else ["Total cost / month"] if over else ["Net benefit / month"]),
+            *(["Cash / month"] if dollars else []), "Mean wait", "Mean turnaround", "Cloud GPU-hours / month",
+            *(["Pays off", "10th percentile", "Mean of worst tenth"] if dollars and not over else []), "Load"]
+    rows = []
+    for r in d["options"]:
+        name = r["id"] + (" (best)" if dollars and r["id"] == d["cells"][k]["best"] else "")
+        if not (r["carries"] and r["by_v"]):
+            rows.append([name, "Cannot carry this demand", *[""] * (len(head) - 3), f"{r['load']:.0%}"])
+            continue
+        p = r["by_v"][k]
+        first = [money(p["total_cost"] if over else p["net"]), money(r["cash"])] if dollars else []
+        last = [f"{p['share_positive']:.0%}", money(p["p10"]), money(p["worst_tenth"])] if dollars and not over else []
+        if r["kind"] == "keep":
+            last = ["-"] * len(last)
+        rows.append([name, *first, f"{r['wait_h']:.2f} h", f"{r['turnaround_h']:.2f} h", f"{r['cloud_gpu_hours']:,.0f}", *last,
+                     f"{r['load']:.0%}"])
+    return "table", head, rows
+
+
+def blocks(s: Scenario, view: dict) -> list[tuple]:
+    k = min(range(len(s.v_grid)), key=lambda i: abs(s.v_grid[i] - s.v))
+    grade, q, dollars = view["reliability"], view["quality"], view["advice"] != "none"
+    answer = {"full": view["answer"][k],
+              "results": "The engine reproduces this pool only roughly, so there is no headline recommendation.",
+              "none": "This log does not support dollar advice."}[view["advice"]]
+    out = [("h1", f"GPuggs report: {s.name}"), ("p", QUESTION), ("answer", answer),
+           ("h2", "Reliability"), ("p", f"{grade['label']}. {grade['reason']}"), ("p", grade["note"])]
+    if q:
+        dropped = ", ".join(f"{name}: {n:,}" for name, n in q["dropped"].items()) or "none"
+        out.append(("ul", [f"{q['rows_kept']:,} of {q['rows_read']:,} rows used. Dropped rows: {dropped}. "
+                           f"{q['gpu_hours_dropped_share']:.1%} of GPU-hours dropped.", *q["warnings"]]))
+    out += [("h2", "Inputs"), ("table", ["Input", "Value"], _inputs(s, view)), ("h2", "Results")]
+    out.append(("p", f"Each option was simulated for {view['replicates']} separate years." + (
+        ' "Pays off" is the share of those years with a net benefit above zero, not a probability of the future.' if dollars else "")))
+    for d in view["scenarios"]:
+        words = demand_words(d["name"], d["multiplier"])
+        out.append(("h3", words[0].upper() + words[1:]))
+        if d["overloaded"]:
+            load = d["options"][0]["load"]
+            out.append(("p", f"The current pool is asked for {load:.0%} of its GPU-hours, so its queue would keep growing."
+                        + (" Options are ranked by total cost: cash plus the value of all turnaround hours." if dollars else "")))
+        out.append(_table(d, k, dollars))
+    if dollars:
+        safe = view["safest"][k]
+        words = "No listed option carries every scenario."
+        if safe["id"]:
+            words = (f"{safe['id']}. It carries every scenario and is never more than {money(safe['max_regret'])} a month "
+                     "behind the best option.")
+        out += [("h2", "Safest option"), ("p", words), ("h2", "What would change the answer"), ("ul", view["changes"][k])]
+    out += [("h2", "Limits"), ("ul", view["limits"]), ("h2", "Reproduce"),
+            ("table", ["Item", "Value"], [["GPuggs version", __version__], ["Seed", str(s.seed)], ["Input hash", s.input_hash],
+                                          *([["Log hash", q["hash"]]] if q else [])])]
+    return out
+
+
+def _html(items: list[tuple], title: str) -> str:
+    out = []
+    for kind, *body in items:
+        if kind == "ul":
+            out.append("<ul>" + "".join(f"<li>{escape(x)}</li>" for x in body[0]) + "</ul>")
+        elif kind == "table":
+            row = lambda cells, tag: "<tr>" + "".join(f"<{tag}>{escape(c)}</{tag}>" for c in cells) + "</tr>"
+            facts = ' class="facts"' if len(body[0]) == 2 else ""
+            out.append(f'<div class="scroll"><table{facts}><thead>{row(body[0], "th")}</thead><tbody>'
+                       + "".join(row(r, "td") for r in body[1]) + "</tbody></table></div>")
+        else:
+            out.append(f'<p class="answer">{escape(body[0])}</p>' if kind == "answer" else f"<{kind}>{escape(body[0])}</{kind}>")
+    return ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            f"<title>{escape(title)}</title><style>{STYLE}</style></head><body>\n" + "\n".join(out) + "\n</body></html>\n")
+
+
+def _plain(text: str) -> str:
+    """Markdown with nothing active in it."""
+    return re.sub(r"([\\`*_\[\]<>|#])", r"\\\1", re.sub(r"\s+", " ", text)).replace("\\<", "&lt;").replace("\\>", "&gt;")
+
+
+def _markdown(items: list[tuple]) -> str:
+    out = []
+    for kind, *body in items:
+        if kind == "ul":
+            out.append("\n".join(f"- {_plain(x)}" for x in body[0]))
+        elif kind == "table":
+            row = lambda cells: "| " + " | ".join(_plain(c) for c in cells) + " |"
+            out.append("\n".join([row(body[0]), "|" + " --- |" * len(body[0]), *map(row, body[1])]))
+        elif kind == "answer":
+            out.append(f"**{_plain(body[0])}**")
+        else:
+            out.append({"h1": "# ", "h2": "## ", "h3": "### ", "p": ""}[kind] + _plain(body[0]))
+    return "\n\n".join(out) + "\n"
+
+
+def render(s: Scenario, view: dict, form: str) -> str:
+    """form is html or md."""
+    items = blocks(s, view)
+    return _html(items, f"GPuggs report: {s.name}") if form == "html" else _markdown(items)

@@ -8,6 +8,7 @@ export interface Session {
   begin(replicates: number, marginal?: number | null): void
   step(): { toJs(): number[]; destroy(): void } | undefined
   view(): string
+  report(format: string): string
 }
 
 export function openSession(py: PyodideAPI, wheel: ArrayBuffer): Session {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { assignColors, gridIndex, readScenario } from './format'
+import { assignColors, download, gridIndex, rate, readScenario } from './format'
 import { WorkloadSource } from './importer'
 import { Inputs, NumberField } from './inputs'
 import { BacktestView, DecisionMap, MarginalView, Outcomes } from './results'
@@ -53,13 +53,7 @@ export function App() {
     document.documentElement.dataset.theme = next
     try { localStorage.setItem('gpuggs-theme', next) } catch { /* private window */ }
   }
-  const save = () => {
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(scenario, null, 2)], { type: 'application/json' }))
-    link.download = 'scenario.json'
-    link.click()
-    URL.revokeObjectURL(link.href)
-  }
+  const save = () => download('scenario.json', 'application/json', JSON.stringify(scenario, null, 2))
   const loadFile = async (file?: File) => {
     if (!file) return
     try { setScenario(readScenario(await file.text())); setFileProblem('') } catch (e) { setFileProblem((e as Error).message) }
@@ -122,6 +116,17 @@ export function App() {
             <h2 id="change-title">What would change the answer</h2>
             <ul className="plain-list">{view.changes[k].map((x) => <li key={x}>{x}</li>)}</ul>
           </section>}
+          <section aria-labelledby="report-title">
+            <h2 id="report-title">Report</h2>
+            <p className="note">Everything above at {rate(view.v_grid[k])} per hour, for every scenario, with inputs, limits and the seed to repeat it.</p>
+            <div className="row">
+              {(['html', 'md'] as const).map((f) => (
+                <button key={f} disabled={status !== 'ready' || engine.stale || !!engine.invalid} onClick={() => engine.report(f)}>
+                  Download {f === 'html' ? 'HTML' : 'Markdown'}
+                </button>
+              ))}
+            </div>
+          </section>
           <section aria-labelledby="limits-title">
             <h2 id="limits-title">Limits</h2>
             <ul className="plain-list">
