@@ -13,7 +13,8 @@ STYLE = """body{font:15px/1.5 system-ui,sans-serif;color:#191919;background:#fff
 h1{font-size:24px}h2{font-size:18px;margin-top:32px}h3{font-size:15px;margin-top:24px}.answer{font-size:19px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:6px 12px;border-bottom:1px solid #ddd;white-space:nowrap;font-weight:400}
-th:first-child,td:first-child{text-align:left;padding-left:0}.facts th,.facts td{text-align:left;white-space:normal}thead th{color:#5f5f5f}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+.facts th,.facts td{text-align:left;white-space:normal}thead th{color:#5f5f5f}
 @media(prefers-color-scheme:dark){body{color:#efefef;background:#191919}th,td{border-color:#383838}thead th{color:#a6a6a6}}"""
 
 
