@@ -34,3 +34,15 @@ Readings chosen where the spec left room, newest section last.
 - Results use only replicates finished for every option and scenario, so a partial run never compares options on different samples.
 - At most 8 options besides keep, one per validated color. An option keeps its color when others are removed.
 - Hatching marks overloaded cells. On phones the column note is dropped and the legend explains the hatching.
+
+## Import and reliability
+- Rows whose GPU-hours cannot be read count as average rows in the 10% rule. Jobs larger than the pool count as unusable.
+- Without start times, history estimates assume each job started when it was submitted. The log is graded Not supported anyway.
+- The first 28 days are skipped only when the pool runs backfill and some estimates come from history.
+- Weeks are counted from midnight before the first job to midnight after the last, so a 28 day log has 4 weeks. Under 1 week is refused. From 1 to 3 weeks, results are exploration only.
+- With no dollar advice, dollar views are hidden until the person chooses to explore.
+- User names become short hashes. A hash of a guessable name can be guessed, so this keeps names out of view rather than making the log anonymous. Nothing about users appears in reports.
+- Limits: 200 MB and 1,000,000 rows.
+
+## Repository
+- There is no README, at the owner's request. Usage is in docs/usage.md.

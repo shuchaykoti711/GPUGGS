@@ -38,7 +38,9 @@ export function App() {
   // Start using a log as soon as it is read, unless a partition must be picked first.
   const { log } = engine
   useEffect(() => {
-    if (log?.error === null) setScenario((x) => ({ ...x, workload: { kind: 'import' } }))
+    if (!log) return
+    const usable = log.error === null && log.partitions.length === 1
+    setScenario((x) => (usable ? { ...x, workload: { kind: 'import' } } : { ...x }))   // a new object runs again
     setExplore(false)
   }, [log])
   const synthetic = useRef(EXAMPLE.workload)
@@ -94,7 +96,8 @@ export function App() {
       <main>
         <div className="answer">
           <p className="line">
-            {view.advice === 'full' ? view.answer[k]
+            {engine.stale && !engine.invalid && view.advice !== 'none' ? 'Simulating your inputs.'
+              : view.advice === 'full' ? view.answer[k]
               : view.advice === 'results' ? 'The engine reproduces this pool only roughly, so there is no headline recommendation. Read the results below with care.'
                 : 'This log does not support dollar advice.'}
           </p>
@@ -109,7 +112,7 @@ export function App() {
           </fieldset>
           <Progress engine={engine} />
         </div>
-        {engine.invalid && <p className="notice bad" role="alert">These inputs cannot be used: {engine.invalid}. The results below are from the last valid inputs.</p>}
+        {engine.invalid && <p className="notice bad" role="alert">These inputs cannot be used: {engine.invalid.replace(/\.$/, '')}. The results below are from the last valid inputs.</p>}
         <div className={engine.stale && !engine.invalid ? 'results stale' : 'results'} aria-busy={engine.stale}>
           {dollars && <><DecisionMap view={view} k={k} demand={s.name} colors={colors} onSelect={(d, v) => { setDemand(d); setScenario({ ...scenario, v }) }} />
           <Outcomes view={view} s={s} k={k} colors={colors} />

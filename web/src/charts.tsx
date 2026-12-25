@@ -70,8 +70,8 @@ export function BacktestChart({ windows }: { windows: Reliability['windows'] }) 
     y: { label: null, domain: rows.map((w) => w.day), tickSize: 0 },
     marks: [
       Plot.link(rows, { x1: 'recorded_h', x2: 'simulated_h', y: 'day', stroke: 'var(--axis)', strokeWidth: 2 }),
-      Plot.dot(points.filter((p) => p.kind === 'Recorded'), { x: 'wait', y: 'day', r: 6, fill: 'var(--ink)', stroke: 'var(--page)', strokeWidth: 2 }),
-      Plot.dot(points.filter((p) => p.kind === 'Simulated'), { x: 'wait', y: 'day', r: 6, fill: 'var(--page)', stroke: 'var(--accent)', strokeWidth: 3 }),
+      Plot.dot(points.filter((p) => p.kind === 'Recorded'), { x: 'wait', y: 'day', r: 4, fill: 'var(--ink)' }),
+      Plot.dot(points.filter((p) => p.kind === 'Simulated'), { x: 'wait', y: 'day', r: 7, fill: 'none', stroke: 'var(--accent)', strokeWidth: 2.5 }),
       Plot.tip(points, Plot.pointer({ x: 'wait', y: 'day', title: (p) => `28 days from ${p.day}\n${p.kind}: ${p.wait.toFixed(2)} h\nOff by ${p.factor.toFixed(2)}x, ${p.jobs} jobs`, fill: 'var(--surface)', stroke: 'var(--axis)' })),
     ],
   })
