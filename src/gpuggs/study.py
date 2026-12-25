@@ -71,6 +71,8 @@ class Study:
     def __init__(self, scenario: Scenario, log: Log | None = None):
         if scenario.imported and log is None:
             raise ValueError("this scenario needs an imported log")
+        if scenario.imported and log.weeks < 1:
+            raise ValueError("The log covers less than one full week. Export at least 4 weeks.")
         self.scenario, self.log = scenario, log if scenario.imported else None
         self.outcomes: dict[tuple, Outcome] = {}
         self.responses: dict[tuple, tuple[float, bool]] = {}

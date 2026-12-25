@@ -9,7 +9,7 @@ import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from gpuggs.bridge import Session, dump, undump, view
+from gpuggs.bridge import SYNTHETIC, Session, dump, undump, view
 from gpuggs.scenario import DEFAULT, parse
 from gpuggs.study import Study
 
@@ -51,6 +51,6 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(PARTS) as pool:
         rows = sorted((row for part_rows in pool.map(part, range(PARTS)) for row in part_rows), key=lambda x: (x[1], str(x[0]), x[2]))
     study.outcomes = undump(rows)
-    write(WEB / "src/generated/example.json", {"scenario": DEFAULT, "view": view(study)})
+    write(WEB / "src/generated/example.json", {"scenario": DEFAULT, "view": view(study, SYNTHETIC)})
     write(WEB / "src/generated/outcomes.json", rows)
     write(WEB / "test/parity.json", parity())

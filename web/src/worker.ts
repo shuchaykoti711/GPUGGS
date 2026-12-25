@@ -3,6 +3,7 @@ import type { FromWorker, ToWorker } from './types'
 
 const post = (message: FromWorker) => self.postMessage(message)
 const BATCH = 10
+const MAX_BYTES = 200e6   // the engine has the same limit in characters
 let session: Session | null = null
 let current = 0
 
@@ -73,6 +74,17 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       post({ type: 'ready' })
     } catch (error) {
       post({ type: 'failed', message: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
+  if (data.type === 'log') {
+    current = -1   // stop the running simulation
+    try {
+      await ready
+      if (data.file.size > MAX_BYTES) throw new Error(`The file is over the limit of ${MAX_BYTES / 1e6} MB. Export a shorter period.`)
+      post({ type: 'log', info: JSON.parse(session!.read_log(await data.file.text())) })
+    } catch (error) {
+      post({ type: 'log', info: { error: error instanceof Error ? error.message : String(error) } })
     }
     return
   }

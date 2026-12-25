@@ -127,7 +127,7 @@ Use argparse. File access lives only in cli.py. The scenario JSON is the same ob
 - Python and the browser give the same result for the same scenario and seed. Test this by running the engine through Pyodide in Node.
 - The example lab shows results before Pyodide loads, and changing v never triggers a simulation.
 - A Slurm export and a CSV both import, and a broken file explains what is wrong.
-- The README lets a new user run the app, the CLI and the Helios study.
+- docs/usage.md lets a new user run the app, the CLI and the Helios study.
 
 ## Claims the product must not make
 That it predicts purchase returns, finds the optimal purchase, or is validated for capacity changes. Public data had only 9 clean capacity changes, too few to test that.

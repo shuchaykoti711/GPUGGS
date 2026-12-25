@@ -10,7 +10,7 @@ export type Workload =
       kind: 'synthetic'; load: number; median_runtime_h: number; sigma: number; max_runtime_h: number
       gpu_mix: [number, number][]; users: number; padding: [number, number]
     }
-  | { kind: 'import' }
+  | { kind: 'import'; partition?: string }
 
 /** The same JSON object the CLI reads. src/gpuggs/scenario.py checks it. */
 export interface Scenario {
@@ -46,6 +46,22 @@ export interface Cell { v: number; best: string | null; runner_up: string | null
 export interface DemandView { name: string; multiplier: number; overloaded: boolean; options: Row[]; cells: Cell[] }
 export interface Marginal { gpu: number; load: number; carries: boolean; net_by_v: number[] | null }
 
+export interface Reliability {
+  grade: 'supported' | 'caution' | 'not_supported' | 'example'; label: string; reason: string; note: string
+  median_factor: number | null; median_zero_factor: number | null
+  windows: { begin: number; jobs: number; recorded_h: number; simulated_h: number; factor: number; zero_factor: number }[]
+}
+
+export interface Quality {
+  format: string; rows_read: number; rows_kept: number; dropped: Record<string, number>; gpu_hours_kept: number
+  gpu_hours_dropped_share: number; first: string; last: string; full_weeks: number; users: number; peak_gpus: number | null
+  estimates_from_limits: number; estimates_from_history: number; warnings: string[]
+}
+
+export type LogInfo =
+  | { error: string }
+  | { error: null; format: string; rows_read: number; partitions: { name: string; jobs: number; gpu_hours: number; peak_gpus: number | null }[] }
+
 export interface View {
   options: { id: string; kind: OptionInput['kind'] }[]
   v_grid: number[]; v: number; replicates: number; replicates_planned: number; gpu_month: number
@@ -53,16 +69,22 @@ export interface View {
   safest: { v: number; id: string | null; max_regret: number | null; regrets: Record<string, number> }[]
   answer: string[]; changes: string[][]
   marginal: Record<string, Marginal[]>
+  reliability: Reliability; quality: Quality | null
+  /** full: headline. results: dollars, no headline. none: no dollars unless the person asks to explore. */
+  advice: 'full' | 'results' | 'none'
+  limits: string[]
   policy_information: string; first_batch: number; simulations: number
 }
 
 export type ToWorker =
   | { type: 'init'; base: string; wheel: string; outcomes: string; example: string }
   | { type: 'scenario'; id: number; scenario: string; marginal: number | null }
+  | { type: 'log'; file: File }
 
 export type FromWorker =
   | { type: 'ready' }
   | { type: 'failed'; message: string }
+  | { type: 'log'; info: LogInfo }
   | { type: 'invalid'; id: number; message: string }
   | { type: 'view'; id: number; view: View }
   | { type: 'progress'; id: number; fraction: number; running: boolean }

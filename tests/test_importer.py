@@ -1,0 +1,144 @@
+import pytest
+from logs import HEADER, T0, clock, csv_text, history, slurm
+
+from gpuggs.importer import ImportProblem, gpus_in, prepare, read_log, seconds_of_limit
+
+
+def row(**changes):
+    r = dict(id="1", user="ann", part="gpu", submit=clock(0), eligible=clock(60), start=clock(120), end=clock(720), elapsed="600",
+             limit="01:00:00", state="COMPLETED", tres="cpu=4,gres/gpu=2") | changes
+    return "|".join(r.values())
+
+
+def slurm_rows(*rows):
+    return read_log("\n".join([HEADER, *rows]))
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("cpu=4,gres/gpu=2,mem=1G", 2), ("gres/gpu:a100=3,gres/gpu=3", 3), ("gres/gpu:a100=1,gres/gpu:v100=2", 3),
+    ("cpu=4", 0), ("", 0), ("gres/gpumem=40G,gres/gpuutil=5", 0)])
+def test_gpus_are_never_counted_twice(text, expected):
+    assert gpus_in(text) == expected
+
+
+@pytest.mark.parametrize("text,expected", [("01:00:00", 3600), ("2-03:04:05", 183845), ("30:00", 1800), ("UNLIMITED", None),
+                                           ("Partition_Limit", None), ("", None), ("junk", None)])
+def test_time_limits(text, expected):
+    assert seconds_of_limit(text) == expected
+
+
+def test_queueing_starts_at_eligible_and_falls_back_to_submit():
+    log = slurm_rows(row(), row(eligible="Unknown"))
+    assert [r.start - r.submit for r in log.rows] == [60, 120]
+    assert (log.rows[0].runtime, log.rows[0].gpus, log.rows[0].limit) == (600, 2, 3600)
+
+
+def test_drops_are_counted_by_reason_and_failed_jobs_are_kept():
+    log = slurm_rows(row(), row(state="FAILED"), row(state="CANCELLED by 12"), row(state="TIMEOUT"),
+                     row(tres="cpu=1"),
+                     row(start="Unknown", elapsed="0", state="CANCELLED"), row(state="RUNNING", end="Unknown", elapsed="0"),
+                     row(elapsed="0"),
+                     row(id="7.batch"))
+    assert len(log.rows) == 4 and log.read == 9
+    assert log.dropped == {"no GPUs": 1, "never started": 1, "still running": 1, "zero runtime": 1, "job step": 1}
+
+
+def test_user_names_do_not_survive_import():
+    log = slurm_rows(row(), row(), row(user="bob"))
+    users = [r.user for r in log.rows]
+    assert users[0] == users[1] != users[2] and not {"ann", "bob"} & set(users)
+    assert "ann" not in repr(log)
+
+
+def test_several_partitions_must_be_chosen():
+    log = slurm_rows(row(), row(part="big"), row(part="big"))
+    assert {p["name"]: p["jobs"] for p in log.partitions} == {"gpu": 1, "big": 2}
+    with pytest.raises(ImportProblem, match="partition"):
+        prepare(log, 8)
+    assert len(prepare(log, 8, "big").records) == 2
+    with pytest.raises(ImportProblem, match="nope"):
+        prepare(log, 8, "nope")
+
+
+def test_peak_use_is_suggested_as_the_pool_size():
+    log = slurm_rows(row(), row(start=clock(700), end=clock(1300)), row(start=clock(720), end=clock(1320), tres="gres/gpu=3"))
+    assert log.peak() == 5     # the first job ends exactly when the third starts
+
+
+def test_csv_accepts_iso_and_unix_times():
+    text = ("job_id,submit,start,runtime_s,gpus,user,estimate_s,state\n"
+            f"1,{T0},{T0 + 60},600,1,ann,3600,COMPLETED\n"
+            "2,2026-01-01T00:00:00Z,2026-01-01T01:01:00+01:00,600,1,ann,,\n")
+    log = read_log(text)
+    assert [(r.submit, r.start) for r in log.rows] == [(T0, T0 + 60)] * 2
+    assert [r.limit for r in log.rows] == [3600, None]
+
+
+def test_csv_without_optional_columns():
+    log = read_log(f"submit,runtime_s,gpus\n{T0},10,1\n{T0 + 5},10,1\n")
+    ready = prepare(log, 4)
+    assert not ready.has_starts and len(ready.records) == 2
+    assert any("start" in w for w in ready.quality["warnings"])
+
+
+@pytest.mark.parametrize("text,words", [
+    ("", "empty"), ("hello\nworld\n", "submit"), ("submit,runtime_s\n1,2\n", "gpus"),
+    ("submit,runtime_s,gpus\n", "no jobs"), ("JobIDRaw|User\n1|a\n", "ElapsedRaw"), (HEADER + "\n", "no jobs"),
+    ("submit,runtime_s,gpus\n1767225600000,10,1\n", "milliseconds")])
+def test_broken_files_say_what_is_wrong(text, words):
+    with pytest.raises(ImportProblem) as error:
+        prepare(read_log(text), 8)
+    assert words in str(error.value)
+
+
+def test_bad_rows_do_not_crash_and_are_counted():
+    good = "".join(f"{T0 + i},100,1\n" for i in range(50))
+    log = read_log("submit,runtime_s,gpus\n" + good + "x,100,1\n1,2\n" + f"{T0},abc,1\n{T0},5,1.5\n" + 'a"b,"\x00\n')
+    assert len(log.rows) == 50 and sum(log.dropped.values()) == 5
+    # Two rows have a readable size (100 s and none), the others count as average rows.
+    assert log.unknown_work in (3, 4)
+    assert 0 < prepare(log, 4).quality["gpu_hours_dropped_share"] < .10
+
+
+def test_stops_when_too_much_work_is_unusable():
+    good = "".join(f"{T0 + i},100,1\n" for i in range(80))
+    head = "submit,runtime_s,gpus\n"
+    prepare(read_log(head + good + "bad,100,1\n" * 8), 4)
+    with pytest.raises(ImportProblem, match="GPU-hours"):
+        prepare(read_log(head + good + "bad,100,1\n" * 10), 4)
+
+
+def test_jobs_too_large_for_the_pool_count_as_unusable():
+    text = "submit,runtime_s,gpus\n" + f"{T0},100,1\n" * 99 + f"{T0},100,8\n"
+    ready = prepare(read_log(text), 4)
+    assert ready.quality["dropped"]["larger than the pool"] == 1
+    assert ready.quality["gpu_hours_dropped_share"] == pytest.approx(8 / 107, abs=1e-4)
+    with pytest.raises(ImportProblem, match="pool"):
+        prepare(read_log(text), 0)
+
+
+def test_estimates_use_limits_first_and_history_otherwise():
+    rows = [f"{T0 + i * 1000},{T0 + i * 1000},100,1,ann,{'500' if i == 2 else ''}" for i in range(4)]
+    ready = prepare(read_log("submit,start,runtime_s,gpus,user,estimate_s\n" + "\n".join(rows)), 4)
+    assert [r.job.estimate for r in ready.records] == [86400, 100, 500, 100]
+    assert (ready.quality["estimates_from_limits"], ready.quality["estimates_from_history"]) == (1, 3)
+
+
+def test_slurm_and_csv_give_the_same_jobs():
+    jobs, starts = history(days=40)
+    a, b = prepare(read_log(slurm(jobs, starts)), 8), prepare(read_log(csv_text(jobs, starts)), 8)
+    assert a.records == b.records and len(a.records) == len(jobs)
+    assert a.log.weeks == b.log.weeks == 5
+    assert any("daylight" in w for w in a.quality["warnings"]) and not any("daylight" in w for w in b.quality["warnings"])
+
+
+def test_a_four_week_log_has_four_full_weeks():
+    text = "submit,runtime_s,gpus\n" + "".join(f"{T0 + d * 86400 + 3600},100,1\n" for d in range(28))
+    assert prepare(read_log(text), 4).log.weeks == 4
+
+
+def test_size_limit():
+    with pytest.raises(ImportProblem, match="limit"):
+        read_log("submit,runtime_s,gpus\n" + "1,1,1\n" * 50, max_chars=100)
+    with pytest.raises(ImportProblem, match="limit"):
+        read_log("submit,runtime_s,gpus\n" + "1,1,1\n" * 50, max_rows=10)

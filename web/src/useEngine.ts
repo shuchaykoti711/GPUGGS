@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import example from './generated/example.json'
 import outcomes from './generated/outcomes.json?url'
 import wheel from './generated/gpuggs.whl?url'
-import type { FromWorker, Scenario, ToWorker, View } from './types'
+import type { FromWorker, LogInfo, Scenario, ToWorker, View } from './types'
 
 export const EXAMPLE = example.scenario as unknown as Scenario
 
@@ -16,6 +16,9 @@ export interface Engine {
   fraction: number
   invalid: string
   send(scenario: Scenario, marginal: number | null): void
+  log: LogInfo | null
+  readingLog: boolean
+  readLog(file: File): void
 }
 
 export function useEngine(): Engine {
@@ -26,6 +29,8 @@ export function useEngine(): Engine {
   const [running, setRunning] = useState(false)
   const [fraction, setFraction] = useState(1)
   const [invalid, setInvalid] = useState('')
+  const [log, setLog] = useState<LogInfo | null>(null)
+  const [readingLog, setReadingLog] = useState(false)
   const worker = useRef<Worker | null>(null)
   const latest = useRef(0)
 
@@ -35,6 +40,7 @@ export function useEngine(): Engine {
     w.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (data.type === 'ready') return setStatus('ready')
       if (data.type === 'failed') { setStatus('failed'); return setFailure(data.message) }
+      if (data.type === 'log') { setLog(data.info); return setReadingLog(false) }
       if (data.id !== latest.current) return
       if (data.type === 'invalid') { setInvalid(data.message); setRunning(false) }
       if (data.type === 'progress') { setRunning(data.running); setFraction(data.fraction) }
@@ -59,5 +65,11 @@ export function useEngine(): Engine {
     latest.current += 1
     worker.current?.postMessage({ type: 'scenario', id: latest.current, scenario: JSON.stringify(scenario), marginal } satisfies ToWorker)
   }, [])
-  return { status, failure, view, stale, running, fraction, invalid, send }
+  const readLog = useCallback((file: File) => {
+    latest.current += 1
+    setRunning(false)
+    setReadingLog(true)
+    worker.current?.postMessage({ type: 'log', file } satisfies ToWorker)
+  }, [])
+  return { status, failure, view, stale, running, fraction, invalid, send, log, readingLog, readLog }
 }

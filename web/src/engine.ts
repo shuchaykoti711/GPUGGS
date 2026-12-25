@@ -3,6 +3,7 @@ import type { PyodideAPI } from 'pyodide'
 /** The Python side of the app: src/gpuggs/bridge.py, called with JSON text. */
 export interface Session {
   set_scenario(text: string): string
+  read_log(text: string): string
   restore(text: string): void
   begin(replicates: number, marginal?: number | null): void
   step(): { toJs(): number[]; destroy(): void } | undefined

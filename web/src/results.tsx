@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MarginalBars, Spread } from './charts'
+import { BacktestChart, MarginalBars, Spread } from './charts'
 import { colorOf, count, demandTitle, hours, money, percent, rate, short } from './format'
 import type { DemandView, View } from './types'
 
@@ -147,6 +147,36 @@ export function MarginalView({ view, s, k }: { view: View; s: DemandView; k: num
           </table>
         </details>
       )}
+    </section>
+  )
+}
+
+export function BacktestView({ view }: { view: View }) {
+  const r = view.reliability
+  return (
+    <section aria-labelledby="backtest-title">
+      <h2 id="backtest-title">Does the engine reproduce past queues?</h2>
+      <p className="lead"><b>{r.label}.</b> {r.reason}</p>
+      {r.windows.length > 0 && <>
+        <ul className="legend" aria-label="Legend">
+          <li><span className="swatch round" style={{ background: 'var(--ink)' }} aria-hidden="true" />Recorded</li>
+          <li><span className="swatch round ring" aria-hidden="true" />Simulated</li>
+        </ul>
+        <BacktestChart windows={r.windows} />
+        <details>
+          <summary>Show as table</summary>
+          <div className="scroll" tabIndex={0} role="region" aria-label="Backtest table">
+            <table className="data narrow">
+              <thead><tr><th scope="col">28 days from</th><th scope="col">Jobs</th><th scope="col">Recorded wait</th><th scope="col">Simulated wait</th><th scope="col">Off by</th><th scope="col">Predicting zero</th></tr></thead>
+              <tbody>{r.windows.map((w) => (
+                <tr key={w.begin}><th scope="row">{new Date(w.begin * 1000).toISOString().slice(0, 10)}</th><td>{count(w.jobs)}</td><td>{hours(w.recorded_h)}</td><td>{hours(w.simulated_h)}</td><td>{w.factor.toFixed(2)}x</td><td>{w.zero_factor.toFixed(2)}x</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </details>
+      </>}
+      {r.grade === 'example' && <p className="note">To check your own pool, open Workload in the inputs, choose "My job log" and pick a Slurm or CSV export.</p>}
+      <p className="note">{r.note}</p>
     </section>
   )
 }

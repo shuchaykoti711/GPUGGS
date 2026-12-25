@@ -54,6 +54,7 @@ class Scenario:
     seed: int
     replicates: int
     workload: Workload | None      # None means an imported log
+    partition: str | None          # which partition of the imported log
     gpus: int
     policy: str
     gpu_month: float
@@ -192,9 +193,12 @@ def parse(data: dict) -> Scenario:
         raise ScenarioError("induced.on must be true or false")
     elasticity = induced.number("elasticity", 0, 2)
     f.text("prices_as_of")
+    work = f.part("workload")
+    workload = _workload(work, gpus)
+    partition = work.text("partition") if workload is None and work.data.get("partition") is not None else None
     return Scenario(
         name=f.text("name"), seed=f.number("seed", 0, 1e9, whole=True), replicates=f.number("replicates", 1, 200, whole=True),
-        workload=_workload(f.part("workload"), gpus), gpus=gpus, policy=policy, gpu_month=gpu_month, rate=rate, years=years,
+        workload=workload, partition=partition, gpus=gpus, policy=policy, gpu_month=gpu_month, rate=rate, years=years,
         cloud=Cloud(cloud.number("price_per_gpu_hour", 0, 1e4), cloud.number("fee_per_job", 0, 1e5),
                     cloud.number("provision_min", 0, 1e5) * 60),
         options=tuple(options), demand=tuple(demand), v=v, v_grid=v_grid, elasticity=elasticity if on else 0, raw=data)

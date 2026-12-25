@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { assignColors, gridIndex, readScenario } from './format'
+import { WorkloadSource } from './importer'
 import { Inputs, NumberField } from './inputs'
-import { DecisionMap, MarginalView, Outcomes } from './results'
+import { BacktestView, DecisionMap, MarginalView, Outcomes } from './results'
 import type { Scenario } from './types'
 import { EXAMPLE, useEngine } from './useEngine'
 
@@ -10,6 +11,7 @@ export function App() {
   const [scenario, setScenario] = useState<Scenario>(EXAMPLE)
   const [demand, setDemand] = useState('same')
   const [open, setOpen] = useState(false)
+  const [explore, setExplore] = useState(false)
   const [fileProblem, setFileProblem] = useState('')
   const { view, status, send } = engine
 
@@ -32,6 +34,16 @@ export function App() {
     addEventListener('keydown', close)
     return () => removeEventListener('keydown', close)
   }, [])
+
+  // Start using a log as soon as it is read, unless a partition must be picked first.
+  const { log } = engine
+  useEffect(() => {
+    if (log?.error === null) setScenario((x) => ({ ...x, workload: { kind: 'import' } }))
+    setExplore(false)
+  }, [log])
+  const synthetic = useRef(EXAMPLE.workload)
+  if (scenario.workload.kind === 'synthetic') synthetic.current = scenario.workload
+  const dollars = view.advice !== 'none' || explore
 
   const theme = () => {
     const dark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches)
@@ -68,7 +80,8 @@ export function App() {
         {status === 'loading' && <p className="note" role="status">Loading the engine. You can edit once it is ready. The results shown are already complete.</p>}
         {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so inputs cannot be changed. The example results still work. Reload the page to try again. ({engine.failure})</p>}
         <fieldset disabled={status !== 'ready'} className="plain">
-          <Inputs scenario={scenario} change={setScenario} />
+          <Inputs scenario={scenario} change={setScenario} workload={
+            <WorkloadSource key={scenario.workload.kind} scenario={scenario} change={setScenario} engine={engine} synthetic={synthetic.current} />} />
           <div className="row files">
             <button onClick={save}>Save scenario</button>
             <label className="button">Load scenario<input type="file" accept=".json,application/json" onChange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = '' }} /></label>
@@ -80,8 +93,15 @@ export function App() {
 
       <main>
         <div className="answer">
-          <p className="line">{view.answer[k]}</p>
-          <span className="badge">Example workload, exploration only</span>
+          <p className="line">
+            {view.advice === 'full' ? view.answer[k]
+              : view.advice === 'results' ? 'The engine reproduces this pool only roughly, so there is no headline recommendation. Read the results below with care.'
+                : 'This log does not support dollar advice.'}
+          </p>
+          <span className={`badge ${view.reliability.grade}`}>{view.reliability.label}</span>
+          {view.advice !== 'full' && <p className="reason">{view.reliability.reason}{view.quality && view.quality.full_weeks < 4 ? ` The log has ${view.quality.full_weeks} full weeks and needs 4.` : ''}</p>}
+          {view.advice === 'none' && !explore && <button onClick={() => setExplore(true)}>Explore anyway</button>}
+          {view.advice === 'none' && explore && <p className="reason">Exploration only. Do not base a purchase on these numbers.</p>}
         </div>
         <div className="value">
           <fieldset disabled={status !== 'ready'} className="plain">
@@ -91,19 +111,18 @@ export function App() {
         </div>
         {engine.invalid && <p className="notice bad" role="alert">These inputs cannot be used: {engine.invalid}. The results below are from the last valid inputs.</p>}
         <div className={engine.stale && !engine.invalid ? 'results stale' : 'results'} aria-busy={engine.stale}>
-          <DecisionMap view={view} k={k} demand={s.name} colors={colors} onSelect={(d, v) => { setDemand(d); setScenario({ ...scenario, v }) }} />
+          {dollars && <><DecisionMap view={view} k={k} demand={s.name} colors={colors} onSelect={(d, v) => { setDemand(d); setScenario({ ...scenario, v }) }} />
           <Outcomes view={view} s={s} k={k} colors={colors} />
-          <MarginalView view={view} s={s} k={k} />
-          <section aria-labelledby="change-title">
+          <MarginalView view={view} s={s} k={k} /></>}
+          <BacktestView view={view} />
+          {dollars && <section aria-labelledby="change-title">
             <h2 id="change-title">What would change the answer</h2>
             <ul className="plain-list">{view.changes[k].map((x) => <li key={x}>{x}</li>)}</ul>
-          </section>
+          </section>}
           <section aria-labelledby="limits-title">
             <h2 id="limits-title">Limits</h2>
             <ul className="plain-list">
-              <li>One pool of identical GPUs. No priorities, node placement, preemption or GPU sharing.</li>
-              <li>Cloud capacity is unlimited and jobs run at the same speed there.</li>
-              <li>GPuggs compares options under demand you choose. It does not predict demand or the return on a purchase.</li>
+              {view.limits.map((x) => <li key={x}>{x}</li>)}
             </ul>
           </section>
         </div>

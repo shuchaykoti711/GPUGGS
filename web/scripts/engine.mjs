@@ -29,7 +29,7 @@ if (existsSync(wheel) && statSync(wheel).mtimeMs > newest) {
     console.log('engine: built wheel')
   } catch {
     console.error('engine: could not build the wheel. It needs Python 3.10 or newer with pip.\n'
-      + "Create the virtual environment from the README, or set PYTHON to a suitable interpreter.")
+      + "Create the virtual environment from docs/usage.md, or set PYTHON to a suitable interpreter.")
     process.exit(1)
   } finally {
     rmSync(out, { recursive: true, force: true })

@@ -1,7 +1,7 @@
 import * as Plot from '@observablehq/plot'
 import { useEffect, useRef, useState } from 'react'
 import { colorOf, money } from './format'
-import type { Marginal, Row } from './types'
+import type { Marginal, Reliability, Row } from './types'
 
 function Chart({ draw, label }: { draw: (width: number) => Element; label: string }) {
   const box = useRef<HTMLDivElement>(null)
@@ -57,4 +57,23 @@ export function MarginalBars({ rows, k }: { rows: Marginal[]; k: number }) {
     ],
   })
   return bars.length ? <Chart draw={draw} label="Net benefit of each added GPU over the one before. A table follows." /> : null
+}
+
+/** Recorded and simulated mean wait for each 28 day window. */
+export function BacktestChart({ windows }: { windows: Reliability['windows'] }) {
+  const day = (w: { begin: number }) => new Date(w.begin * 1000).toISOString().slice(0, 10)
+  const rows = windows.map((w) => ({ ...w, day: day(w) }))
+  const points = rows.flatMap((w) => [{ ...w, kind: 'Recorded', wait: w.recorded_h }, { ...w, kind: 'Simulated', wait: w.simulated_h }])
+  const draw = (width: number) => Plot.plot({
+    width, height: 56 + rows.length * 30, marginLeft: 84, marginRight: 16, marginTop: 8, marginBottom: 36, style,
+    x: { label: 'Mean wait, hours', labelAnchor: 'center', labelArrow: 'none', grid: true, zero: true, nice: true, ticks: width < 500 ? 4 : 7 },
+    y: { label: null, domain: rows.map((w) => w.day), tickSize: 0 },
+    marks: [
+      Plot.link(rows, { x1: 'recorded_h', x2: 'simulated_h', y: 'day', stroke: 'var(--axis)', strokeWidth: 2 }),
+      Plot.dot(points.filter((p) => p.kind === 'Recorded'), { x: 'wait', y: 'day', r: 6, fill: 'var(--ink)', stroke: 'var(--page)', strokeWidth: 2 }),
+      Plot.dot(points.filter((p) => p.kind === 'Simulated'), { x: 'wait', y: 'day', r: 6, fill: 'var(--page)', stroke: 'var(--accent)', strokeWidth: 3 }),
+      Plot.tip(points, Plot.pointer({ x: 'wait', y: 'day', title: (p) => `28 days from ${p.day}\n${p.kind}: ${p.wait.toFixed(2)} h\nOff by ${p.factor.toFixed(2)}x, ${p.jobs} jobs`, fill: 'var(--surface)', stroke: 'var(--axis)' })),
+    ],
+  })
+  return <Chart draw={draw} label="Recorded and simulated mean wait per 28 day window. A table follows." />
 }

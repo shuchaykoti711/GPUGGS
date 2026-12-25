@@ -6,7 +6,6 @@ build-backend = "hatchling.build"
 name = "gpuggs"
 version = "0.1.0"
 description = "Simulation engine for GPU queues: the core of GPuggs, a GPU economics and capacity planning simulator"
-readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 dependencies = []

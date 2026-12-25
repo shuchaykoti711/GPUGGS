@@ -5,15 +5,31 @@ The browser worker decides when to pause or stop. Nothing here reads a clock, a 
 from __future__ import annotations
 
 import json
+from typing import NamedTuple
 
-from .scenario import DEFAULT, ScenarioError, parse
-from .study import FIRST_BATCH, Outcome, Study
+from .demand import MIN_WEEKS
+from .importer import ImportProblem, RawLog, prepare, read_log
+from .reliability import EXAMPLE, grade
+from .scenario import DEFAULT, Scenario, ScenarioError, parse
+from .study import FIRST_BATCH, Log, Outcome, Study
+
+
+class Checked(NamedTuple):
+    """How far results for a workload can be trusted."""
+    reliability: dict
+    quality: dict | None
+    log: Log | None
+
+
+SYNTHETIC = Checked(EXAMPLE, None, None)
 
 
 class Session:
     def __init__(self) -> None:
         self.study: Study | None = None
-        self.log = None
+        self.raw_log: RawLog | None = None
+        self.checked = SYNTHETIC
+        self._ready: dict = {}
         self._shipped: tuple = (None, {})
         self._steps = iter(())
 
@@ -21,15 +37,41 @@ class Session:
         """Replace the scenario. Simulations are kept when only money changed."""
         try:
             scenario = parse(json.loads(text))
-            if scenario.imported and self.log is None:
-                raise ScenarioError("import a job log first")
+            checked = self._check(scenario)
+            study = self.study.update(scenario, checked.log) if self.study else Study(scenario, checked.log)
         except ValueError as error:
             return json.dumps({"error": str(error)})
-        self.study = self.study.update(scenario, self.log) if self.study else Study(scenario, self.log)
+        self.checked, self.study = checked, study
         if scenario.physics == self._shipped[0]:     # back to the example: no need to simulate it
             self.study.outcomes.update(self._shipped[1])
         self._steps = iter(())
         return json.dumps({"error": None, "replicates": scenario.replicates})
+
+    def read_log(self, text: str) -> str:
+        """Parse a job log and keep it. Returns what the person needs to choose a partition and pool size."""
+        try:
+            log = read_log(text)
+            if not log.rows:
+                prepare(log, 1)      # raises with the reason
+        except ImportProblem as problem:
+            return json.dumps({"error": str(problem)})
+        self.raw_log, self._ready = log, {}
+        parts = [{**p, "peak_gpus": log.peak(p["name"])} for p in log.partitions]
+        return json.dumps({"error": None, "format": log.format, "rows_read": log.read, "partitions": parts})
+
+    def _check(self, scenario: Scenario) -> Checked:
+        if not scenario.imported:
+            return SYNTHETIC
+        if self.raw_log is None:
+            raise ScenarioError("import a job log first")
+        key = (scenario.partition, scenario.gpus)
+        if key not in self._ready:
+            self._ready[key] = prepare(self.raw_log, scenario.gpus, scenario.partition)
+        ready = self._ready[key]
+        graded = (*key, scenario.policy)
+        if graded not in self._ready:
+            self._ready[graded] = grade(ready, scenario.gpus, scenario.policy)
+        return Checked(self._ready[graded], ready.quality, ready.log)
 
     def restore(self, text: str) -> None:
         """Load precomputed simulations for the current scenario."""
@@ -44,10 +86,32 @@ class Session:
         return list(next(self._steps, None) or ()) or None
 
     def view(self) -> str:
-        return json.dumps(view(self.study), allow_nan=False)
+        return json.dumps(view(self.study, self.checked), allow_nan=False)
 
 
-def view(study: Study) -> dict:
+def advice(reliability: dict, weeks: int | None) -> str:
+    """full: show the headline. results: dollars without a headline. none: no dollars unless the person explores."""
+    if weeks is not None and weeks < MIN_WEEKS:
+        return "none"
+    return {"supported": "full", "example": "full", "caution": "results"}.get(reliability["grade"], "none")
+
+
+def limits(scenario: Scenario) -> list[str]:
+    """What every result assumes."""
+    out = ["One pool of identical GPUs. No priorities, node placement, preemption or GPU sharing.",
+           "Cloud capacity is unlimited and jobs run at the same speed there.",
+           "GPuggs compares options under demand you choose. It does not predict demand or the return on a purchase."]
+    if scenario.imported:
+        out.append("Added demand repeats recorded jobs within 12 hours of the original. That makes busy periods busier than "
+                   "independent growth would, so waits above today's demand lean high.")
+    if scenario.policy.endswith("_oracle"):
+        out.append("The chosen scheduler sees true runtimes. That is hindsight: no real scheduler can do it.")
+    if scenario.elasticity:
+        out.append("Induced demand is experimental. How GPU users respond to shorter waits is not established.")
+    return out
+
+
+def view(study: Study, checked: Checked) -> dict:
     """Everything the app draws, with a marginal table for each demand that has one."""
     out = study.price()
     out["marginal"] = {}
@@ -56,6 +120,9 @@ def view(study: Study) -> dict:
         if any(r["net_by_v"] for r in rows) or all(not r["carries"] for r in rows):
             out["marginal"][d.name] = rows
     out["first_batch"] = FIRST_BATCH
+    out["reliability"], out["quality"] = checked.reliability, checked.quality
+    out["advice"] = advice(checked.reliability, checked.log and checked.log.weeks)
+    out["limits"] = limits(study.scenario)
     out["simulations"] = study.simulations
     return _rounded(out)
 
