@@ -17,7 +17,7 @@ class Summary:
     max_wait: float
     share_delayed: float     # share of jobs waiting longer than the threshold
     mean_turnaround: float   # wait plus runtime
-    allocation: float        # allocated GPU-time / available GPU-time over the makespan
+    allocation: float        # GPU-time allocated on the pool / available over the makespan
 
 
 def percentile(values: Sequence[float], q: float) -> float:
@@ -32,11 +32,12 @@ def summarize(result: Result, *, delayed_after: float = 60.0) -> Summary:
     if not result.jobs:
         raise ValueError("no jobs to summarize")
     waits, n = result.waits, len(result.jobs)
-    span = max(result.ends) - min(j.submit for j in result.jobs)
+    local = [(j, end) for j, end, cloud in zip(result.jobs, result.ends, result.cloud) if not cloud]
+    span = max(end for _, end in local) - min(j.submit for j in result.jobs) if local else 1
     return Summary(n, sum(waits) / n, percentile(waits, .95), max(waits),
                    sum(w > delayed_after for w in waits) / n,
                    sum(w + j.runtime for w, j in zip(waits, result.jobs)) / n,
-                   sum(j.gpus * j.runtime for j in result.jobs) / (span * result.gpus))
+                   sum(j.gpus * j.runtime for j, _ in local) / (span * result.gpus))
 
 
 def offered_load(jobs: Iterable[Job], gpus: int, period: float) -> float:

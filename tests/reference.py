@@ -5,18 +5,15 @@ every event and rechecks the whole queue each time. Slow and easy to read.
 """
 
 
-def reference(jobs, capacity, policy):
+def reference(jobs, capacity, policy, overflow=None):
+    """Start times. With overflow=(max_wait, provision), returns (start times, sent to cloud)."""
     n = len(jobs)
     order = sorted(range(n), key=lambda i: (jobs[i].submit, i))
-    start, waiting, arrived, now = {}, [], 0, float('-inf')
+    start, cloud, waiting, arrived, now = {}, {}, [], 0, float('-inf')
     believe = {"easy": lambda j: j.estimate, "easy_oracle": lambda j: j.runtime}.get(policy)
-    while len(start) < n:
-        future = [jobs[i].submit for i in order[arrived:arrived + 1]]
-        future += [start[i] + jobs[i].runtime for i in start if start[i] + jobs[i].runtime > now]
-        now = min(future)
-        while arrived < n and jobs[order[arrived]].submit <= now:
-            waiting.append(order[arrived])
-            arrived += 1
+
+    def schedule():
+        """One full pass of the policy at the current moment, from scratch."""
         running = [i for i in start if start[i] + jobs[i].runtime > now]
         free = capacity - sum(jobs[i].gpus for i in running)
 
@@ -31,11 +28,11 @@ def reference(jobs, capacity, policy):
             for i in sorted(waiting, key=lambda i: (jobs[i].runtime, order.index(i))):
                 if jobs[i].gpus <= free:
                     launch(i)
-            continue
+            return
         while waiting and jobs[waiting[0]].gpus <= free:
             launch(waiting[0])
         if believe is None or not waiting:
-            continue
+            return
         head = waiting[0]
         # Earliest believed moment at which enough GPUs are back.
         moments = sorted({start[i] + believe(jobs[i]) for i in running})
@@ -47,4 +44,26 @@ def reference(jobs, capacity, policy):
             if jobs[i].gpus <= free and (short or jobs[i].gpus <= spare):
                 launch(i)
                 spare -= 0 if short else jobs[i].gpus
-    return [start[i] for i in range(n)]
+
+    while len(start) + len(cloud) < n:
+        future = [jobs[i].submit for i in order[arrived:arrived + 1]]
+        future += [start[i] + jobs[i].runtime for i in start if start[i] + jobs[i].runtime > now]
+        if overflow:
+            future += [jobs[i].submit + overflow[0] for i in waiting]
+        now = min(future)
+        while arrived < n and jobs[order[arrived]].submit <= now:
+            i = order[arrived]
+            if overflow and jobs[i].gpus > capacity:
+                cloud[i] = jobs[i].submit + overflow[1]
+            else:
+                waiting.append(i)
+            arrived += 1
+        schedule()
+        overdue = [i for i in waiting if overflow and jobs[i].submit + overflow[0] <= now]
+        for i in overdue:
+            waiting.remove(i)
+            cloud[i] = jobs[i].submit + overflow[0] + overflow[1]
+        if overdue:
+            schedule()
+    starts = [cloud[i] if i in cloud else start[i] for i in range(n)]
+    return (starts, [i in cloud for i in range(n)]) if overflow else starts
