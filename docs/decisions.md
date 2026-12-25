@@ -27,3 +27,10 @@ Readings chosen where the spec left room, newest section last.
 - The limit is 3 times external demand. Bisection uses the first 10 replicates and stops within 0.01 of the answer. Results then use every replicate.
 - It is skipped where the current pool cannot carry the demand, since there is no settled turnaround to respond to.
 - The marginal GPU view never includes it.
+
+## Web app
+- Pyodide is served from the app's own files (about 13 MB), so nothing loads from another site.
+- `web/scripts/precompute.py` writes the example results and all of the example's simulations. They are committed, and a Python test fails if they no longer match the engine. Returning to the example therefore never simulates.
+- Results use only replicates finished for every option and scenario, so a partial run never compares options on different samples.
+- At most 8 options besides keep, one per validated color. An option keeps its color when others are removed.
+- Hatching marks overloaded cells. On phones the column note is dropped and the legend explains the hatching.

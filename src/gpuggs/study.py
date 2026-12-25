@@ -169,44 +169,53 @@ class Study:
         return Outcome(jobs / MONTHS, wait / per, runtime / per, cloud_gpu / per, cloud_jobs / MONTHS, local_gpu / per,
                        user_queue_hours(waiting) / per)
 
-    def _response(self, physics: tuple, demand: float) -> tuple[float, bool]:
-        """Demand multiplier at which extra jobs and shorter turnaround agree, and whether it hit the limit."""
+    def _solve(self, physics: tuple, demand: float) -> Iterator[None]:
+        """Find the demand multiplier at which extra jobs and shorter turnaround agree. Yields after each simulation."""
         e, reps = self.scenario.elasticity, min(FIRST_BATCH, self.scenario.replicates)
-        if not e or physics == ("keep",) or self.hopeless(("keep",), demand):
-            return 1.0, False
         key = (physics, demand, e, reps)
-        if key not in self.responses:
-            def tau(p, m):
-                got = [self.outcome(p, m, r) for r in range(reps)]
-                return sum(o.turnaround for o in got) / sum(o.jobs for o in got)
+        if not e or physics == ("keep",) or self.hopeless(("keep",), demand) or key in self.responses:
+            return
 
-            now = tau(("keep",), demand)
-            wants_more = lambda x: not self.hopeless(physics, demand * x) and (tau(physics, demand * x) / now) ** -e > x
-            if wants_more(MAX_RESPONSE):
-                self.responses[key] = (MAX_RESPONSE, True)
-            else:
-                low, high = 1.0, MAX_RESPONSE
-                for _ in range(BISECTIONS):
-                    mid = (low + high) / 2
-                    low, high = (mid, high) if wants_more(mid) else (low, mid)
-                self.responses[key] = (low, False)
-        return self.responses[key]
+        def tau(p, m):
+            got = []
+            for r in range(reps):
+                known = self.simulations
+                got.append(self.outcome(p, m, r))
+                if self.simulations > known:
+                    yield
+            return sum(o.turnaround for o in got) / sum(o.jobs for o in got)
+
+        def wants_more(x):
+            if self.hopeless(physics, demand * x):
+                return False
+            return ((yield from tau(physics, demand * x)) / now) ** -e > x
+
+        now = yield from tau(("keep",), demand)
+        if (yield from wants_more(MAX_RESPONSE)):
+            self.responses[key] = (MAX_RESPONSE, True)
+            return
+        low, high = 1.0, MAX_RESPONSE
+        for _ in range(BISECTIONS):
+            mid = (low + high) / 2
+            low, high = (mid, high) if (yield from wants_more(mid)) else (low, mid)
+        self.responses[key] = (low, False)
 
     def steps(self, replicates: int | None = None, marginal: float | None = None) -> Iterator[tuple[int, int]]:
         """Run what is missing, one simulation at a time. Yields (done, total) so callers can stop or report.
 
-        marginal is a demand multiplier for which to add 1 to 8 GPUs one by one.
+        marginal is a demand multiplier for which to add 1 to 8 GPUs one by one. Solving induced
+        demand has an unknown number of simulations, so it counts as the first half of the work.
         """
         s, n = self.scenario, min(replicates or self.scenario.replicates, self.scenario.replicates)
-        if s.elasticity:
-            pairs = [(o.physics, d.multiplier) for d in s.demand for o in s.options]
-            for i, (physics, demand) in enumerate(pairs):
-                self._response(physics, demand)
-                yield i, len(pairs)
+        pairs, solved = [(o.physics, d.multiplier) for d in s.demand for o in s.options], False
+        for i, (physics, demand) in enumerate(pairs):
+            for _ in self._solve(physics, demand):
+                solved = True
+                yield i, 2 * len(pairs)
         cells = []
         for d in s.demand:
             for o in s.options:
-                m = d.multiplier * self._response(o.physics, d.multiplier)[0]
+                m = d.multiplier * self._known_response(o.physics, d.multiplier)[0]
                 if not self.hopeless(o.physics, m):
                     cells.append((o.physics, m))
         if marginal is not None:
@@ -214,9 +223,10 @@ class Study:
         cells = list(dict.fromkeys((p, round(m, 6)) for p, m in cells))
         cells.sort(key=lambda c: (c[1], c[0][0] == "optimize"))      # share scaled jobs between neighbours
         todo = [(p, m, r) for r in range(n) for p, m in cells if (p, m, r) not in self.outcomes]
+        before = len(todo) if solved else 0
         for i, (physics, demand, r) in enumerate(todo):
             self.outcome(physics, demand, r)
-            yield i + 1, len(todo)
+            yield before + i + 1, before + len(todo)
 
     def run(self, replicates: int | None = None, marginal: float | None = None) -> Study:
         for _ in self.steps(replicates, marginal):
@@ -235,6 +245,20 @@ class Study:
             out.append(self.outcomes[physics, m, len(out)])
         return out
 
+    def _known_response(self, physics: tuple, demand: float) -> tuple[float, bool]:
+        s = self.scenario
+        return self.responses.get((physics, demand, s.elasticity, min(FIRST_BATCH, s.replicates)), (1.0, False))
+
+    def ready(self) -> int:
+        """Replicates finished for every option and scenario. Results use only these, so all share the same samples."""
+        counts = []
+        for d in self.scenario.demand:
+            for o in self.scenario.options:
+                m = d.multiplier * self._known_response(o.physics, d.multiplier)[0]
+                if not self.hopeless(o.physics, m):
+                    counts.append(len(self._stored(o.physics, m)))
+        return min(counts, default=0)
+
     def _load(self, physics, demand, got: Sequence[Outcome]) -> float:
         if self.hopeless(physics, demand) or not got:
             return self.expected_load(physics, demand)
@@ -250,18 +274,15 @@ class Study:
         """Plain data for the report, the CLI and the web app. Call after some steps have run."""
         s = self.scenario
         ids = [o.label for o in s.options]
-        scenarios, used = [], []
+        scenarios, ready = [], self.ready()
         for d in s.demand:
-            keep = self._stored(("keep",), d.multiplier)
+            keep = self._stored(("keep",), d.multiplier)[:ready]
             overloaded = not carries(self._load(("keep",), d.multiplier, keep))
             rows = []
             for option in s.options:
-                response, capped = self.responses.get(
-                    (option.physics, d.multiplier, s.elasticity, min(FIRST_BATCH, s.replicates)), (1.0, False))
-                got = self._stored(option.physics, d.multiplier * response)
+                response, capped = self._known_response(option.physics, d.multiplier)
+                got = self._stored(option.physics, d.multiplier * response)[:ready]
                 rows.append(self._row(option, d, keep, got, overloaded, response, capped))
-                if got:
-                    used.append(len(got))
             cells = []
             for k, v in enumerate(s.v_grid):
                 value = {r["id"]: (r["by_v"][k]["value"], r["load"]) for r in rows if r["by_v"]}
@@ -272,9 +293,11 @@ class Study:
                               "margin": value[best][0] - value[second][0] if second else None})
             scenarios.append({"name": d.name, "multiplier": d.multiplier, "overloaded": overloaded, "options": rows, "cells": cells})
         return {"options": [{"id": i, "kind": o.kind} for i, o in zip(ids, s.options)], "v_grid": list(s.v_grid), "v": s.v,
-                "replicates": min(used, default=0), "replicates_planned": s.replicates, "gpu_month": s.gpu_month,
+                "replicates": ready, "replicates_planned": s.replicates, "gpu_month": s.gpu_month,
                 "scenarios": scenarios, "safest": self._safest(scenarios, ids),
-                "answer": [answer_line(scenarios, k) for k in range(len(s.v_grid))], "policy_information": self._information()}
+                "answer": [answer_line(scenarios, k) for k in range(len(s.v_grid))],
+                "changes": [what_would_change(s, scenarios, k) for k in range(len(s.v_grid))],
+                "policy_information": self._information()}
 
     def _information(self) -> str:
         return "hindsight" if self.scenario.policy.endswith("_oracle") else "submission"
@@ -285,12 +308,9 @@ class Study:
         row = {"id": option.label, "kind": option.kind, "load": load, "carries": carries(load), "response": response,
                "response_capped": capped, "by_v": []}
         n = len(got)
-        if not overloaded:
-            n = min(n, len(keep))
         if not n:
             return {**row, "jobs": None, "wait_h": None, "turnaround_h": None, "cash": None, "cloud_gpu_hours": None,
                     "cloud_jobs": None, "user_queue_hours": None}
-        got = got[:n]
         total_jobs = sum(o.jobs for o in got) or 1
         cash = [self._cash(option, o) for o in got]
         mean = lambda xs: sum(xs) / n
@@ -330,15 +350,16 @@ class Study:
     def marginal(self, demand: float) -> list[dict]:
         """Value per month of each added GPU over the one before, for every v. No induced demand."""
         s, out, before = self.scenario, [], None
-        for physics in self._marginal_physics():
-            got = self._stored(physics, demand)
+        pools = {p: self._stored(p, demand) for p in self._marginal_physics()}
+        ready = min((len(got) for p, got in pools.items() if not self.hopeless(p, demand)), default=0)
+        for physics, got in pools.items():
+            got = got[:ready]
             load = self._load(physics, demand, got)
             usable = carries(load) and bool(got)
             if physics[0] == "buy":
                 nets = None
                 if usable and before:
-                    n = min(len(got), len(before))
-                    saved = sum(b.turnaround - g.turnaround for b, g in zip(before, got)) / n
+                    saved = sum(b.turnaround - g.turnaround for b, g in zip(before, got)) / ready
                     nets = [v * saved - s.gpu_month for v in s.v_grid]
                 out.append({"gpu": physics[1], "load": load, "carries": carries(load), "net_by_v": nets})
             before = got if usable else None

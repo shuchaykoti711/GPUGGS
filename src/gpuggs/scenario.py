@@ -172,7 +172,7 @@ def parse(data: dict) -> Scenario:
     price = own.number("price", 0, 1e7)
     gpu_month = ownership_cost(price, price * own.number("resale_share", 0, 1), own.number("yearly_cost", 0, 1e7), rate, years)
 
-    options = [_option(_Fields(x, f"options[{i}]")) for i, x in enumerate(f.items("options", 12)[0])]
+    options = [_option(_Fields(x, f"options[{i}]")) for i, x in enumerate(f.items("options", 9)[0])]
     if policy != "fcfs" and any(o.kind == "reschedule" for o in options):
         raise ScenarioError("options: switching to backfill is only an option when the pool runs fcfs")
     options = [Option("keep"), *(o for o in options if o.kind != "keep")]   # the baseline is always there, first
