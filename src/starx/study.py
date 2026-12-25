@@ -1,0 +1,418 @@
+"""Simulate every option under every demand scenario, then price the stored outcomes.
+
+Simulation and pricing are separate. `Study.steps` runs simulations and keeps a few totals per
+replicate. `Study.price` is arithmetic on those totals, so a new value of an hour, price or wage
+never needs a new simulation.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, replace
+from math import ceil
+from random import Random
+from typing import NamedTuple
+
+from .demand import HOUR, WEEK, bootstrap_weeks, layered, scale, speed_up
+from .economics import MONTH_HOURS, Option, best_by_net_benefit, carries, max_regret, net_benefit
+from .engine import Overflow, simulate
+from .job import Job
+from .metrics import percentile
+from .scenario import Scenario
+from .synthetic import generate
+
+MONTHS, WARM_UP = 12, 2
+BEGIN = WARM_UP * MONTH_HOURS * HOUR               # jobs submitted earlier are not scored
+HORIZON = (WARM_UP + MONTHS) * MONTH_HOURS * HOUR
+FIRST_BATCH = 10                                   # replicates shown first, also used to solve induced demand
+MARGINAL_GPUS = 8
+MAX_RESPONSE = 3.0                                 # largest induced demand generated, times external demand
+BISECTIONS = 8
+
+
+@dataclass(frozen=True, slots=True)
+class Log:
+    """An imported workload, ready to simulate."""
+    jobs: tuple[Job, ...]
+    origin: float      # start of the first full week
+    weeks: int
+
+
+class Outcome(NamedTuple):
+    """Totals per month over the scored jobs of one replicate. Hours unless noted."""
+    jobs: float            # count
+    wait: float
+    runtime: float
+    cloud_gpu_hours: float
+    cloud_jobs: float      # count
+    local_gpu_hours: float
+    user_wait: float       # each hour once per user with at least one job waiting
+
+    @property
+    def turnaround(self) -> float:
+        return self.wait + self.runtime
+
+    @property
+    def tau(self) -> float:
+        return self.turnaround / self.jobs if self.jobs else 0.0
+
+
+def user_queue_hours(intervals: Sequence[tuple[str | None, float, float]]) -> float:
+    """Length of time each user had something waiting, summed over users. Input: (user, submit, start)."""
+    total, reach = 0.0, {}
+    for user, begin, end in sorted(intervals, key=lambda x: x[1]):
+        begin = max(begin, reach.get(user, begin))
+        if end > begin:
+            total += end - begin
+            reach[user] = end
+    return total
+
+
+class Study:
+    def __init__(self, scenario: Scenario, log: Log | None = None):
+        if scenario.imported and log is None:
+            raise ValueError("this scenario needs an imported log")
+        self.scenario, self.log = scenario, log if scenario.imported else None
+        self.outcomes: dict[tuple, Outcome] = {}
+        self.responses: dict[tuple, tuple[float, bool]] = {}
+        self.simulations = 0
+        self._layers: tuple = (None, {})
+        self._scaled: tuple = (None, None)
+
+    def update(self, scenario: Scenario, log: Log | None = None) -> Study:
+        """The study for a changed scenario. Keeps simulations when only money changed."""
+        new = Study(scenario, log)
+        if scenario.physics == self.scenario.physics and new.log is self.log:
+            new.outcomes, new.responses = self.outcomes, self.responses
+        return new
+
+    # Simulation
+
+    def expected_load(self, physics: tuple, demand: float) -> float:
+        """Long-run GPU-hours asked of the owned pool per GPU-hour available, before anything goes to cloud."""
+        s = self.scenario
+        if self.log is None:
+            load = s.workload.load
+        else:
+            end = self.log.origin + self.log.weeks * WEEK
+            work = sum(j.gpus * j.runtime for j in self.log.jobs if self.log.origin <= j.submit < end)
+            load = work / (self.log.weeks * WEEK * s.gpus)
+        load *= demand
+        if physics[0] == "buy":
+            load *= s.gpus / (s.gpus + physics[1])
+        if physics[0] == "optimize":
+            _, speedup, share = physics
+            load *= 1 - share + share / speedup
+        return load
+
+    def hopeless(self, physics: tuple, demand: float) -> bool:
+        """At a load of 1 or more without cloud the queue never settles, so there is nothing to simulate."""
+        return physics[0] != "rent" and self.expected_load(physics, demand) >= 1
+
+    def _layer(self, r: int, k: int, faster: tuple | None) -> list[Job]:
+        """Base jobs of replicate r. Layers above 0 exist only for synthetic workloads."""
+        s = self.scenario
+        if self._layers[0] != r:
+            self._layers = (r, {})
+        kept = self._layers[1]
+        if (k, None) not in kept:
+            if self.log is None:
+                seed = s.seed * 1000 + r if k == 0 else f"{s.seed}:{r}:{k}"
+                kept[k, None] = generate(replace(s.workload, days=HORIZON / 86400), seed)
+            else:
+                kept[k, None] = bootstrap_weeks(self.log.jobs, self.log.origin, self.log.weeks, Random(f"weeks:{s.seed}:{r}"), HORIZON)
+        if (k, faster) not in kept:   # before scaling, so the same jobs are fast in every demand scenario
+            kept[k, faster] = speed_up(kept[k, None], *faster[1:], f"{s.seed}:{r}:{k}")
+        return kept[k, faster]
+
+    def _jobs(self, physics: tuple, demand: float, r: int) -> list[Job]:
+        faster = physics if physics[0] == "optimize" else None
+        if self._scaled[0] != (r, demand, faster):
+            seed = f"{self.scenario.seed}:{r}"
+            if self.log is None:
+                jobs = layered(lambda k: self._layer(r, k, faster), demand, seed)
+            else:
+                jobs = scale(self._layer(r, 0, faster), demand, seed, HORIZON)
+            self._scaled = ((r, demand, faster), jobs)
+        return self._scaled[1]
+
+    def outcome(self, physics: tuple, demand: float, r: int) -> Outcome:
+        """Totals for one replicate, simulated once and remembered."""
+        demand = round(demand, 6)
+        key = (physics, demand, r)
+        if key not in self.outcomes:
+            s = self.scenario
+            result = simulate(self._jobs(physics, demand, r), s.gpus + (physics[1] if physics[0] == "buy" else 0),
+                              "easy" if physics[0] == "reschedule" else s.policy,
+                              Overflow(physics[1] * HOUR, s.cloud.provision) if physics[0] == "rent" else None)
+            self.outcomes[key] = self._total(result)
+            self.simulations += 1
+        return self.outcomes[key]
+
+    @staticmethod
+    def _total(result) -> Outcome:
+        jobs = wait = runtime = cloud_gpu = cloud_jobs = local_gpu = 0
+        waiting = []
+        for job, start, cloud in zip(result.jobs, result.starts, result.cloud):
+            if job.submit < BEGIN:
+                continue
+            jobs += 1
+            wait += start - job.submit
+            runtime += job.runtime
+            if cloud:
+                cloud_gpu += job.gpus * job.runtime
+                cloud_jobs += 1
+            else:
+                local_gpu += job.gpus * job.runtime
+            if start > job.submit:
+                waiting.append((job.user, job.submit, start))
+        per = HOUR * MONTHS
+        return Outcome(jobs / MONTHS, wait / per, runtime / per, cloud_gpu / per, cloud_jobs / MONTHS, local_gpu / per,
+                       user_queue_hours(waiting) / per)
+
+    def _response(self, physics: tuple, demand: float) -> tuple[float, bool]:
+        """Demand multiplier at which extra jobs and shorter turnaround agree, and whether it hit the limit."""
+        e, reps = self.scenario.elasticity, min(FIRST_BATCH, self.scenario.replicates)
+        if not e or physics == ("keep",) or self.hopeless(("keep",), demand):
+            return 1.0, False
+        key = (physics, demand, e, reps)
+        if key not in self.responses:
+            def tau(p, m):
+                got = [self.outcome(p, m, r) for r in range(reps)]
+                return sum(o.turnaround for o in got) / sum(o.jobs for o in got)
+
+            now = tau(("keep",), demand)
+            wants_more = lambda x: not self.hopeless(physics, demand * x) and (tau(physics, demand * x) / now) ** -e > x
+            if wants_more(MAX_RESPONSE):
+                self.responses[key] = (MAX_RESPONSE, True)
+            else:
+                low, high = 1.0, MAX_RESPONSE
+                for _ in range(BISECTIONS):
+                    mid = (low + high) / 2
+                    low, high = (mid, high) if wants_more(mid) else (low, mid)
+                self.responses[key] = (low, False)
+        return self.responses[key]
+
+    def steps(self, replicates: int | None = None, marginal: float | None = None) -> Iterator[tuple[int, int]]:
+        """Run what is missing, one simulation at a time. Yields (done, total) so callers can stop or report.
+
+        marginal is a demand multiplier for which to add 1 to 8 GPUs one by one.
+        """
+        s, n = self.scenario, min(replicates or self.scenario.replicates, self.scenario.replicates)
+        if s.elasticity:
+            pairs = [(o.physics, d.multiplier) for d in s.demand for o in s.options]
+            for i, (physics, demand) in enumerate(pairs):
+                self._response(physics, demand)
+                yield i, len(pairs)
+        cells = []
+        for d in s.demand:
+            for o in s.options:
+                m = d.multiplier * self._response(o.physics, d.multiplier)[0]
+                if not self.hopeless(o.physics, m):
+                    cells.append((o.physics, m))
+        if marginal is not None:
+            cells += [(p, marginal) for p in self._marginal_physics() if not self.hopeless(p, marginal)]
+        cells = list(dict.fromkeys((p, round(m, 6)) for p, m in cells))
+        cells.sort(key=lambda c: (c[1], c[0][0] == "optimize"))      # share scaled jobs between neighbours
+        todo = [(p, m, r) for r in range(n) for p, m in cells if (p, m, r) not in self.outcomes]
+        for i, (physics, demand, r) in enumerate(todo):
+            self.outcome(physics, demand, r)
+            yield i + 1, len(todo)
+
+    def run(self, replicates: int | None = None, marginal: float | None = None) -> Study:
+        for _ in self.steps(replicates, marginal):
+            pass
+        return self
+
+    @staticmethod
+    def _marginal_physics() -> list[tuple]:
+        return [("keep",), *(("buy", k) for k in range(1, MARGINAL_GPUS + 1))]
+
+    # Pricing. Nothing below runs a simulation.
+
+    def _stored(self, physics: tuple, demand: float) -> list[Outcome]:
+        out, m = [], round(demand, 6)
+        while len(out) < self.scenario.replicates and (physics, m, len(out)) in self.outcomes:
+            out.append(self.outcomes[physics, m, len(out)])
+        return out
+
+    def _load(self, physics, demand, got: Sequence[Outcome]) -> float:
+        if self.hopeless(physics, demand) or not got:
+            return self.expected_load(physics, demand)
+        gpus = self.scenario.gpus + (physics[1] if physics[0] == "buy" else 0)
+        return sum(o.local_gpu_hours for o in got) / len(got) / (gpus * MONTH_HOURS)
+
+    def _cash(self, option: Option, o: Outcome) -> float:
+        s = self.scenario
+        return option.monthly_cash(gpu_month=s.gpu_month, cloud=s.cloud, cloud_gpu_hours=o.cloud_gpu_hours,
+                                   cloud_jobs=o.cloud_jobs, rate=s.rate, years=s.years)
+
+    def price(self) -> dict:
+        """Plain data for the report, the CLI and the web app. Call after some steps have run."""
+        s = self.scenario
+        ids = [o.label for o in s.options]
+        scenarios, used = [], []
+        for d in s.demand:
+            keep = self._stored(("keep",), d.multiplier)
+            overloaded = not carries(self._load(("keep",), d.multiplier, keep))
+            rows = []
+            for option in s.options:
+                response, capped = self.responses.get(
+                    (option.physics, d.multiplier, s.elasticity, min(FIRST_BATCH, s.replicates)), (1.0, False))
+                got = self._stored(option.physics, d.multiplier * response)
+                rows.append(self._row(option, d, keep, got, overloaded, response, capped))
+                if got:
+                    used.append(len(got))
+            cells = []
+            for k, v in enumerate(s.v_grid):
+                value = {r["id"]: (r["by_v"][k]["value"], r["load"]) for r in rows if r["by_v"]}
+                best = best_by_net_benefit(value)
+                rest = {i: x for i, x in value.items() if i != best}
+                second = best_by_net_benefit(rest) if best else None
+                cells.append({"v": v, "best": best, "runner_up": second,
+                              "margin": value[best][0] - value[second][0] if second else None})
+            scenarios.append({"name": d.name, "multiplier": d.multiplier, "overloaded": overloaded, "options": rows, "cells": cells})
+        return {"options": [{"id": i, "kind": o.kind} for i, o in zip(ids, s.options)], "v_grid": list(s.v_grid), "v": s.v,
+                "replicates": min(used, default=0), "replicates_planned": s.replicates, "gpu_month": s.gpu_month,
+                "scenarios": scenarios, "safest": self._safest(scenarios, ids),
+                "answer": [answer_line(scenarios, k) for k in range(len(s.v_grid))], "policy_information": self._information()}
+
+    def _information(self) -> str:
+        return "hindsight" if self.scenario.policy.endswith("_oracle") else "submission"
+
+    def _row(self, option, d, keep, got, overloaded, response, capped) -> dict:
+        s = self.scenario
+        load = self._load(option.physics, d.multiplier * response, got)
+        row = {"id": option.label, "kind": option.kind, "load": load, "carries": carries(load), "response": response,
+               "response_capped": capped, "by_v": []}
+        n = len(got)
+        if not overloaded:
+            n = min(n, len(keep))
+        if not n:
+            return {**row, "jobs": None, "wait_h": None, "turnaround_h": None, "cash": None, "cloud_gpu_hours": None,
+                    "cloud_jobs": None, "user_queue_hours": None}
+        got = got[:n]
+        total_jobs = sum(o.jobs for o in got) or 1
+        cash = [self._cash(option, o) for o in got]
+        mean = lambda xs: sum(xs) / n
+        row |= {"jobs": mean([o.jobs for o in got]), "wait_h": sum(o.wait for o in got) / total_jobs,
+                "turnaround_h": sum(o.turnaround for o in got) / total_jobs, "cash": mean(cash),
+                "cloud_gpu_hours": mean([o.cloud_gpu_hours for o in got]), "cloud_jobs": mean([o.cloud_jobs for o in got]),
+                "user_queue_hours": mean([o.user_wait for o in got])}
+        for v in s.v_grid:
+            if overloaded:   # no settled baseline: rank by total cost, and show no net benefit
+                total = mean([c + v * o.turnaround for c, o in zip(cash, got)])
+                row["by_v"].append({"value": -total, "total_cost": total, "net": None, "share_positive": None, "p10": None,
+                                    "worst_tenth": None, "nets": None})
+                continue
+            nets = [net_benefit(v, k.tau, o.tau, k.jobs, o.jobs, c) for k, o, c in zip(keep, got, cash)]
+            row["by_v"].append({"value": mean(nets), "total_cost": mean([c + v * o.turnaround for c, o in zip(cash, got)]),
+                                "net": mean(nets), "share_positive": mean([x > 0 for x in nets]), "p10": percentile(nets, .1),
+                                "worst_tenth": sum(sorted(nets)[:ceil(n / 10)]) / ceil(n / 10), "nets": nets})
+        return row
+
+    def _safest(self, scenarios: list[dict], ids: list[str]) -> list[dict]:
+        """Per v: the option with the smallest largest-regret among those that carry every scenario."""
+        rows = {i: [r for s in scenarios for r in s["options"] if r["id"] == i] for i in ids}
+        able = [i for i in ids if all(r["carries"] and r["by_v"] for r in rows[i])]
+        out = []
+        for k, v in enumerate(self.scenario.v_grid):
+            # Regret is measured against the best option in each scenario, even one that fails elsewhere.
+            table = {i: [r["by_v"][k]["value"] for r in rows[i]] for i in able}
+            regret = {}
+            if table:
+                top = [max(r["by_v"][k]["value"] for r in s["options"] if r["carries"] and r["by_v"]) for s in scenarios]
+                regret = max_regret({**table, "": top})
+                del regret[""]
+            best = min(regret, key=regret.get) if regret else None
+            out.append({"v": v, "id": best, "max_regret": regret.get(best), "regrets": regret})
+        return out
+
+    def marginal(self, demand: float) -> list[dict]:
+        """Value per month of each added GPU over the one before, for every v. No induced demand."""
+        s, out, before = self.scenario, [], None
+        for physics in self._marginal_physics():
+            got = self._stored(physics, demand)
+            load = self._load(physics, demand, got)
+            usable = carries(load) and bool(got)
+            if physics[0] == "buy":
+                nets = None
+                if usable and before:
+                    n = min(len(got), len(before))
+                    saved = sum(b.turnaround - g.turnaround for b, g in zip(before, got)) / n
+                    nets = [v * saved - s.gpu_month for v in s.v_grid]
+                out.append({"gpu": physics[1], "load": load, "carries": carries(load), "net_by_v": nets})
+            before = got if usable else None
+        return out
+
+
+# Words
+
+def phrase(kind: str, label: str) -> str:
+    """An option as the subject of a sentence."""
+    rest = label.split(" ", 1)[1]
+    return {"keep": "keeping the current pool", "buy": f"buying {rest}", "rent": f"renting {rest.replace(' h', ' hours')} of waiting",
+            "reschedule": "switching to backfill", "optimize": f"speeding up {rest}"}[kind]
+
+
+def demand_words(name: str, multiplier: float) -> str:
+    return "today's demand" if multiplier == 1 else name if name[:1] in "+-" else f"{name} demand"
+
+
+def answer_line(scenarios: list[dict], k: int) -> str:
+    """The headline for one value of an hour: today's best option, then each change as demand grows."""
+    kinds = {r["id"]: r["kind"] for s in scenarios for r in s["options"]}
+    start = next((i for i, s in enumerate(scenarios) if s["multiplier"] == 1), 0)
+    out, last, was_overloaded = [], object(), False
+    for i, s in enumerate(scenarios[start:]):
+        best, where = s["cells"][k]["best"], demand_words(s["name"], s["multiplier"])
+        if s["overloaded"] and not was_overloaded:
+            out.append(f"At {where} the current pool cannot keep up.")
+            was_overloaded = True
+        if best == last:
+            continue
+        last = best
+        if best is None:
+            out.append(f"At {where} no listed option can carry the load.")
+            continue
+        words = phrase(kinds[best], best)
+        if i == 0 and kinds[best] == "keep":
+            out.append(f"At {where}, nothing beats keeping the current pool.")
+        elif s["overloaded"]:
+            out.append(f"At {where}, {words} costs least.")
+        elif i == 0:
+            out.append(f"At {where}, {words} pays best.")
+        else:
+            out.append(f"At {where}, {words} takes over.")
+    return " ".join(out)
+
+
+def what_would_change(scenario: Scenario, scenarios: list[dict], k: int) -> list[str]:
+    """Where today's best option stops being best, from the stored averages. Straight-line arithmetic."""
+    out = []
+    for s in scenarios:
+        best, v = s["cells"][k]["best"], scenario.v_grid[k]
+        if best is None:
+            continue
+        rows = {r["id"]: r for r in s["options"] if r["carries"] and r["by_v"]}
+        hours = lambda r: (r["by_v"][k]["value"] + r["cash"]) / v if v else 0
+        low, high, below, above = 0.0, None, None, None
+        for other, r in rows.items():
+            slope = hours(rows[best]) - hours(r)
+            if other == best or abs(slope) < 1e-9:
+                continue
+            crossing = (rows[best]["cash"] - r["cash"]) / slope
+            if slope > 0 and crossing > low:
+                low, below = crossing, other
+            if slope < 0 and (high is None or crossing < high):
+                high, above = crossing, other
+        where = demand_words(s["name"], s["multiplier"])
+        parts = []
+        if below:
+            parts.append(f"below ${low:,.2f} per job-hour, {below}")
+        if above:
+            parts.append(f"above ${high:,.2f} per job-hour, {above}")
+        if parts:
+            out.append(f"At {where}, {best} is best. That changes " + "; ".join(parts) + ".")
+        else:
+            out.append(f"At {where}, {best} is best at every value of an hour.")
+    return out

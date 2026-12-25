@@ -12,3 +12,18 @@ Readings chosen where the spec left room, newest section last.
 - `Option.physics` names what the simulation depends on. Two options that differ only in money share one simulation.
 - Rented jobs pay the per-job fee once each. Start-up time is not billed.
 - Ties for best go to the option listed first, and keep is always first, so a tie never recommends spending money.
+
+## Demand
+- **Spec changed.** The first build copied synthetic jobs with a 12 hour shift, as written. Waits matched `reference/demand_map.csv` up to today's demand but were 1.40x too high at +25% and about 1.6x at +50%. Copies share a runtime and arrive close together, so work comes in clusters. Queue theory puts the inflation at E[n^2] / E[n] for n copies per job: 1.40 at +25% and 1.67 at +50%, which is what we saw. Synthetic extra jobs are now independent draws, nested the same way. All stable rows then agree within 20% (or 0.05 h for waits near zero).
+- Imported logs keep shifted copies, because the spec asks for them and there is no reference to settle it. Real growth may be somewhere between: users do submit similar jobs together. The app and report state the direction of the bias.
+- A copy shifted past either end of the simulated period wraps around, so no load is lost at the edges.
+- At an expected load of 1 or more without cloud, nothing is simulated: the queue never settles, and any wait would only reflect the length of the run. The option is marked as unable to carry the demand.
+- Load for the 95% rule is GPU-hours of scored jobs run locally over GPU-hours available in the 12 scored months, averaged over replicates. By this rule "Rent after 24 h" fails at +100% in the example lab (97%), although its waits stay bounded by the limit.
+- Regret is measured against the best option in each scenario, even one that fails in other scenarios.
+- With an overloaded pool, options are ranked by cash + v x turnaround hours. This equals ranking by net benefit, because the baseline cancels.
+- A month is 730 hours.
+
+## Induced demand
+- The limit is 3 times external demand. Bisection uses the first 10 replicates and stops within 0.01 of the answer. Results then use every replicate.
+- It is skipped where the current pool cannot carry the demand, since there is no settled turnaround to respond to.
+- The marginal GPU view never includes it.

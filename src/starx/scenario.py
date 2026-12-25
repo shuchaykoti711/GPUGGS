@@ -1,0 +1,200 @@
+"""The scenario: one JSON object that the CLI reads and the web app edits.
+
+Parsing checks every field and names the one that is wrong.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from hashlib import sha256
+from math import isfinite
+
+from .economics import Cloud, Option, ownership_cost
+from .engine import POLICIES
+from .synthetic import Workload
+
+SCHEMA_VERSION = 1
+
+DEFAULT = {
+    "schema_version": SCHEMA_VERSION,
+    "name": "Example lab",
+    "seed": 1,
+    "replicates": 60,
+    "workload": {"kind": "synthetic", "load": .7, "median_runtime_h": 1.187, "sigma": 1.8, "max_runtime_h": 168,
+                 "gpu_mix": [[1, .7], [2, .2], [4, .1]], "users": 6, "padding": [1, 3]},
+    "pool": {"gpus": 8, "policy": "easy"},
+    "ownership": {"price": 24400, "resale_share": .2, "yearly_cost": 2600, "discount_rate": .1, "years": 3},
+    "cloud": {"price_per_gpu_hour": 2.73, "fee_per_job": 0, "provision_min": 10},
+    "prices_as_of": "2026-12-24",
+    "prices_are_example": True,
+    "options": [{"kind": "keep"}, {"kind": "buy", "add_gpus": 1}, {"kind": "buy", "add_gpus": 2}, {"kind": "buy", "add_gpus": 4},
+                {"kind": "rent", "max_wait_h": 4}, {"kind": "rent", "max_wait_h": 24},
+                {"kind": "optimize", "speedup": 1.2, "share": 1, "hours": 80, "wage": 100}],
+    "demand": [{"name": "-20%", "multiplier": .8}, {"name": "same", "multiplier": 1}, {"name": "+25%", "multiplier": 1.25},
+               {"name": "+50%", "multiplier": 1.5}, {"name": "+100%", "multiplier": 2}],
+    "v": 1,
+    "v_grid": [.25, .5, 1, 2, 5, 10],
+    "induced": {"on": False, "elasticity": .5},
+}
+
+
+class ScenarioError(ValueError):
+    """A scenario field is missing or out of range. The message names it."""
+
+
+@dataclass(frozen=True, slots=True)
+class Demand:
+    name: str
+    multiplier: float
+
+
+@dataclass(frozen=True, slots=True)
+class Scenario:
+    name: str
+    seed: int
+    replicates: int
+    workload: Workload | None      # None means an imported log
+    gpus: int
+    policy: str
+    gpu_month: float
+    rate: float
+    years: int
+    cloud: Cloud
+    options: tuple[Option, ...]
+    demand: tuple[Demand, ...]
+    v: float
+    v_grid: tuple[float, ...]      # always contains v
+    elasticity: float              # 0 when induced demand is off
+    raw: dict
+
+    @property
+    def imported(self) -> bool:
+        return self.workload is None
+
+    @property
+    def physics(self) -> tuple:
+        """Everything simulations depend on, apart from the option and demand. Prices are not here."""
+        return (self.workload, self.gpus, self.policy, self.cloud.provision, self.seed)
+
+    @property
+    def input_hash(self) -> str:
+        return sha256(json.dumps(self.raw, sort_keys=True, allow_nan=False).encode()).hexdigest()[:12]
+
+
+class _Fields:
+    def __init__(self, data, path):
+        if not isinstance(data, dict):
+            raise ScenarioError(f"{path or 'scenario'} must be an object")
+        self.data, self.path = data, path
+
+    def _get(self, key):
+        where = f"{self.path}.{key}" if self.path else key
+        if key not in self.data:
+            raise ScenarioError(f"{where} is missing")
+        return self.data[key], where
+
+    def number(self, key, low, high, *, whole=False):
+        x, where = self._get(key)
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not isfinite(x):
+            raise ScenarioError(f"{where} must be a number")
+        if whole and int(x) != x:
+            raise ScenarioError(f"{where} must be a whole number")
+        if not low <= x <= high:
+            raise ScenarioError(f"{where} must be between {low:g} and {high:g}, got {x:g}")
+        return int(x) if whole else x
+
+    def text(self, key, choices=None):
+        x, where = self._get(key)
+        if not isinstance(x, str) or not x.strip() or len(x) > 200:
+            raise ScenarioError(f"{where} must be a short text")
+        if choices and x not in choices:
+            raise ScenarioError(f"{where} must be one of {', '.join(choices)}, got {x!r}")
+        return x
+
+    def items(self, key, most):
+        x, where = self._get(key)
+        if not isinstance(x, list) or not 1 <= len(x) <= most:
+            raise ScenarioError(f"{where} must be a list of 1 to {most} entries")
+        return x, where
+
+    def part(self, key):
+        x, where = self._get(key)
+        return _Fields(x, where)
+
+
+def _guard(where, build):
+    try:
+        return build()
+    except ScenarioError:
+        raise
+    except (TypeError, ValueError) as error:
+        raise ScenarioError(f"{where}: {error}") from None
+
+
+def _workload(f: _Fields, gpus: int) -> Workload | None:
+    if f.text("kind", ("synthetic", "import")) == "import":
+        return None
+    mix, where = f.items("gpu_mix", 8)
+    if any(not isinstance(x, (list, tuple)) or len(x) != 2 for x in mix):
+        raise ScenarioError(f"{where} entries must be [GPUs, weight]")
+    pads, pad_where = f.items("padding", 2)
+    if len(pads) != 2:
+        raise ScenarioError(f"{pad_where} must be [low, high]")
+    return _guard("workload", lambda: Workload(
+        gpus=gpus, load=f.number("load", .01, 3), median_runtime=f.number("median_runtime_h", .01, 1000) * 3600,
+        sigma=f.number("sigma", 0, 3), max_runtime=f.number("max_runtime_h", .01, 2000) * 3600,
+        gpu_mix=tuple((int(g), float(p)) for g, p in mix), users=f.number("users", 1, 1000, whole=True),
+        padding=(float(pads[0]), float(pads[1]))))
+
+
+def _option(f: _Fields) -> Option:
+    kind = f.text("kind", ("keep", "buy", "rent", "reschedule", "optimize"))
+    if kind == "buy":
+        return Option(kind, add_gpus=f.number("add_gpus", 1, 512, whole=True))
+    if kind == "rent":
+        return Option(kind, max_wait_h=f.number("max_wait_h", 0, 10_000))
+    if kind == "optimize":
+        return _guard(f.path, lambda: Option(
+            kind, speedup=f.number("speedup", 1, 1000), share=f.number("share", 0, 1),
+            hours=f.number("hours", 0, 1e6), wage=f.number("wage", 0, 1e5)))
+    return Option(kind)
+
+
+def parse(data: dict) -> Scenario:
+    f = _Fields(data, "")
+    version = f.number("schema_version", 0, 1e9)
+    if version != SCHEMA_VERSION:
+        raise ScenarioError(f"schema_version {version:g} is not supported; this version reads {SCHEMA_VERSION}")
+    pool, own, cloud, induced = f.part("pool"), f.part("ownership"), f.part("cloud"), f.part("induced")
+    gpus = pool.number("gpus", 1, 512, whole=True)
+    policy = pool.text("policy", tuple(POLICIES))
+    rate, years = own.number("discount_rate", 0, 1), own.number("years", 1, 20, whole=True)
+    price = own.number("price", 0, 1e7)
+    gpu_month = ownership_cost(price, price * own.number("resale_share", 0, 1), own.number("yearly_cost", 0, 1e7), rate, years)
+
+    options = [_option(_Fields(x, f"options[{i}]")) for i, x in enumerate(f.items("options", 12)[0])]
+    if policy != "fcfs" and any(o.kind == "reschedule" for o in options):
+        raise ScenarioError("options: switching to backfill is only an option when the pool runs fcfs")
+    options = [Option("keep"), *(o for o in options if o.kind != "keep")]   # the baseline is always there, first
+    if len({o.label for o in options}) != len(options):
+        raise ScenarioError("options must differ from each other")
+
+    entries = [_Fields(x, f"demand[{i}]") for i, x in enumerate(f.items("demand", 8)[0])]
+    demand = sorted((Demand(e.text("name"), e.number("multiplier", .05, 4)) for e in entries), key=lambda d: d.multiplier)
+    if len({d.name for d in demand}) != len(demand) or len({d.multiplier for d in demand}) != len(demand):
+        raise ScenarioError("demand scenarios need different names and multipliers")
+
+    v = f.number("v", 0, 1e6)
+    grid = _Fields(dict(enumerate(f.items("v_grid", 12)[0])), "v_grid")
+    v_grid = tuple(sorted({v, *(grid.number(i, 0, 1e6) for i in grid.data)}))
+    on = induced.data.get("on")
+    if not isinstance(on, bool):
+        raise ScenarioError("induced.on must be true or false")
+    elasticity = induced.number("elasticity", 0, 2)
+    f.text("prices_as_of")
+    return Scenario(
+        name=f.text("name"), seed=f.number("seed", 0, 1e9, whole=True), replicates=f.number("replicates", 1, 200, whole=True),
+        workload=_workload(f.part("workload"), gpus), gpus=gpus, policy=policy, gpu_month=gpu_month, rate=rate, years=years,
+        cloud=Cloud(cloud.number("price_per_gpu_hour", 0, 1e4), cloud.number("fee_per_job", 0, 1e5),
+                    cloud.number("provision_min", 0, 1e5) * 60),
+        options=tuple(options), demand=tuple(demand), v=v, v_grid=v_grid, elasticity=elasticity if on else 0, raw=data)

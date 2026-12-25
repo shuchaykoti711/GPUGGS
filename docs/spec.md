@@ -39,6 +39,8 @@ Offer reschedule only when the current policy is fcfs. Show sjf_oracle, if at al
 
 **Nested scaling.** Give each base job one uniform number u. For demand m, keep copy k (0, 1, 2, ...) when k + u < m. Copy 0 is the job itself; later copies move by a seeded uniform shift of up to 12 hours either way. At m = 1 this returns the original jobs exactly, and higher demand always contains lower demand. Never stretch runtimes to add load.
 
+For synthetic workloads, copy k above 0 is not a copy: it is the job from an independent workload drawn from the same settings, kept by the same rule. Real copies share a runtime and arrive within hours of each other, which makes long jobs cluster and overstates waits (see docs/decisions.md). Imported logs use shifted copies, and the app says that this makes waits at higher demand lean high.
+
 Use the same replicates for every option and scenario so that differences are not noise.
 
 **Induced demand.** Off by default, labeled experimental, elasticity slider 0 to 2. Formula in docs/math.md.
