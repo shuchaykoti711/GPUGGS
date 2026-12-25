@@ -1,6 +1,6 @@
-# StarX specification
+# GPuggs specification
 
-StarX answers: **under what future demand does buying, renting, rescheduling or optimizing GPUs become worthwhile?** For one shared pool of identical GPUs, roughly 8 to 64.
+GPuggs answers: **under what future demand does buying, renting, rescheduling or optimizing GPUs become worthwhile?** For one shared pool of identical GPUs, roughly 8 to 64.
 
 Out of scope: MFU, runtime prediction, networking models, spot, MIG, mixed GPU types, priorities, multi-cloud, LLM inference planning, accounts, any backend, live price scraping.
 
@@ -89,7 +89,7 @@ Replay each consecutive 28 day window with `replay_window`, skipping the first 2
 Thresholds are proposals; keep them as named constants. The backtest uses the policy the user says the pool runs. Always show: "This checks past queues. It does not prove a purchase will help." Synthetic data shows "Example workload, exploration only".
 
 ## 7. Web app
-Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the built `starx` wheel. Static files only, no backend, relative asset paths for GitHub Pages. Serve Pyodide from the app's own files if practical, otherwise a pinned CDN version.
+Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the built `gpuggs` wheel. Static files only, no backend, relative asset paths for GitHub Pages. Serve Pyodide from the app's own files if practical, otherwise a pinned CDN version.
 
 **One page, two parts.** Inputs on the left (a drawer on phones), results on the right.
 
@@ -116,9 +116,9 @@ Results, top to bottom:
 **Report:** self-contained HTML and Markdown from the same Python function. Question, answer line, inputs with price dates, reliability grade, results table for each scenario, safest option, what would change the answer, limits, and version, seed and input hash. Escape all imported text.
 
 ```text
-starx check jobs.csv --gpus 8          quality report and grade
-starx run scenario.json [--jobs FILE]  results as JSON
-starx report scenario.json -o report.html
+gpuggs check jobs.csv --gpus 8          quality report and grade
+gpuggs run scenario.json [--jobs FILE]  results as JSON
+gpuggs report scenario.json -o report.html
 ```
 Use argparse. File access lives only in cli.py. The scenario JSON is the same object the web app edits, versioned with `schema_version`, and the app can load and save it.
 

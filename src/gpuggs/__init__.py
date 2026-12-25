@@ -1,4 +1,4 @@
-"""StarX simulation engine. No I/O, no third-party dependencies."""
+"""GPuggs simulation engine. No I/O, no third-party dependencies."""
 from .engine import POLICIES, Overflow, Policy, Result, simulate
 from .job import Job
 from .metrics import Summary, error_factor, offered_load, summarize

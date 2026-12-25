@@ -1,7 +1,7 @@
 """Schedules small enough to check by hand. The first is the example in docs/engine.md."""
 import pytest
 
-from starx import Job, simulate
+from gpuggs import Job, simulate
 
 # 4 GPUs. A holds 3 until t=10. B needs all 4, so it must wait for A.
 A, B = Job(0, 10, 3, 10), Job(1, 5, 4, 5)

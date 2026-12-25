@@ -20,8 +20,8 @@ from pathlib import Path
 from random import Random
 from statistics import mean, median
 
-from starx import Job, error_factor
-from starx.backtest import Record, replay_window, with_history_estimates
+from gpuggs import Job, error_factor
+from gpuggs.backtest import Record, replay_window, with_history_estimates
 
 HERE = Path(__file__).parent
 URL = "https://raw.githubusercontent.com/S-Lab-System-Group/HeliosData/master/data.zip"

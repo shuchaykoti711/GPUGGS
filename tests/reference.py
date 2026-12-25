@@ -1,6 +1,6 @@
 """Deliberately naive simulator used only to check the engine.
 
-It shares no code with starx.engine: it keeps plain lists, recomputes everything at
+It shares no code with gpuggs.engine: it keeps plain lists, recomputes everything at
 every event and rechecks the whole queue each time. Slow and easy to read.
 """
 

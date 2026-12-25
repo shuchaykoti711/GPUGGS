@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from starx import Job, Workload, generate, simulate
-from starx.demand import WEEK
-from starx.scenario import DEFAULT, ScenarioError, parse
-from starx.study import Log, Study, user_queue_hours, what_would_change
+from gpuggs import Job, Workload, generate, simulate
+from gpuggs.demand import WEEK
+from gpuggs.scenario import DEFAULT, ScenarioError, parse
+from gpuggs.study import Log, Study, user_queue_hours, what_would_change
 
 REFERENCE = Path(__file__).parents[1] / "reference"
 

@@ -5,8 +5,8 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from starx import Job, Workload, generate
-from starx.demand import HOUR, WEEK, bootstrap_weeks, full_weeks, layered, scale, speed_up
+from gpuggs import Job, Workload, generate
+from gpuggs.demand import HOUR, WEEK, bootstrap_weeks, full_weeks, layered, scale, speed_up
 
 SPAN = 100 * HOUR
 bases = st.lists(st.builds(Job, submit=st.integers(0, SPAN - 1), runtime=st.integers(1, 9999), gpus=st.integers(1, 4)), max_size=60)

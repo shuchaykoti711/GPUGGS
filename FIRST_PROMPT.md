@@ -1,4 +1,4 @@
-Build the StarX app end to end. Read CLAUDE.md, docs/spec.md, docs/math.md and docs/test-cases.md in full, then look through src/starx and run the existing tests. The queue engine is finished. You are building everything on top of it.
+Build the GPuggs app end to end. Read CLAUDE.md, docs/spec.md, docs/math.md and docs/test-cases.md in full, then look through src/gpuggs and run the existing tests. The queue engine is finished. You are building everything on top of it.
 
 Work through these steps in order without waiting for me between them. Commit after each one, once tests and lint pass.
 

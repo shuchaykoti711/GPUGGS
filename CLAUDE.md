@@ -1,4 +1,4 @@
-# StarX
+# GPuggs
 
 Open-source GPU economics simulator. Python engine plus a static web app that runs the same engine in the browser through Pyodide. Thin CLI.
 
@@ -8,10 +8,10 @@ Open-source GPU economics simulator. Python engine plus a static web app that ru
 - `reference/` holds an earlier, separate implementation and its results. Use it to check answers. Never import it.
 
 ## Already built and tested. Do not rewrite.
-`src/starx/`: job.py, engine.py, metrics.py, theory.py, synthetic.py, backtest.py, plus tests and the Helios study. Extend engine.py only where the spec says so, and keep every existing test passing unchanged.
+`src/gpuggs/`: job.py, engine.py, metrics.py, theory.py, synthetic.py, backtest.py, plus tests and the Helios study. Extend engine.py only where the spec says so, and keep every existing test passing unchanged.
 
 ## Rules
-- `src/starx` has zero runtime dependencies and no file, network or clock access, except `cli.py`. It must run in Pyodide.
+- `src/gpuggs` has zero runtime dependencies and no file, network or clock access, except `cli.py`. It must run in Pyodide.
 - All economics and simulation live in Python. TypeScript only renders results and collects inputs.
 - Randomness only through `random.Random(seed)`. Same inputs and seed, same output.
 - Policies using true runtimes are labeled hindsight in code, results and UI.

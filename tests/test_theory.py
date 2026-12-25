@@ -3,8 +3,8 @@ from random import Random
 
 import pytest
 
-from starx import Job, simulate
-from starx.theory import erlang_c, mg1_wait, mmc_wait
+from gpuggs import Job, simulate
+from gpuggs.theory import erlang_c, mg1_wait, mmc_wait
 
 N, WARM = 200_000, 5_000
 

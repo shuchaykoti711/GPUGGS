@@ -3,8 +3,8 @@ from random import Random
 
 import pytest
 
-from starx import Job, Overflow, simulate
-from starx.economics import (
+from gpuggs import Job, Overflow, simulate
+from gpuggs.economics import (
     Cloud,
     Option,
     best_by_net_benefit,

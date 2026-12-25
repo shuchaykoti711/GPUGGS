@@ -3,7 +3,7 @@
 ## Queue
 Offered load = sum(gpus x runtime) / (pool GPUs x period). At 1 or above the queue never settles and averages depend on how long you simulate.
 
-Theory checks for the engine are in `src/starx/theory.py` and `tests/test_theory.py`.
+Theory checks for the engine are in `src/gpuggs/theory.py` and `tests/test_theory.py`.
 
 ## Ownership cost
     NPC = K - R / (1 + r)^T + sum over t = 1..T of O / (1 + r)^(t - 1/2)

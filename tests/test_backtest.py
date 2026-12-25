@@ -1,5 +1,5 @@
-from starx import Job
-from starx.backtest import Record, replay_window, with_history_estimates
+from gpuggs import Job
+from gpuggs.backtest import Record, replay_window, with_history_estimates
 
 
 def test_replay_starts_from_recorded_state():

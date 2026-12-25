@@ -2,8 +2,8 @@ import hashlib
 
 import pytest
 
-from starx import Job, Workload, error_factor, generate, offered_load, simulate, summarize
-from starx.metrics import percentile
+from gpuggs import Job, Workload, error_factor, generate, offered_load, simulate, summarize
+from gpuggs.metrics import percentile
 
 
 def test_same_seed_same_jobs_different_seed_different_jobs():

@@ -3,8 +3,8 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from gpuggs import POLICIES, Job, simulate
 from reference import reference
-from starx import POLICIES, Job, simulate
 
 CAP = 8
 job = st.builds(Job, submit=st.integers(0, 60), runtime=st.integers(1, 30),
