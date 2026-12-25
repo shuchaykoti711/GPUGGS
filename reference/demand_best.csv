@@ -1,0 +1,19 @@
+value_per_queue_hour,demand,best,net_benefit
+0.25,-20%,keep,0
+0.25,+0%,tune code 1.2x,440
+0.25,+25%,tune code 1.2x,3415
+0.25,+50%,rent after 24 h,63431
+0.25,+100%,rent after 4 h,542543
+0.25,smallest maximum regret,rent after 24 h,1562
+1,-20%,tune code 1.2x,769
+1,+0%,tune code 1.2x,2532
+1,+25%,rent after 4 h,15505
+1,+50%,rent after 4 h,265115
+1,+100%,rent after 4 h,2195351
+1,smallest maximum regret,rent after 4 h,590
+5,-20%,tune code 1.2x,4873
+5,+0%,rent after 4 h,16038
+5,+25%,rent after 4 h,88762
+5,+50%,rent after 4 h,1343160
+5,+100%,rent after 4 h,11010329
+5,smallest maximum regret,rent after 4 h,593

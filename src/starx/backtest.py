@@ -1,0 +1,87 @@
+"""Replay part of a recorded log and compare it with what really happened."""
+from __future__ import annotations
+
+from bisect import bisect_right
+from collections import defaultdict, deque
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+
+from .engine import simulate
+from .job import Job
+
+
+@dataclass(frozen=True, slots=True)
+class Record:
+    """A job plus the moment it really started."""
+    job: Job
+    start: float
+
+    @property
+    def end(self) -> float:
+        return self.start + self.job.runtime
+
+    @property
+    def wait(self) -> float:
+        return self.start - self.job.submit
+
+
+@dataclass(frozen=True, slots=True)
+class Backtest:
+    recorded: list[float]   # waits of jobs submitted in the window
+    simulated: list[float]  # same jobs, minus any too large for the pool
+    too_large: int
+
+
+def replay_window(records: Sequence[Record], begin: float, end: float, gpus: int, policy: str) -> Backtest:
+    """Simulate jobs submitted in [begin, end), starting from the recorded state at begin.
+
+    Jobs already running enter first with their remaining runtime, then jobs already
+    queued. Neither is scored. Arrivals after end are ignored, which slightly flatters
+    policies that let later jobs overtake.
+    """
+    running, queued, new = [], [], []
+    for r in records:
+        if r.job.submit >= end:
+            continue
+        if r.job.submit >= begin:
+            new.append(r)
+        elif r.start >= begin:
+            queued.append(r)
+        elif r.end > begin:
+            running.append(r)
+    jobs = []
+    for r in running:
+        done = begin - r.start
+        left = None if r.job.estimate is None else max(1, r.job.estimate - done)
+        jobs.append(replace(r.job, submit=begin, runtime=r.job.runtime - done, estimate=left))
+    jobs += [replace(r.job, submit=begin) for r in sorted(queued, key=lambda r: r.job.submit)]
+    jobs = [j for j in jobs if j.gpus <= gpus]
+    warm = len(jobs)
+    jobs += [r.job for r in new if r.job.gpus <= gpus]
+    waits = simulate(jobs, gpus, policy).waits[warm:]
+    return Backtest([r.wait for r in new], waits, len(new) - len(waits))
+
+
+def with_history_estimates(records: Sequence[Record], *, recent: int = 5, default: float = 86400.0) -> list[Record]:
+    """Attach the runtime estimate a scheduler could have made at each submission.
+
+    Rule: the longest of the user's last `recent` finished jobs with the same GPU count,
+    else with any GPU count, else `default`. Only jobs whose recorded end is at or before
+    the submission are used, so nothing from the future leaks in.
+    """
+    finished = sorted(range(len(records)), key=lambda i: records[i].end)
+    ends = [records[i].end for i in finished]
+    past: dict[tuple, deque[float]] = defaultdict(lambda: deque(maxlen=recent))
+    out: list[Record | None] = [None] * len(records)
+    seen = 0
+    for i in sorted(range(len(records)), key=lambda i: records[i].job.submit):
+        job = records[i].job
+        upto = bisect_right(ends, job.submit)
+        for k in finished[seen:upto]:
+            old = records[k].job
+            past[old.user, old.gpus].append(old.runtime)
+            past[old.user, None].append(old.runtime)
+        seen = max(seen, upto)
+        known = past.get((job.user, job.gpus)) or past.get((job.user, None))
+        out[i] = replace(records[i], job=replace(job, estimate=max(known) if known else default))
+    return out

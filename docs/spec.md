@@ -1,0 +1,131 @@
+# StarX specification
+
+StarX answers: **under what future demand does buying, renting, rescheduling or optimizing GPUs become worthwhile?** For one shared pool of identical GPUs, roughly 8 to 64.
+
+Out of scope: MFU, runtime prediction, networking models, spot, MIG, mixed GPU types, priorities, multi-cloud, LLM inference planning, accounts, any backend, live price scraping.
+
+## 1. Engine: cloud overflow
+Extend `simulate` with an optional overflow rule. Everything else in the engine stays as it is.
+
+```python
+Overflow(max_wait, provision=600)       # seconds
+simulate(jobs, gpus, policy="easy", overflow=None) -> Result   # Result gains .cloud: tuple[bool, ...]
+```
+- A job that has not started locally `max_wait` seconds after submission leaves the queue for cloud. It starts at submit + max_wait + provision. That time is its wait.
+- At the same instant, finish jobs, add arrivals, start or backfill locally, and only then overflow what is still overdue. If the head leaves, run the policy again for the new head at the same instant.
+- A job larger than the pool goes to cloud at once, with wait = provision. Without overflow it stays an error.
+- Cloud capacity is unlimited and runtime is unchanged. Say so in the UI.
+- Tests: extend the reference simulator and compare on random workloads; max_wait = 0 sends every job that cannot start at once; a huge max_wait equals no overflow. `reference/overflow.c` is a separate implementation to compare against if a case is unclear.
+
+## 2. Options
+| Kind | Parameters | Effect | Added monthly cash |
+| --- | --- | --- | --- |
+| keep | none | current pool and policy | 0 |
+| buy | add_gpus | more GPUs | add_gpus x monthly ownership cost |
+| rent | max_wait_h | overflow rule | cloud price x cloud GPU-hours + fee x cloud jobs |
+| reschedule | policy | fcfs to easy | 0 |
+| optimize | speedup, share of jobs, engineering hours, wage | runtime and estimate divided by speedup for a fixed seeded share of jobs | engineering cost per month |
+
+Offer reschedule only when the current policy is fcfs. Show sjf_oracle, if at all, as a hindsight bound and never as an option. The user can edit the list: default is keep, buy 1, buy 2, buy 4, rent after 4 h, rent after 24 h, optimize 1.2x.
+
+`easy` needs estimates. For imported logs use time limits when present, otherwise `with_history_estimates`.
+
+## 3. Demand
+**Scenarios** are named multipliers the user can edit. Defaults: -20%, same, +25%, +50%, +100%. No probabilities are attached, and results are never averaged across scenarios.
+
+**Replicates.** Each simulates 12 months after a 2 month warm-up. Score only jobs submitted after warm-up; let every job finish.
+- Synthetic: one seed per replicate.
+- Imported: draw whole weeks with replacement until the period is filled. Needs at least 4 full weeks; otherwise allow exploration only.
+
+**Nested scaling.** Give each base job one uniform number u. For demand m, keep copy k (0, 1, 2, ...) when k + u < m. Copy 0 is the job itself; later copies move by a seeded uniform shift of up to 12 hours either way. At m = 1 this returns the original jobs exactly, and higher demand always contains lower demand. Never stretch runtimes to add load.
+
+Use the same replicates for every option and scenario so that differences are not noise.
+
+**Induced demand.** Off by default, labeled experimental, elasticity slider 0 to 2. Formula in docs/math.md.
+
+## 4. Results
+For each scenario and option, across replicates: mean wait, mean turnaround, cash per month, cloud GPU-hours, expected net benefit, share of replicates above zero, 10th percentile, mean of the worst tenth, load on owned GPUs.
+
+**Separate simulation from pricing.** Store turnaround hours, jobs, cloud GPU-hours and cloud jobs per replicate. Changing v, prices, ownership costs or wages must only redo arithmetic, with no new simulation. This is what makes the app feel instant.
+
+**Overload rule.** Load on owned GPUs = GPU-hours not sent to cloud / GPU-hours available.
+- If an option's load is 95% or more, mark it "cannot carry this demand" and never pick it as best.
+- If the current pool is overloaded, hide net benefit in that scenario and rank the remaining options by total cost: cash + v x turnaround hours. Explain that the queue would keep growing.
+
+**Best option** per scenario: highest expected net benefit among options that can carry it. **Safest option:** smallest largest-regret among options that carry every scenario. Baseline cancels in regret, so it still works when the current pool is overloaded.
+
+**Value of an hour (v)** is dollars per job-hour of earlier results. Also show unique-user queue hours, where each hour counts once per user with a job waiting, so users see that 50 queued jobs may be one person. Do not call it lost working time.
+
+**Check against reference/demand_map.csv.** Same lab: 8 GPUs, exact load 0.70, median runtime 1.187 h, sigma 1.8, cap 168 h, default GPU mix, policy easy_oracle, ownership $882.27, cloud $2.73, optimize 1.2x on all jobs for $256.52. Expect the same best option at v = 1 for every scenario from -20% to +25%, and mean waits within about 20% in stable rows. Random streams differ, so exact matches are not expected. Expected order at v = 1: optimize, optimize, rent after 4 h, for -20%, same, +25%. The last is close to other options.
+
+## 5. Import
+**CSV columns:** job_id, submit, start, runtime_s, gpus, user, estimate_s, state. Required: submit, runtime_s, gpus. Times are ISO 8601 or Unix seconds.
+
+**Slurm,** pipe-separated with header:
+```text
+sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \
+  --format=JobIDRaw,User,Partition,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES
+```
+- Submit time is Eligible, so dependency holds are not counted as queueing. Fall back to Submit if it is missing.
+- GPUs come from `gres/gpu=N` in AllocTRES; if absent, sum `gres/gpu:type=N`. Do not count both.
+- Timelimit looks like [DD-]HH:MM:SS, or UNLIMITED / Partition_Limit (no estimate).
+- Drop rows without GPUs, never started, still running or with zero runtime. Keep failed, cancelled and timed-out jobs that used GPUs.
+- If there are several partitions, ask the user to pick one. Pool size comes from the user. Suggest the peak number of GPUs in use.
+- Times have no timezone: treat them as one clock and warn about daylight saving changes.
+- Return a quality report: rows read, kept and dropped by reason, share of GPU-hours dropped, date range. Stop if more than 10% of GPU-hours are unusable.
+- Hash user names on import. Parse with the standard csv module, handle bad rows without crashing, and set a clear size limit.
+
+## 6. Backtest and reliability grade
+Replay each consecutive 28 day window with `replay_window`, skipping the first 28 days when estimates come from history. Compare mean wait with `error_factor`.
+
+| Grade | Rule | Effect |
+| --- | --- | --- |
+| Supported | 4+ windows, median factor <= 1.5, lower median error than predicting zero wait | Show recommendation |
+| Caution | 2+ windows, median factor <= 2, lower error than zero wait | Show results and the reason, no headline recommendation |
+| Not supported | anything else, or no start times | No dollar advice; exploration allowed |
+
+Thresholds are proposals; keep them as named constants. The backtest uses the policy the user says the pool runs. Always show: "This checks past queues. It does not prove a purchase will help." Synthetic data shows "Example workload, exploration only".
+
+## 7. Web app
+Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the built `starx` wheel. Static files only, no backend, relative asset paths for GitHub Pages. Serve Pyodide from the app's own files if practical, otherwise a pinned CDN version.
+
+**One page, two parts.** Inputs on the left (a drawer on phones), results on the right.
+
+Results, top to bottom:
+1. **Answer line.** One sentence, such as "At today's demand, speeding up code pays best. At +25%, renting after a 4 hour wait takes over." Built from results, with the reliability badge beside it.
+2. **Decision map.** Demand on one axis, v on the other, cells labeled and colored by best option. Overloaded cells for the current pool are marked. Clicking a cell selects it for the views below. The safest option is stated under the map.
+3. **Outcomes** for the selected cell: every option with cash, wait, expected net benefit, chance it pays off, 10th percentile. A chart shows the spread across replicates.
+4. **Marginal GPUs.** Net benefit of each added GPU over the previous one, 1 to 8.
+5. **Backtest.** Recorded against simulated wait per window. For synthetic data, explain how to import a log.
+
+**Inputs:** workload (example, synthetic controls, or import), pool (GPUs, policy), ownership, cloud, options, scenarios, experimental induced demand. Every field has a unit and a sensible default. Default prices show a date and "example" label.
+
+**Speed**
+- First paint must not wait for Pyodide. Ship precomputed results for the example lab as JSON, generated by a script from the Python engine, and show them at once.
+- Then load the engine in the background and enable changes.
+- Run simulations progressively: 10 replicates first, then up to 60, updating the charts and showing progress. Cancel stale runs when inputs change.
+- Changing v or prices updates instantly without simulating.
+
+**States to design:** engine loading, engine failed to load, running, bad file with the reason, fewer than 4 weeks of data, no option carries the demand, nothing beats keep.
+
+**Look.** A calm, precise technical tool. Light and dark themes, tabular numbers, one accent color plus a colorblind-safe palette for the options, the same option color everywhere. Text labels as well as color. Keyboard usable. No gradients, no stock dashboard cards, no decorative animation. Works at 375 px wide without sideways page scrolling.
+
+## 8. Report and CLI
+**Report:** self-contained HTML and Markdown from the same Python function. Question, answer line, inputs with price dates, reliability grade, results table for each scenario, safest option, what would change the answer, limits, and version, seed and input hash. Escape all imported text.
+
+```text
+starx check jobs.csv --gpus 8          quality report and grade
+starx run scenario.json [--jobs FILE]  results as JSON
+starx report scenario.json -o report.html
+```
+Use argparse. File access lives only in cli.py. The scenario JSON is the same object the web app edits, versioned with `schema_version`, and the app can load and save it.
+
+## 9. Done when
+- All Python and web tests, lint and the production build pass from a fresh clone.
+- Python and the browser give the same result for the same scenario and seed. Test this by running the engine through Pyodide in Node.
+- The example lab shows results before Pyodide loads, and changing v never triggers a simulation.
+- A Slurm export and a CSV both import, and a broken file explains what is wrong.
+- The README lets a new user run the app, the CLI and the Helios study.
+
+## Claims the product must not make
+That it predicts purchase returns, finds the optimal purchase, or is validated for capacity changes. Public data had only 9 clean capacity changes, too few to test that.
