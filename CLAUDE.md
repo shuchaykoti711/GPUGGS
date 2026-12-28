@@ -1,4 +1,4 @@
-# GPuggs
+# G-PUGGs
 
 Open-source GPU economics simulator. Python engine plus a static web app that runs the same engine in the browser through Pyodide. Thin CLI.
 

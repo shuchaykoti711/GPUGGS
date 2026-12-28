@@ -1,6 +1,6 @@
-# GPuggs specification
+# G-PUGGs specification
 
-GPuggs answers: **under what future demand does buying, renting, rescheduling or optimizing GPUs become worthwhile?** For one shared pool of identical GPUs, roughly 8 to 64.
+G-PUGGs answers: **under what future demand does buying, renting, rescheduling or optimizing GPUs become worthwhile?** For one shared pool of identical GPUs, roughly 8 to 64.
 
 Out of scope: MFU, runtime prediction, networking models, spot, MIG, mixed GPU types, priorities, multi-cloud, LLM inference planning, accounts, any backend, live price scraping.
 

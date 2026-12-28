@@ -1,8 +1,8 @@
-# Using GPuggs
+# Using G-PUGGs
 
 Under what future demand does buying, renting, rescheduling or optimizing GPUs become worthwhile?
 
-GPuggs simulates one shared pool of identical GPUs and compares those options. The engine is plain Python with no dependencies. The web app runs the same engine in the browser, so job logs never leave the computer.
+G-PUGGs simulates one shared pool of identical GPUs and compares those options. The engine is plain Python with no dependencies. The web app runs the same engine in the browser, so job logs never leave the computer.
 
 ## Run the app
 
@@ -62,7 +62,7 @@ This tests the queue model, not forecasting: real future arrivals are unknown wh
 - Cloud capacity is unlimited and jobs run at the same speed there.
 - Default prices are examples. Replace them with quotes.
 - Demand above today's in an imported log repeats recorded jobs within 12 hours, so those waits lean high.
-- GPuggs compares options under demand you choose. It does not predict purchase returns, find the optimal purchase, or claim to be validated for capacity changes.
+- G-PUGGs compares options under demand you choose. It does not predict purchase returns, find the optimal purchase, or claim to be validated for capacity changes.
 
 ## Publishing the site
 
