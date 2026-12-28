@@ -14,8 +14,8 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
   const safe = view.safest[k]
   return (
     <section aria-labelledby="map-title">
-      <h2 id="map-title">Best option by demand and value of an hour</h2>
-      <p className="note">Rows: dollars per job-hour of earlier results. Columns: change in demand. Pick a cell to see what it means.</p>
+      <h2 id="map-title">Best move, by demand and value of an hour</h2>
+      <p className="note">Across: future demand. Down: what one hour sooner is worth. Tap any cell.</p>
       <table className="map">
         <thead>
           <tr>
@@ -53,7 +53,7 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
       </ul>
       <p className="safest">
         {safe.id
-          ? <><b>Safest at {rate(view.v_grid[k])} an hour: {safe.id}.</b> It carries every scenario and is never more than {money(safe.max_regret!)} a month behind the best option.</>
+          ? <><b>Safest at {rate(view.v_grid[k])} an hour: {safe.id}.</b> Handles every scenario. Never more than {money(safe.max_regret!)} a month behind the best.</>
           : <><b>No safest option.</b> None of the listed options carries the demand in every scenario.</>}
       </p>
     </section>
@@ -155,7 +155,7 @@ export function BacktestView({ view }: { view: View }) {
   const r = view.reliability
   return (
     <section aria-labelledby="backtest-title">
-      <h2 id="backtest-title">Does the engine reproduce past queues?</h2>
+      <h2 id="backtest-title">Simulated queues against your real ones</h2>
       <p className="lead"><b>{r.label}.</b> {r.reason}</p>
       {r.windows.length > 0 && <>
         <ul className="legend" aria-label="Legend">
@@ -175,7 +175,7 @@ export function BacktestView({ view }: { view: View }) {
           </div>
         </details>
       </>}
-      {r.grade === 'example' && <p className="note">To check your own pool, open Your jobs in the inputs, choose "Use my job log" and pick a Slurm or CSV export.</p>}
+      {r.grade === 'example' && <p className="note">To see your own receipts, open Your jobs in the inputs, choose "Use my job log" and pick a Slurm or CSV export.</p>}
       <p className="note">{r.note}</p>
     </section>
   )

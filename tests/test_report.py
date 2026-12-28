@@ -49,7 +49,8 @@ def test_both_formats_have_everything(example):
     k = view["v_grid"].index(1)
     for text in (html, md):
         for part in (view["answer"][k].replace("'", "&#x27;") if text is html else view["answer"][k],
-                     "Under what future demand", "2026-12-24", "exploration only", "Safest option", "What would change the answer",
+                     "becomes worthwhile, by future demand",
+                     "2026-12-24", "exploration only", "Safest option", "What would change the answer",
                      "Limits", __version__, "Seed", s.study.scenario.input_hash, "Rent after 24 h", "Cannot carry this demand"):
             assert part in text, part
 

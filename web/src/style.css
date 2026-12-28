@@ -1,20 +1,4 @@
 :root {
-  color-scheme: light;
-  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #5f5f5f; --line: #e2e2e2; --axis: #b5b5b5;
-  --accent: #475fae; --accent-ink: #ffffff; --bad: #b32626;
-  --series-keep: #8a8a8a; --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
-  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    color-scheme: dark;
-    --page: #0f0f0f; --surface: #191919; --ink: #efefef; --ink-2: #a6a6a6; --line: #303030; --axis: #5a5a5a;
-    --accent: #93a8ee; --accent-ink: #10131f; --bad: #ff8b8b;
-    --series-keep: #8a8a8a; --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
-    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
-  }
-}
-:root[data-theme='dark'] {
   color-scheme: dark;
   --page: #0f0f0f; --surface: #191919; --ink: #efefef; --ink-2: #a6a6a6; --line: #303030; --axis: #5a5a5a;
   --accent: #93a8ee; --accent-ink: #10131f; --bad: #ff8b8b;
@@ -169,7 +153,12 @@ main.setup > .note, main.setup > .problem { margin-top: 14px; }
 
 /* Results */
 .answer { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; }
-.answer .line { font-weight: 500; }
+.answer h1 { font-size: 34px; line-height: 1.15; }
+.answer h1 + .line, .numbers + .line { margin-top: 12px; font-size: 16px; color: var(--ink-2); }
+.numbers { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 14px 0 0; }
+.numbers dt { font-size: 13px; color: var(--ink-2); }
+.numbers dd { margin: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.numbers dd span { color: var(--ink-2); font-weight: 400; }
 .tabs { display: flex; gap: 4px; margin-top: 28px; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 9px 14px; font-size: 15px; color: var(--ink-2); white-space: nowrap; }
 .tabs button[aria-current] { border-color: var(--accent); color: var(--ink); font-weight: 600; }
@@ -186,7 +175,9 @@ main.setup > .note, main.setup > .problem { margin-top: 14px; }
   aside { display: none; }
   aside.open { display: block; position: fixed; inset: 0; z-index: 2; overflow-y: auto; border: 0; }
   main { padding: 20px 16px 48px; }
-  .answer .line { font-size: 19px; }
+  .answer h1 { font-size: 27px; }
+  .numbers { gap: 10px 24px; }
+  .numbers dd { font-size: 18px; }
   .answer { display: block; }
   .answer > svg { display: none; }   /* the logo is right above */
   .tabs { gap: 0; }

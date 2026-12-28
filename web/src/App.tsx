@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { assignColors, demandTitle, download, gridIndex, money, rate, readScenario } from './format'
 import { Home, Setup } from './home'
+import { Verdict } from './verdict'
 import { WorkloadSource } from './importer'
 import { Inputs, NumberField } from './inputs'
 import { PugHead } from './pug'
@@ -23,7 +24,7 @@ function usePage() {
   return page
 }
 
-const TABS = [['answer', 'Answer'], ['compare', 'Compare'], ['trust', 'Can I trust it?'], ['report', 'Report']] as const
+const TABS = [['answer', 'The move'], ['compare', 'Compare'], ['trust', 'Receipts'], ['report', 'Report']] as const
 type Tab = (typeof TABS)[number][0]
 
 export function App() {
@@ -76,12 +77,6 @@ export function App() {
   const cell = s.cells[k]
   const best = s.options.find((o) => o.id === cell.best)
 
-  const theme = () => {
-    const dark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches)
-    const next = dark ? 'light' : 'dark'
-    document.documentElement.dataset.theme = next
-    try { localStorage.setItem('gpuggs-theme', next) } catch { /* private window */ }
-  }
   const save = () => download('scenario.json', 'application/json', JSON.stringify(scenario, null, 2))
   const loadFile = async (file?: File) => {
     if (!file) return
@@ -93,7 +88,6 @@ export function App() {
       <header>
         <a className="brand" href="#" aria-label="G-PUGGs, opening page"><PugHead size={38} /><span>G-PUGGs</span></a>
         {page === 'results' && <button className="inputs-button" onClick={() => setOpen(true)} aria-expanded={open}>Edit inputs</button>}
-        <button className="quiet" onClick={theme}>Light / dark</button>
       </header>
       {page === 'home' && <Home onExample={example} />}
       {page === 'setup' && <Setup scenario={scenario} change={setScenario} engine={engine} source={source} />}
@@ -121,12 +115,13 @@ export function App() {
         <div className="answer">
           <PugHead size={64} />
           <div>
-          <h1 className="line">
+          {!old && view.advice === 'full' && <Verdict view={view} k={k} />}
+          <p className="line">
             {early ? 'Loading the engine, then simulating your inputs.' : old && view.advice !== 'none' ? 'Simulating your inputs.'
               : view.advice === 'full' ? view.answer[k]
               : view.advice === 'results' ? 'The engine reproduces this pool only roughly, so there is no headline recommendation. Read the results below with care.'
                 : 'This log does not support dollar advice.'}
-          </h1>
+          </p>
           <span className={`badge ${view.reliability.grade}`}>{view.reliability.label}</span>
           {view.advice !== 'full' && <p className="reason">{view.reliability.reason}{view.quality && view.quality.full_weeks < 4 ? ` The log has ${view.quality.full_weeks} full weeks and needs 4.` : ''}</p>}
           {view.advice === 'none' && !explore && <button onClick={() => setExplore(true)}>Explore anyway</button>}
@@ -135,7 +130,7 @@ export function App() {
         </div>
         <div className="value">
           <fieldset disabled={status !== 'ready'} className="plain">
-            <NumberField label="Value of getting results one hour sooner" unit="$ per job-hour" value={scenario.v} min={0} max={1e6} onChange={(v) => setScenario({ ...scenario, v })} />
+            <NumberField label="What one hour sooner is worth" unit="$ per job-hour" value={scenario.v} min={0} max={1e6} onChange={(v) => setScenario({ ...scenario, v })} />
           </fieldset>
           {!early && <Progress engine={engine} />}
         </div>
@@ -144,10 +139,10 @@ export function App() {
           {TABS.map(([id, name]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{name}</button>)}
         </nav>
         <div className={old ? 'results stale' : 'results'} aria-busy={old}>
-          {!dollars && (tab === 'answer' || tab === 'compare') && <p className="notice">Dollar results are hidden because this log does not support them. See "Can I trust it?" for the reason.</p>}
+          {!dollars && (tab === 'answer' || tab === 'compare') && <p className="notice">Dollar results are hidden. This log does not support them. Open Receipts for the reason.</p>}
           {tab === 'answer' && dollars && <><DecisionMap view={view} k={k} demand={s.name} colors={colors} onSelect={(d, v) => { setDemand(d); setScenario({ ...scenario, v }) }} />
           <p className="picked">
-            <b>You picked {demandTitle(s.name)} at {rate(view.v_grid[k])} an hour.</b>{' '}
+            <b>Selected: {demandTitle(s.name)} at {rate(view.v_grid[k])} an hour.</b>{' '}
             {!best ? 'No listed option carries this demand.'
               : s.overloaded ? `${best.id} costs least. The current pool cannot keep up.`
                 : best.kind === 'keep' ? 'Nothing beats keeping the current pool.'

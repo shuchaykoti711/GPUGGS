@@ -52,6 +52,7 @@ Readings chosen where the spec left room, newest section last.
 
 ## Opening page and name
 - The owner asked for an opening page and a friendlier screen, so the app no longer starts on the results. The spec changed to match.
+- At the owner's request the interface has no questions, uses short punchy wording and is always dark. The HTML report is dark on screen and light on paper.
 - The app shows the name G-PUGGs. The package, the command line and the repository keep their names.
 - The pug is drawn for this project in `web/src/pug.tsx`. `web/src/assets/icon.svg` is a copy of its head.
 

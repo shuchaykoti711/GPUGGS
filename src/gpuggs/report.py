@@ -8,14 +8,15 @@ from . import __version__
 from .scenario import Scenario
 from .study import demand_words
 
-QUESTION = "Under what future demand does buying, renting, rescheduling or optimizing GPUs become worthwhile?"
-STYLE = """body{font:15px/1.5 system-ui,sans-serif;color:#191919;background:#fff;max-width:900px;margin:32px auto;padding:0 16px}
+PURPOSE = "When buying, renting, rescheduling or optimizing GPUs becomes worthwhile, by future demand."
+STYLE = """:root{color-scheme:dark}
+body{font:15px/1.5 system-ui,sans-serif;color:#efefef;background:#0f0f0f;max-width:900px;margin:32px auto;padding:0 16px}
 h1{font-size:24px}h2{font-size:18px;margin-top:32px}h3{font-size:15px;margin-top:24px}.answer{font-size:19px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
-th,td{text-align:right;padding:6px 12px;border-bottom:1px solid #ddd;white-space:nowrap;font-weight:400}
+th,td{text-align:right;padding:6px 12px;border-bottom:1px solid #383838;white-space:nowrap;font-weight:400}
 th:first-child,td:first-child{text-align:left;padding-left:0}
-.facts th,.facts td{text-align:left;white-space:normal}thead th{color:#5f5f5f}
-@media(prefers-color-scheme:dark){body{color:#efefef;background:#191919}th,td{border-color:#383838}thead th{color:#a6a6a6}}"""
+.facts th,.facts td{text-align:left;white-space:normal}thead th{color:#a6a6a6}
+@media print{body{color:#191919;background:#fff}th,td{border-color:#ddd}thead th{color:#5f5f5f}}"""
 
 
 def money(x: float) -> str:
@@ -71,7 +72,7 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
     answer = {"full": view["answer"][k],
               "results": "The engine reproduces this pool only roughly, so there is no headline recommendation.",
               "none": "This log does not support dollar advice."}[view["advice"]]
-    out = [("h1", f"G-PUGGs report: {s.name}"), ("p", QUESTION), ("answer", answer),
+    out = [("h1", f"G-PUGGs report: {s.name}"), ("p", PURPOSE), ("answer", answer),
            ("h2", "Reliability"), ("p", f"{grade['label']}. {grade['reason']}"), ("p", grade["note"])]
     if q:
         dropped = ", ".join(f"{name}: {n:,}" for name, n in q["dropped"].items()) or "none"

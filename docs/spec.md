@@ -91,9 +91,9 @@ Thresholds are proposals; keep them as named constants. The backtest uses the po
 ## 7. Web app
 Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the built `gpuggs` wheel. Static files only, no backend, relative asset paths for GitHub Pages. Serve Pyodide from the app's own files if practical, otherwise a pinned CDN version.
 
-**Opening page** with the logo, the question in plain words and two ways in: set up my GPUs, or see an example. **Setup** asks three things: how many GPUs, what runs on them (described, or a job log) and what an hour is worth. The page is in the address, so Back and reload work.
+**Opening page** with the logo, one plain statement of what it does and two ways in: set up my GPUs, or see an example. **Setup** takes three things: the GPUs, the jobs (described, or a job log) and what an hour is worth. Interface text is short and punchy, and never phrased as a question. The page is in the address, so Back and reload work.
 
-**Results page, two parts.** Inputs on the left (a drawer on phones), results on the right. The answer line and the value of an hour stay on top. Below them are four tabs: Answer (2 and what would change it), Compare (3 and 4), Can I trust it? (5 and limits) and Report.
+**Results page, two parts.** Inputs on the left (a drawer on phones), results on the right. On top: the best option today as an instruction with its net gain, added cost and wait, then the answer line and the value of an hour. Below them are four tabs: The move (2 and what would change it), Compare (3 and 4), Receipts (5 and limits) and Report.
 
 1. **Answer line.** One sentence, such as "At today's demand, speeding up code pays best. At +25%, renting after a 4 hour wait takes over." Built from results, with the reliability badge beside it.
 2. **Decision map.** Demand on one axis, v on the other, cells labeled and colored by best option. Overloaded cells for the current pool are marked. Clicking a cell selects it for the views below. The safest option is stated under the map.
@@ -111,10 +111,10 @@ Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the 
 
 **States to design:** engine loading, engine failed to load, running, bad file with the reason, fewer than 4 weeks of data, no option carries the demand, nothing beats keep.
 
-**Look.** A calm, precise technical tool. Light and dark themes, tabular numbers, one accent color plus a colorblind-safe palette for the options, the same option color everywhere. Text labels as well as color. Keyboard usable. A friendly pug mascot in the logo, on the opening page and beside the answer. No gradients, no stock dashboard cards, no decorative animation. Works at 375 px wide without sideways page scrolling.
+**Look.** A calm, precise technical tool. Dark only, tabular numbers, one accent color plus a colorblind-safe palette for the options, the same option color everywhere. Text labels as well as color. Keyboard usable. A friendly pug mascot in the logo, on the opening page and beside the answer. No gradients, no stock dashboard cards, no decorative animation. Works at 375 px wide without sideways page scrolling.
 
 ## 8. Report and CLI
-**Report:** self-contained HTML and Markdown from the same Python function. Question, answer line, inputs with price dates, reliability grade, results table for each scenario, safest option, what would change the answer, limits, and version, seed and input hash. Escape all imported text.
+**Report:** self-contained HTML and Markdown from the same Python function. Purpose, answer line, inputs with price dates, reliability grade, results table for each scenario, safest option, what would change the answer, limits, and version, seed and input hash. Escape all imported text.
 
 ```text
 gpuggs check jobs.csv --gpus 8          quality report and grade
