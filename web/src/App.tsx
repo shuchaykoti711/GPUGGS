@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ExamplesPage, storyOf } from './examples'
 import { Home, NewPool } from './home'
-import { How } from './how'
+import { How, SOURCE } from './how'
 import { PoolPage, TABS, type Tab } from './pool'
 import { usePools, type Pools, type Saved } from './pools'
 import { PugHead } from './pug'
@@ -114,6 +114,7 @@ export function App() {
         <a className="button" href="#new">New pool</a>
         <a className="nav last" href="#examples" aria-current={place.page === 'examples' ? 'page' : undefined}>Examples</a>
         <a className="nav" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
+        <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Source on GitHub</a>
       </nav>
       <div className="page">
         {store.trouble && <p className="notice bad trouble" role="alert">{store.trouble}</p>}

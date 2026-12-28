@@ -4,6 +4,7 @@ const PLANS: [string, Bar[]][] = [
   ['First come, first served', [A, B, { name: 'C', from: 15, to: 21, gpu: 3, gpus: 1 }]],
   ['Backfill', [A, B, { name: 'C', from: 2, to: 8, gpu: 3, gpus: 1 }]],
 ]
+export const SOURCE = 'https://github.com/shuchaykoti711/GPUGGS'
 const HOUR = 18, ROW = 17
 
 /** The worked example from docs/engine.md: three jobs on four GPUs under two schedulers. */
@@ -111,8 +112,8 @@ export const How = () => (
     <p className="formula">net benefit = v × (turnaround today − turnaround x) × jobs − added cost</p>
     <p>
       All of it is per month, and v is your dollar value for one hour. A purchase is costed as price, minus discounted resale,
-      plus yearly running costs, spread into equal monthly payments. At the example prices, a $24,400 GPU kept for three years
-      costs $882.27 a month.
+      plus yearly running costs, spread into equal monthly payments. At the example prices, a $35,989 GPU kept for three years
+      costs $1,198.04 a month.
     </p>
 
     <h2>Picking a winner</h2>
@@ -150,6 +151,9 @@ export const How = () => (
     <p>
       The model has one pool of identical GPUs. It ignores priorities, node placement, preemption and GPU sharing. Cloud GPUs are
       always available in it and run jobs at the same speed as yours.
+    </p>
+    <p>
+      The code, tests and the Helios study are open. <a href={SOURCE} target="_blank" rel="noreferrer">Source on GitHub</a>
     </p>
     <p><a href="#">All pools</a></p>
   </main>

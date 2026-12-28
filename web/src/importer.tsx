@@ -6,6 +6,8 @@ import type { Scenario } from './types'
 const SACCT = `sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \\
   --format=JobIDRaw,User,Partition,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES > jobs.txt`
 
+export const NOT_MODELED = 'Slurm priorities, fairshare and node placement are not modeled. The backtest under Accuracy shows how much that matters for your log.'
+
 /** Choose between synthetic jobs and a job log from this computer. */
 export function WorkloadSource({ scenario: s, change, engine, synthetic, chooseLog, stored, reuseLog }: {
   scenario: Scenario; change: (s: Scenario) => void; engine: Engine; synthetic: Scenario['workload']
@@ -33,6 +35,7 @@ export function WorkloadSource({ scenario: s, change, engine, synthetic, chooseL
       </fieldset>
       {own && <>
         <p className="note">Slurm or CSV. The file is stored in this browser with the pool and is not uploaded. Results never show user names.</p>
+        <p className="note">{NOT_MODELED}</p>
         <label className="button">Choose file<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => {
           const file = e.target.files?.[0]
           e.target.value = ''

@@ -151,6 +151,9 @@ a.button { display: inline-block; text-decoration: none; }
 .new form { display: grid; gap: 20px; }
 .new h1, .first-run h1, .plain-page h1 { font-size: 40px; }
 .source legend { padding: 0; margin-bottom: 4px; font-size: 14px; }
+.big { font-size: 17px; padding: 11px 20px; }
+.welcome .go { margin-top: 24px; }
+.rough { color: var(--accent); margin-bottom: 8px; }
 .go { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
 .rack { display: block; width: 100%; height: auto; }
 
@@ -255,10 +258,14 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
 @media (max-width: 860px) {
   .app { display: block; }
   .side { position: static; height: auto; flex-direction: row; align-items: center; gap: 4px; padding: 8px 12px; }
-  .side ul { display: none; }
+  .side li { display: none; }
   .side .brand { padding: 0; margin-right: auto; font-size: 24px; }
   .side .nav { padding: 6px 7px; font-size: 14px; white-space: nowrap; }
   .side .button { display: none; }
+  .side { flex-wrap: wrap; }
+  .side .brand { order: -3; }
+  .side .out { order: -2; }
+  .side ul { order: -1; flex-basis: 100%; margin: 0; }      /* starts the second row */
   .nav.last { margin: 0; }
   main { padding: 16px 16px 48px; }
   .home > .welcome, .new, .how { grid-template-columns: minmax(0, 1fr); gap: 24px; }

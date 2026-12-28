@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { download, hours, money, percent, when } from './format'
 import { ExampleList } from './examples'
 import { HowShort } from './how'
-import { NumberField } from './inputs'
+import { NOT_MODELED } from './importer'
+import { HOUR_HELP, NumberField } from './inputs'
 import { headline, type Pools } from './pools'
 import { PugOnRack } from './pug'
 import type { Scenario } from './types'
@@ -17,6 +18,9 @@ export function Home({ store }: { store: Pools }) {
   const first = pools.every((p) => p.id.startsWith('example'))
   const mine = pools.filter((p) => p.id !== 'example')
   const latest = runs.slice(0, 6)
+  const watch = async () => {
+    try { await store.addExample('example-jam'); location.hash = '#pool/example-jam/watch' } catch { location.hash = '#examples' }
+  }
   const name = (id: string) => pools.find((p) => p.id === id)?.scenario.name
   const restore = async (file?: File) => {
     if (!file) return
@@ -32,7 +36,10 @@ export function Home({ store }: { store: Pools }) {
           <div>
             <h1>Buy GPUs, rent cloud, or fix the queue</h1>
             <p>G-PUGGs simulates the GPUs your team shares and works out which one pays off. No account, and nothing is uploaded.</p>
-            <a className="button main" href="#new">Add your GPUs</a>
+            <div className="go">
+              <button className="main" onClick={() => void watch()}>Watch an example</button>
+              <a className="button big" href="#new">Add your GPUs</a>
+            </div>
             <TryExamples />
           </div>
           <PugOnRack gpus={8} load={0.7} />
@@ -158,6 +165,7 @@ export function NewPool({ store }: { store: Pools }) {
               <span className="unit">{file?.name ?? 'No file chosen'}</span>
             </span>
             <small>The file is stored in this browser with the pool. It is not uploaded.</small>
+            <small>{NOT_MODELED}</small>
             <p className="no-data">No log at hand: <button type="button" className="link" onClick={() => void sample()}>use a made-up one</button> or <a href="sample-jobs.csv" download>download it</a> to see the format.</p>
             {problem && <p className="problem" role="alert">{problem}</p>}
           </div>
@@ -166,7 +174,7 @@ export function NewPool({ store }: { store: Pools }) {
           <NumberField label="Length of a typical job" unit="hours" value={length} min={0.01} max={1000} onChange={setLength} help="Half your jobs run shorter, half run longer." />
         </>}
         <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={v} min={0} max={1e6} onChange={setV}
-          help="This is what turns waiting time into money. Results show other values next to it." />
+          help={HOUR_HELP} />
         <div className="go">
           <button className="main" disabled={making || (own && !file)}>Create and run</button>
           <a href="#">Cancel</a>
