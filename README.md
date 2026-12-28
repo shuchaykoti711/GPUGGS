@@ -4,7 +4,7 @@ Works out whether a team that shares GPUs should buy more, rent cloud, change th
 
 ![A simulated week on a shared pool, next to the same week with a different scheduler](docs/screenshot.jpg)
 
-Live app: link coming soon.
+Live app: https://shuchaykoti711.github.io/GPUGGS/
 
 ## What it does
 

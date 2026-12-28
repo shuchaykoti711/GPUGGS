@@ -66,7 +66,7 @@ This tests the queue model, not forecasting: real future arrivals are unknown wh
 
 ## Publishing the site
 
-`.github/workflows/pages.yml` builds and deploys to GitHub Pages. It runs only when started by hand from the Actions tab, after choosing GitHub Actions as the source under Settings, Pages. Pages for a private repository needs a paid GitHub plan.
+`.github/workflows/pages.yml` tests, builds and publishes to GitHub Pages after every push to `main`. If a test fails, the site stays as it was.
 
 ## More
 
