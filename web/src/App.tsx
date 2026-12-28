@@ -142,7 +142,7 @@ export function App() {
 function Progress({ engine: e }: { engine: ReturnType<typeof useEngine> }) {
   if (e.status === 'loading') return <p className="progress" role="status">Example results shown. Loading the engine.</p>
   if (e.status === 'failed') return <p className="progress">Example results shown. The engine did not load.</p>
-  if (!e.running) return <p className="progress" role="status">{e.view.replicates} simulated years per option.</p>
+  if (!e.running && !e.stale) return <p className="progress" role="status">{e.view.replicates} simulated years per option.</p>
   return (
     <p className="progress">
       <progress value={e.fraction} max={1} aria-label="Simulation progress" />

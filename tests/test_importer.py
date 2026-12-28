@@ -159,3 +159,12 @@ def test_rows_without_a_readable_partition_count_for_every_one():
     good = slurm(*history(days=30)).splitlines()
     q = prepare(read_log("\n".join([*good, "broken"])), 8).quality
     assert q["dropped"] == {"unreadable row": 1} and q["gpu_hours_dropped_share"] > 0
+
+
+@pytest.mark.parametrize("state", ["COMPLETED", "RUNNING"])
+@pytest.mark.parametrize("runtime,gpus", [("nan", "1"), ("inf", "1"), ("1e308", "8"), ("60", "9" * 30), ("-5", "1")])
+def test_impossible_numbers_drop_the_row(runtime, gpus, state):
+    rows = csv_text(*history(days=30), columns=("submit", "start", "runtime_s", "gpus")).splitlines()
+    text = "\n".join([rows[0] + ",state", *(r + ",COMPLETED" for r in rows[1:]), f"1767225600,1767225600,{runtime},{gpus},{state}"])
+    q = prepare(read_log(text), 8).quality
+    assert sum(q["dropped"].values()) == 1 and 0 <= q["gpu_hours_dropped_share"] < .1

@@ -16,7 +16,7 @@ export function WorkloadSource({ scenario: s, change, engine, synthetic }: {
   const info = log && log.error === null ? log : null
   const partition = s.workload.kind === 'import' ? s.workload.partition : undefined
   const chosen = info && (info.partitions.length === 1 ? info.partitions[0] : info.partitions.find((p) => p.name === partition))
-  const q = s.workload.kind === 'import' && !engine.stale && !engine.invalid ? view.quality : null
+  const q = s.workload.kind === 'import' && !readingLog && !engine.invalid ? view.quality : null
   const pick = (name?: string) => change({ ...s, workload: name === undefined ? { kind: 'import' } : { kind: 'import', partition: name } })
   const source = (mine: boolean) => {
     setOwn(mine)

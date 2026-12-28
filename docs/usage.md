@@ -12,7 +12,7 @@ Needs Python 3.10 or newer and Node 22 or newer.
     pip install -e '.[dev]'
     cd web && npm install && npm run dev
 
-Open http://localhost:5173. The example lab shows at once. Editing turns on when the engine has loaded, usually within a few seconds. After a change to the workload or pool, first results take around 10 seconds and get finer up to 60 simulated years. Changing prices or the value of an hour is immediate. Large logs take longer, because every simulated year replays that many jobs.
+Open http://localhost:5173. The example lab shows at once. Editing turns on when the engine has loaded, usually within a few seconds. After a change to the workload or pool, first results take around 5 seconds and get finer up to 60 simulated years. Changing prices or the value of an hour is immediate. Large logs take longer: a pool of 64 GPUs with 24,000 jobs in 6 months took over a minute for first results and about 7 minutes in all.
 
 `npm run build` writes a static site to `web/dist`. `npm test` runs the web tests, including a check that the browser engine gives exactly the same results as Python.
 

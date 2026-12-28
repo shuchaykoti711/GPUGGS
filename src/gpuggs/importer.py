@@ -17,6 +17,7 @@ from .study import Log
 
 DAY = 86400
 MAX_CHARS, MAX_ROWS = 200_000_000, 1_000_000
+MAX_RUNTIME, MAX_GPUS = 3650 * DAY, 100_000      # beyond this a row is a mistake, not a job
 MAX_UNUSABLE = .10          # share of GPU-hours that may be dropped before the import stops
 SACCT = ("sacct -a -X -P -S 2026-01-01 -E 2026-07-01 "
          "--format=JobIDRaw,User,Partition,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES")
@@ -46,6 +47,8 @@ class Loss:
     unknown: int = 0       # rows whose GPU-seconds cannot be read
 
     def add(self, reason: str, work: float | None) -> None:
+        if work is not None and not 0 <= work <= MAX_RUNTIME * MAX_GPUS:
+            work = None
         self.reasons[reason] += 1
         self.work += work or 0
         self.unknown += work is None
@@ -197,14 +200,14 @@ def _csv(r: dict, log: RawLog):
 
 
 def _sane(r: Row) -> bool:
-    return r.submit is not None and isfinite(r.runtime) and (r.start is None or r.start >= r.submit)
+    return r.submit is not None and r.runtime <= MAX_RUNTIME and r.gpus <= MAX_GPUS and (r.start is None or r.start >= r.submit)
 
 
 def _work(r: dict, slurm: bool) -> float | None:
     """GPU-seconds of a row that failed for another reason."""
     try:
         x = gpus_in(r["AllocTRES"]) * float(r["ElapsedRaw"]) if slurm else _positive_whole(r["gpus"]) * float(r["runtime_s"])
-        return x if isfinite(x) and x >= 0 else None
+        return x
     except (KeyError, TypeError, ValueError):
         return None
 

@@ -163,3 +163,9 @@ def test_induced_demand_shows_nothing_until_it_is_solved():
     finish(s, 2)
     v = json.loads(s.view())
     assert v["replicates"] == 2 and any(r["response"] > 1 for r in v["scenarios"][1]["options"])
+
+
+@pytest.mark.parametrize("old,new", [("[1, 0.7]", "[Infinity, 0.7]"), ("[1, 0.7]", "[1, NaN]"), ('"seed"', '"note": 1e400, "seed"')])
+def test_numbers_that_are_not_finite_are_refused(old, new):
+    raw = json.dumps(DEFAULT).replace(old, new)
+    assert "finite" in json.loads(Session().set_scenario(raw))["error"]

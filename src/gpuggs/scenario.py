@@ -162,6 +162,10 @@ def _option(f: _Fields) -> Option:
 
 
 def parse(data: dict) -> Scenario:
+    try:
+        json.dumps(data, allow_nan=False)
+    except ValueError:
+        raise ScenarioError("every number must be finite") from None
     f = _Fields(data, "")
     version = f.number("schema_version", 0, 1e9)
     if version != SCHEMA_VERSION:
