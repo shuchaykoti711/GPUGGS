@@ -130,7 +130,7 @@ def limits(scenario: Scenario) -> list[str]:
     """What every result assumes."""
     out = ["One pool of identical GPUs. No priorities, node placement, preemption or GPU sharing.",
            "Cloud capacity is unlimited and jobs run at the same speed there.",
-           "GPuggs compares options under demand you choose. It does not predict demand or the return on a purchase."]
+           "G-PUGGs compares options under demand you choose. It does not predict demand or the return on a purchase."]
     if scenario.imported:
         out.append("Added demand repeats recorded jobs within 12 hours of the original. That makes busy periods busier than "
                    "independent growth would, so waits above today's demand lean high.")

@@ -15,7 +15,7 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
   return (
     <section aria-labelledby="map-title">
       <h2 id="map-title">Best option by demand and value of an hour</h2>
-      <p className="note">Rows: dollars per job-hour of earlier results. Columns: change in demand. Pick a cell to see its details below.</p>
+      <p className="note">Rows: dollars per job-hour of earlier results. Columns: change in demand. Pick a cell to see what it means.</p>
       <table className="map">
         <thead>
           <tr>
@@ -175,7 +175,7 @@ export function BacktestView({ view }: { view: View }) {
           </div>
         </details>
       </>}
-      {r.grade === 'example' && <p className="note">To check your own pool, open Workload in the inputs, choose "My job log" and pick a Slurm or CSV export.</p>}
+      {r.grade === 'example' && <p className="note">To check your own pool, open Your jobs in the inputs, choose "Use my job log" and pick a Slurm or CSV export.</p>}
       <p className="note">{r.note}</p>
     </section>
   )

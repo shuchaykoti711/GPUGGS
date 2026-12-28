@@ -71,7 +71,7 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
     answer = {"full": view["answer"][k],
               "results": "The engine reproduces this pool only roughly, so there is no headline recommendation.",
               "none": "This log does not support dollar advice."}[view["advice"]]
-    out = [("h1", f"GPuggs report: {s.name}"), ("p", QUESTION), ("answer", answer),
+    out = [("h1", f"G-PUGGs report: {s.name}"), ("p", QUESTION), ("answer", answer),
            ("h2", "Reliability"), ("p", f"{grade['label']}. {grade['reason']}"), ("p", grade["note"])]
     if q:
         dropped = ", ".join(f"{name}: {n:,}" for name, n in q["dropped"].items()) or "none"
@@ -96,7 +96,7 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
                      "behind the best option.")
         out += [("h2", "Safest option"), ("p", words), ("h2", "What would change the answer"), ("ul", view["changes"][k])]
     out += [("h2", "Limits"), ("ul", view["limits"]), ("h2", "Reproduce"),
-            ("table", ["Item", "Value"], [["GPuggs version", __version__], ["Seed", str(s.seed)], ["Input hash", s.input_hash],
+            ("table", ["Item", "Value"], [["G-PUGGs version", __version__], ["Seed", str(s.seed)], ["Input hash", s.input_hash],
                                           *([["Log hash", q["hash"]]] if q else [])])]
     return out
 
@@ -141,4 +141,4 @@ def _markdown(items: list[tuple]) -> str:
 def render(s: Scenario, view: dict, form: str) -> str:
     """form is html or md."""
     items = blocks(s, view)
-    return _html(items, f"GPuggs report: {s.name}") if form == "html" else _markdown(items)
+    return _html(items, f"G-PUGGs report: {s.name}") if form == "html" else _markdown(items)

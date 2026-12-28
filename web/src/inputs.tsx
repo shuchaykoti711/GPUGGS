@@ -58,11 +58,14 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
 
   return (
     <>
-      <Group title="Workload" open>
+      <Group title="Your jobs" open>
         {workload}
         {w.kind === 'synthetic' && <>
-          <NumberField label="Load on the pool today" unit="% of GPU-hours" value={w.load * 100} min={1} max={300} onChange={(x) => setWork({ load: x / 100 })} />
-          <NumberField label="Median job runtime" unit="hours" value={w.median_runtime_h} min={0.01} max={1000} onChange={(x) => setWork({ median_runtime_h: x })} />
+          <NumberField label="How busy the GPUs are today" unit="% of GPU-hours" value={w.load * 100} min={1} max={300} onChange={(x) => setWork({ load: x / 100 })} />
+          <NumberField label="Typical job length (median)" unit="hours" value={w.median_runtime_h} min={0.01} max={1000} onChange={(x) => setWork({ median_runtime_h: x })} />
+          <details>
+          <summary>More about the jobs</summary>
+          <div className="fields">
           <NumberField label="Runtime spread (sigma)" unit="log scale" value={w.sigma} min={0} max={3} onChange={(x) => setWork({ sigma: x })} help="0 makes all jobs equal. 1.8 gives a few very long jobs." />
           <NumberField label="Longest job" unit="hours" value={w.max_runtime_h} min={0.01} max={2000} onChange={(x) => setWork({ max_runtime_h: x })} />
           <fieldset className="mix">
@@ -76,11 +79,13 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
             ))}
           </fieldset>
           <NumberField label="Users" value={w.users} min={1} max={1000} whole onChange={(x) => setWork({ users: x })} />
+          </div>
+          </details>
         </>}
       </Group>
 
-      <Group title="Pool" open>
-        <NumberField label="Owned GPUs" unit="GPUs" value={s.pool.gpus} min={1} max={512} whole onChange={(x) => set('pool', { gpus: x })} />
+      <Group title="Your GPUs" open>
+        <NumberField label="GPUs you own" unit="GPUs" value={s.pool.gpus} min={1} max={512} whole onChange={(x) => set('pool', { gpus: x })} />
         <div className="field">
           <label htmlFor="policy">Scheduler</label>
           <select id="policy" value={s.pool.policy} onChange={(e) => {
@@ -95,7 +100,7 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
         </div>
       </Group>
 
-      <Group title="Options to compare" open>
+      <Group title="Options to compare">
         <ul className="options">
           {s.options.map((o, i) => o.kind === 'keep' ? null : (
             <li key={i}>
@@ -119,7 +124,7 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
         </div>
       </Group>
 
-      <Group title="Demand scenarios">
+      <Group title="Future demand">
         <ul className="options">
           {s.demand.map((d, i) => (
             <li key={i}>
@@ -155,7 +160,7 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
         <p className="note">Assumes cloud GPUs are always available and jobs run at the same speed there.</p>
       </Group>
 
-      <Group title="Induced demand (experimental)">
+      <Group title="Experimental">
         <label className="check"><input type="checkbox" checked={s.induced.on} onChange={(e) => set('induced', { on: e.target.checked })} /> Users submit more when results come back faster</label>
         <div className="field">
           <label htmlFor="elasticity">Elasticity: {s.induced.elasticity.toFixed(1)}</label>

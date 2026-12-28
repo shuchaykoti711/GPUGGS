@@ -52,6 +52,6 @@ export function download(name: string, type: string, text: string) {
 export function readScenario(text: string): Scenario {
   let data: unknown
   try { data = JSON.parse(text) } catch { throw new Error('This file is not valid JSON.') }
-  if (!data || typeof data !== 'object' || !('schema_version' in data)) throw new Error('This file is not a GPuggs scenario: schema_version is missing.')
+  if (!data || typeof data !== 'object' || !('schema_version' in data)) throw new Error('This file is not a G-PUGGs scenario: schema_version is missing.')
   return data as Scenario
 }

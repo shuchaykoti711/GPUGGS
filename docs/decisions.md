@@ -50,5 +50,10 @@ Readings chosen where the spec left room, newest section last.
 - Phones use one engine to save memory, and so do logs over 50 MB, because every engine holds its own copy.
 - With induced demand on, nothing is shown until every response is solved. Earlier numbers would leave the effect out.
 
+## Opening page and name
+- The owner asked for an opening page and a friendlier screen, so the app no longer starts on the results. The spec changed to match.
+- The app shows the name G-PUGGs. The package, the command line and the repository keep their names.
+- The pug is drawn for this project in `web/src/pug.tsx`. `web/src/assets/icon.svg` is a copy of its head.
+
 ## Repository
 - There is no README, at the owner's request. Usage is in docs/usage.md.

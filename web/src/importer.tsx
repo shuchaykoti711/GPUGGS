@@ -27,8 +27,8 @@ export function WorkloadSource({ scenario: s, change, engine, synthetic }: {
     <>
       <fieldset className="source">
         <legend className="hidden">Where jobs come from</legend>
-        <label className="check"><input type="radio" name="source" checked={!own} onChange={() => source(false)} /> Synthetic jobs</label>
-        <label className="check"><input type="radio" name="source" checked={own} onChange={() => source(true)} /> My job log</label>
+        <label className="check"><input type="radio" name="source" checked={!own} onChange={() => source(false)} /> Describe my jobs</label>
+        <label className="check"><input type="radio" name="source" checked={own} onChange={() => source(true)} /> Use my job log</label>
       </fieldset>
       {own && <>
         <p className="note">Slurm or CSV. The file stays on this computer, and user names are replaced by codes when it is read.</p>
