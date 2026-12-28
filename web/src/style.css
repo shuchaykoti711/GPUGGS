@@ -250,6 +250,32 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
 .at { margin-top: 28px; justify-items: start; }
 .at + section { margin-top: 24px; }
 
+/* AI models */
+.models h1 { font-size: 40px; }
+.choice { transition: opacity .15s; }
+.choice.working { opacity: .6; }
+.pick { font: 700 34px/1.12 var(--display); margin-top: 20px; max-width: 34ch; text-wrap: balance; }
+.models .sum { max-width: 64ch; }
+.models .sum + .note { margin-top: 10px; }
+.knobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px 28px; margin-top: 16px; align-items: start; }
+.knobs .field > span { font-size: 14px; }
+.choice-map { margin: 0; max-width: 820px; }
+.choice-map svg { display: block; width: 100%; touch-action: pan-y; }
+.choice-map text { fill: var(--ink-2); font-size: 15px; font-variant-numeric: tabular-nums; }
+.choice-map figcaption { min-height: 3em; }
+.never { display: block; }
+.most { color: var(--accent); font-size: 13px; margin-right: 8px; }
+.models .data { font-size: 15px; }
+.models .data td input { width: 76px; }
+.models .data .swatch { margin-right: 8px; }
+.changes td small { white-space: normal; max-width: 26ch; margin-left: auto; }
+.model { border: 0; border-top: 1px solid var(--line); margin: 20px 0 0; padding: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px 24px; align-items: start; }
+.model legend { float: left; grid-column: 1 / -1; width: 100%; padding: 0; font-weight: 600; }
+.model .field > span:first-child { font-size: 14px; }
+.model .quiet { justify-self: start; align-self: end; }
+.imported { margin-top: 12px; }
+.model:first-of-type { margin-top: 24px; }
+
 @media (max-width: 1199px) {
   .workspace.with-inputs { display: block; }
   aside { position: fixed; inset: 0 0 0 auto; z-index: 2; width: min(380px, 100%); background: var(--page); }
@@ -286,6 +312,13 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
   .history > li > button { justify-self: start; }
   .answer h1 { font-size: 46px; }
   .sum { font-size: 18px; }
+  .pick { font-size: 28px; }
+  .choice-map text { font-size: 26px; }
+  .knobs, .model { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px 20px; }
+  .models .data th, .models .data td { padding: 7px 6px; white-space: normal; }
+  .models .data tr > :first-child { padding-left: 0; min-width: 112px; }
+  .changes td { min-width: 92px; }
+  .most { display: block; margin: 0; }
   main.method { padding: 16px 16px 56px; }
   .method h1 { font-size: 44px; }
   .map tr > :first-child { width: 48px; padding-right: 5px; }

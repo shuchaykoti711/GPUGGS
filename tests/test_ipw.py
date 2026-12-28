@@ -29,7 +29,8 @@ def test_a_run_imports_without_grading_energy():
     assert got["row"] == {"name": "small-model", "machine": "", "success": .65, "cost": .05, "energy_kj": 33, "seconds": 240,
                           "tested": 120}
     assert (got["dataset"], got["queries"]) == ("gaia", 120)
-    assert got["notes"] == ["Energy covers GPUs and CPU. It leaves out memory, which the published example includes."]
+    assert got["notes"] == []
+    assert "leaves out memory" in read_summaries([{"name": "run", "text": text("run")}])["warnings"][0]
 
 
 def test_a_bench_run_imports_and_leaves_time_blank():
@@ -86,7 +87,7 @@ def test_one_bad_file_does_not_stop_the_rest():
     assert [r["file"] for r in got["models"]] == ["run", "run-timeouts"]
     assert [p["file"] for p in got["problems"]] == ["profile"]
     assert "different datasets: gaia, hle" in got["warnings"][0] and "40, 120" in got["warnings"][1]
-    assert read_summaries([{"name": n, "text": text(n)} for n in ("run", "run-other")])["warnings"] == []
+    assert read_summaries([{"name": n, "text": text(n)} for n in ("run-cloud", "run-gpu-only")])["warnings"] == []
     many = read_summaries([{"name": "run", "text": text("run")}] * 7)
     assert len(many["models"]) == 6 and "Only 6 models fit" in many["problems"][0]["message"]
 

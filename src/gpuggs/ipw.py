@@ -90,7 +90,6 @@ def read_summary(text: str) -> dict:
         notes.append(f"Energy was measured on {metered} of {queries} tasks, so it is blank. The total would be too low.")
     else:
         energy = _digits((gpu + cpu) / queries / 1000)
-        notes.append("Energy covers GPUs and CPU. It leaves out memory, which the published example includes.")
         if overlapped and not whole_run:
             notes.append("Tasks overlapped, and each one's energy is the whole machine's while it ran. This is likely too high.")
 
@@ -130,4 +129,6 @@ def read_summaries(files: list[dict]) -> dict:
         warnings.append(f"These runs used different datasets: {', '.join(sorted(datasets))}. Success rates may not be comparable.")
     if len(counts) > 1:
         warnings.append(f"These runs had different numbers of tasks: {', '.join(map(str, sorted(counts)))}.")
+    if any(r["row"]["energy_kj"] is not None for r in read):
+        warnings.append("Energy here covers GPUs and CPU. It leaves out memory, which the published example includes.")
     return {"models": read, "problems": problems, "warnings": warnings}

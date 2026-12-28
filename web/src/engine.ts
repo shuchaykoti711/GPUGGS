@@ -21,7 +21,7 @@ export async function loadSession(base: string, wheel: string): Promise<Session>
 }
 
 /** Let waiting messages in. */
-const breathe = () => new Promise<void>((resolve) => {
+export const breathe = () => new Promise<void>((resolve) => {
   const channel = new MessageChannel()
   channel.port1.onmessage = () => { channel.port1.close(); resolve() }
   channel.port2.postMessage(0)
@@ -57,6 +57,8 @@ export interface Session {
   view(): string
   replay(options: string): string
   report(format: string): string
+  choose(inputs: string): string
+  summaries(files: string): string
 }
 
 export function openSession(py: PyodideAPI, wheel: ArrayBuffer): Session {

@@ -37,6 +37,8 @@ export interface Engine {
   /** One week of jobs under each named option, as JSON. */
   askReplay(options: string[]): void
   replay: string | null
+  /** A question about AI models, answered at once. null when a newer one replaced it. */
+  ask(what: 'choose' | 'summaries', text: string): Promise<string | null>
 }
 
 /** finished is called with the results after each batch, and once more with final when a run ends. */
@@ -57,6 +59,7 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
   const latest = useRef(0)
   const lastLog = useRef(0)
   const sent = useRef<{ pool: string; scenario: Scenario; view: View | null } | null>(null)
+  const asked = useRef({ last: 0, open: new Map<number, (text: string | null) => void>() })
   const tell = useRef(finished)
   useEffect(() => { tell.current = finished })
 
@@ -67,6 +70,7 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
       if (data.type === 'ready') return setStatus('ready')
       if (data.type === 'failed') { setStatus('failed'); return setFailure(data.message) }
       if (data.type === 'report') return download(`gpuggs-report.${data.format}`, data.format === 'html' ? 'text/html' : 'text/markdown', data.text)
+      if (data.type === 'reply') { asked.current.open.get(data.id)?.(data.text); return void asked.current.open.delete(data.id) }
       if (data.type === 'log' && data.id !== lastLog.current) return
       if (data.type === 'log') { setLog(data.info); return setReadingLog(false) }
       if (data.id !== latest.current) return
@@ -122,5 +126,10 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
   const report = useCallback((format: 'html' | 'md') => {
     worker.current?.postMessage({ type: 'report', format } satisfies ToWorker)
   }, [])
-  return { status, failure, view, checked, stale, running, fraction, invalid, open, send, log, readingLog, readLog, report, valid, askReplay, replay }
+  const ask = useCallback<Engine['ask']>((what, text) => new Promise((resolve) => {
+    const id = ++asked.current.last
+    asked.current.open.set(id, resolve)
+    worker.current?.postMessage({ type: 'ask', id, what, text } satisfies ToWorker)
+  }), [])
+  return { status, failure, view, checked, stale, running, fraction, invalid, open, send, log, readingLog, readLog, report, valid, askReplay, replay, ask }
 }

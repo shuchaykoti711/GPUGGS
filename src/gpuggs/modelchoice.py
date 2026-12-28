@@ -258,6 +258,8 @@ def _model(raw: dict, i: int) -> Model:
     text = lambda key: raw.get(key).strip()[:80] if isinstance(raw.get(key), str) else ""
     name = text("name") or f"Model {i + 1}"
     value = _number(raw, "value", f"{name}: value per task", -1e9, 1e9, optional=True)
+    if value is None and "success" not in raw:
+        raise ChoiceError(f"{name}: value per task is missing.")
     success = None if value is not None else _number(raw, "success", f"{name}: success rate", 0, 1)
     seconds = _number(raw, "seconds", f"{name}: machine time per task", 0, 1e9, optional=True)
     price = _number(raw, "machine_price", f"{name}: machine price per hour", 0, 1e6, optional=True)
@@ -602,6 +604,9 @@ def analyze(raw: dict) -> dict:
         got = [m["per"][k] for m in models]
         best[k] = None if None in got or (k == "hour" and not hours_fair) else got.index(max(got))
     notes = list(c.off.values())
+    unnamed = [m.name for m in c.models if not m.machine]
+    if unnamed:
+        notes.append(f"Name the machine for {_join(unnamed)}. Results belong to a model on a machine.")
     if any(m.value is not None for m in c.models):
         notes.append("The cost of a missed failure is off for published rows. They give a value per task, not a success rate.")
     return {"answer": _answer(c, x, worth, switches), "models": models, "best": best, "total": float(total), "tasks": float(sum(x)),

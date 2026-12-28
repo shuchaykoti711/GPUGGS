@@ -1,0 +1,412 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { blank, fromLink, isPublished, MOST, PAPER, PAPER_RESULT, toLink, type Change, type ChoiceInputs, type ChoiceResult, type Imported, type Limit, type ModelInput } from './choice'
+import { count, percent } from './format'
+import { NumberField } from './inputs'
+import type { Engine } from './useEngine'
+
+const PAPER_URL = 'https://arxiv.org/abs/2610.30858v2'
+const KWH = 3.6      // MJ
+const LIMITS: { key: Limit; label: string; unit: string }[] = [
+  { key: 'tasks', label: 'Tasks a day', unit: 'tasks' }, { key: 'energy', label: 'Energy a day', unit: 'MJ' },
+  { key: 'budget', label: 'Budget a day', unit: '$' }, { key: 'hours', label: 'Machine-hours a day', unit: 'hours' },
+]
+const color = (j: number) => `var(--series-${j + 1})`
+const plain = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: x >= 100 ? 0 : x >= 1 ? 2 : 4 })
+const dollars = (x: number) => `${x < 0 ? '-' : ''}$${Math.abs(x).toLocaleString('en-US', Math.abs(x) < 1000 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`
+const amount = (x: number, unit: string) =>
+  unit === '$' ? dollars(x) : unit === '$/kWh' ? `${dollars(x)} / kWh` : unit === 'x' ? `${plain(x)}x` : unit === 'share' ? `${(x * 100).toFixed(1)}%` : `${plain(x)} ${unit}`
+
+const linked = () => location.hash.slice(1).split('/')[1] ?? ''
+function read(): { inputs: ChoiceInputs; damaged: boolean } {
+  const text = linked()
+  if (!text) return { inputs: PAPER, damaged: false }
+  try { return { inputs: fromLink(text), damaged: false } } catch { return { inputs: PAPER, damaged: true } }
+}
+
+/** A number that may be left out. */
+function Optional({ label, unit, value, max = 1e9, scale = 1, help, onChange }: {
+  label: string; unit?: string; value: number | null | undefined; max?: number; scale?: number; help?: string; onChange: (x: number | null) => void
+}) {
+  const id = useId()
+  const shown = value === null || value === undefined ? '' : String(Number((value * scale).toPrecision(10)))
+  const [text, setText] = useState(shown)
+  useEffect(() => { setText((t) => (t.trim() && shown && Number(t) === Number(shown) ? t : shown)) }, [shown])
+  const bad = (t: string) => t.trim() !== '' && !(Number(t) >= 0 && Number(t) <= max)
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <span className="with-unit">
+        <input id={id} type="number" inputMode="decimal" step="any" min={0} max={max} value={text} aria-invalid={bad(text)}
+          onChange={(e) => {
+            const t = e.target.value
+            setText(t)
+            if (!e.target.validity.badInput && !bad(t)) onChange(t.trim() ? Number(t) / scale : null)
+          }} />
+        {unit && <span className="unit">{unit}</span>}
+      </span>
+      {bad(text) ? <small className="problem">Use 0 to {count(max)}</small> : help && <small>{help}</small>}
+    </div>
+  )
+}
+
+/** The models' colors mixed by their share of tasks. Undone tasks fade it to dark. */
+export function blend(cell: [number, number][]) {
+  let mixed = 'var(--bay)', sum = Math.max(0, 1 - cell.reduce((a, [, p]) => a + p, 0))
+  for (const [j, p] of cell) {
+    sum += p
+    mixed = p >= sum - 1e-4 ? color(j) : `color-mix(in oklab, ${color(j)} ${(100 * p / sum).toFixed(1)}%, ${mixed})`
+  }
+  return mixed
+}
+
+function Slider({ label, shown, value, max, step, disabled, help, onChange }: {
+  label: string; shown: string; value: number; max: number; step: number; disabled?: boolean; help: string; onChange: (x: number) => void
+}) {
+  const id = useId()
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}: <b>{shown}</b></label>
+      <input id={id} type="range" min={0} max={Math.max(max, value)} step={step} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} />
+      <small>{help}</small>
+    </div>
+  )
+}
+
+/** Which model to use for each number of tasks and energy limit. */
+function DecisionMap({ result, inputs }: { result: ChoiceResult; inputs: ChoiceInputs }) {
+  const [at, setAt] = useState<number | null>(null)
+  const { cells, wide, high, most_tasks, most_energy, why } = result.map
+  if (!cells) return <p className="note">{why}</p>
+  const W = 30, H = 22, width = wide * W, height = high * H
+  const { tasks, energy } = inputs.limits
+  const words = (cell: [number, number][]) => {
+    const undone = 1 - cell.reduce((a, [, p]) => a + p, 0)
+    return [...cell.map(([j, p]) => `${percent(p)} ${result.models[j].label}`), ...(undone > 0.005 ? [`${percent(undone)} undone`] : [])].join(', ')
+  }
+  const spot = at === null ? null : { tasks: most_tasks * ((at % wide) + .5) / wide, energy: most_energy * (Math.floor(at / wide) + .5) / high }
+  const used = new Set(cells.flatMap((c) => c.map(([j]) => j)))
+  const undone = cells.some((c) => c.reduce((a, [, p]) => a + p, 0) < 0.995)
+  const ticks = [0, .25, .5, .75, 1]
+  return (
+    <figure className="choice-map">
+      <ul className="legend">
+        {result.models.map((m, j) => used.has(j) && <li key={m.label}><span className="swatch" style={{ background: color(j) }} />{m.label}</li>)}
+        {undone && <li><span className="swatch" style={{ background: 'var(--bay)' }} />Left undone</li>}
+      </ul>
+      <svg viewBox={`-90 -14 ${width + 128} ${height + 76}`} role="img" aria-label="Map of the best model for each number of tasks and energy limit. The table below gives the numbers.">
+        <g onPointerLeave={() => setAt(null)}>
+          {cells.map((cell, i) => {
+            const x = (i % wide) * W, y = Math.floor(i / wide) * H
+            return (
+              <g key={i} onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)}>
+                <rect x={x} y={y} width={W + .3} height={H + .3} style={{ fill: blend(cell) }} />
+                {at === i && <rect x={x + 1} y={y + 1} width={W - 2} height={H - 2} fill="none" stroke="var(--ink)" strokeWidth="2" />}
+              </g>
+            )
+          })}
+        </g>
+        {ticks.map((t) => <text key={`x${t}`} x={t * width} y={height + 24} textAnchor="middle">{plain(t * most_tasks)}</text>)}
+        {ticks.map((t) => <text key={`y${t}`} x={-8} y={t * height + 6} textAnchor="end">{plain(t * most_energy)}</text>)}
+        <text x={width / 2} y={height + 52} textAnchor="middle">Tasks a day</text>
+        <text transform={`translate(-72 ${height / 2}) rotate(-90)`} textAnchor="middle">Energy limit, MJ a day</text>
+        {tasks !== null && energy !== null && <circle cx={tasks / most_tasks * width} cy={energy / most_energy * height} r="7" fill="var(--ink)" stroke="var(--page)" strokeWidth="3" pointerEvents="none" />}
+      </svg>
+      <figcaption aria-live="polite">
+        {spot ? <>{plain(spot.tasks)} tasks, {plain(spot.energy)} MJ ({plain(spot.energy / KWH)} kWh): {words(cells[at!])}.</>
+          : <>Blended colors are mixes. Point at the map for the split.{tasks !== null && energy !== null && ' The dot is your limits.'}</>}
+      </figcaption>
+    </figure>
+  )
+}
+
+function Measures({ result }: { result: ChoiceResult }) {
+  const { models, best } = result
+  const cell = (key: 'task' | 'hour' | 'mj', j: number) => {
+    const x = models[j].per[key]
+    return <td key={key}>{x === null ? <span className="tag">not known</span> : <>{best[key] === j && <span className="most">Most</span>}{best[key] === j ? <b>{dollars(x)}</b> : dollars(x)}</>}</td>
+  }
+  const ranges = models.some((m) => m.range)
+  return (
+    <div className="scroll">
+      <table className="data">
+        <thead><tr>
+          <th scope="col">Model and machine</th><th scope="col">Per task</th><th scope="col">Per machine-hour</th><th scope="col">Per MJ</th>
+          {ranges && <th scope="col">Published range per MJ</th>}<th scope="col">Tasks a day</th>
+        </tr></thead>
+        <tbody>
+          {models.map((m, j) => (
+            <tr key={m.label}>
+              <th scope="row"><span className="swatch" style={{ background: color(j) }} />{m.label}{m.never && <small className="never">Never the best pick</small>}</th>
+              {cell('task', j)}{cell('hour', j)}{cell('mj', j)}
+              {ranges && <td>{m.range ? `$${m.range[0].toFixed(1)} to $${m.range[1].toFixed(1)}` : ''}</td>}
+              <td>{plain(m.tasks)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function Limits({ result, inputs, set }: { result: ChoiceResult; inputs: ChoiceInputs; set: (part: Partial<ChoiceInputs>) => void }) {
+  const { whole, models, limits } = result
+  const picked = whole.counts.map((n, j) => ({ n, j })).filter(({ n }) => n)
+  return (
+    <>
+      <div className="scroll">
+        <table className="data">
+          <thead><tr><th scope="col">Limit</th><th scope="col">Used</th><th scope="col">Value of a little more</th><th scope="col">Raise it by</th><th scope="col">Actual gain</th></tr></thead>
+          <tbody>
+            {limits.map((x) => {
+              const { label, unit } = LIMITS.find((l) => l.key === x.limit)!
+              const one = { tasks: 'task', energy: 'MJ', budget: '$1', hours: 'hour' }[x.limit]
+              return (
+                <tr key={x.limit}>
+                  <th scope="row">{label}{x.full && <small className="never">Used up</small>}</th>
+                  <td>{unit === '$' ? dollars(x.used) : plain(x.used)} of {amount(x.cap, unit)}</td>
+                  <td>{dollars(x.worth)} per {one}</td>
+                  <td><input type="number" aria-label={`Raise ${label.toLowerCase()} by`} min={0} step="any" defaultValue={x.step} key={inputs.raise[x.limit]}
+                    onBlur={(e) => { const n = Number(e.target.value); if (e.target.value && n >= 0 && n <= 1e9) set({ raise: { ...inputs.raise, [x.limit]: n } }); else e.target.value = String(x.step) }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /> <span className="unit">{unit}</span></td>
+                  <td>{x.gain_exact ? '' : 'about '}{dollars(x.gain)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="line">
+        In whole tasks: {picked.length ? picked.map(({ n, j }) => `${count(n)} to ${models[j].label}`).join(', ') : 'none'}, worth {dollars(whole.worth)} a day. {whole.words}.
+      </p>
+    </>
+  )
+}
+
+function Changes({ rows, wide }: { rows: Change[]; wide: number }) {
+  const end = (x: Change['below'], unit: string) => x ? <>{amount(x.at, unit)}<small className="never">{x.words}</small></> : <span className="tag">no change</span>
+  return (
+    <div className="scroll">
+      <table className="data changes">
+        <thead><tr><th scope="col">Input</th><th scope="col">Now</th><th scope="col">Changes below</th><th scope="col">Changes above</th><th scope="col">Moved {wide}% either way</th></tr></thead>
+        <tbody>
+          {rows.map((c) => (
+            <tr key={c.key}>
+              <th scope="row">{c.label}</th><td>{amount(c.now, c.unit)}</td><td>{end(c.below, c.unit)}</td><td>{end(c.above, c.unit)}</td>
+              <td>{c.holds === null ? <span className="tag">it is 0</span> : c.holds ? 'Answer holds' : <b>Answer changes</b>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function ModelForm({ m, n, change, remove }: { m: ModelInput; n: number; change: (part: Partial<ModelInput>) => void; remove?: () => void }) {
+  const published = isPublished(m)
+  const text = (key: 'name' | 'machine', label: string, example: string) => (
+    <label className="field"><span>{label}</span><input type="text" value={m[key]} maxLength={80} placeholder={example} autoComplete="off" onChange={(e) => change({ [key]: e.target.value })} /></label>
+  )
+  return (
+    <fieldset className="model">
+      <legend><span className="swatch" style={{ background: color(n) }} />Model {n + 1}</legend>
+      {text('name', 'Model', 'Name')}{text('machine', 'Machine', '8x H100')}
+      {published
+        ? <Optional label="Value per task" unit="$" value={m.value} onChange={(value) => change({ value, range: null })} />
+        : <Optional label="Success rate" unit="%" value={m.success} scale={100} max={100} onChange={(success) => change({ success })} />}
+      <Optional label="Cost per task" unit="$" value={m.cost} onChange={(cost) => change({ cost, range: null })} />
+      <Optional label="Energy per task" unit="kJ" value={m.energy_kj} onChange={(energy_kj) => change({ energy_kj, range: null })} />
+      {!published && <>
+        <Optional label="Machine time per task" unit="seconds" value={m.seconds} onChange={(seconds) => change({ seconds })} />
+        {m.cost === null && <Optional label="Machine price" unit="$ / hour" value={m.machine_price} help="Used with the time when cost is blank." onChange={(machine_price) => change({ machine_price })} />}
+        <Optional label="Tasks tested" value={m.tested} onChange={(tested) => change({ tested })} />
+      </>}
+      {remove && <button type="button" className="quiet" onClick={remove}>Remove</button>}
+    </fieldset>
+  )
+}
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return <section aria-labelledby={id}><h2 id={id}>{title}</h2>{children}</section>
+}
+
+/** Compares AI models by what limits the person using them. Everything is worked out in src/gpuggs/modelchoice.py. */
+export function ModelsPage({ engine }: { engine: Engine }) {
+  const [start] = useState(read)
+  const [inputs, setInputs] = useState(start.inputs)
+  const [damaged, setDamaged] = useState(start.damaged)
+  const [result, setResult] = useState<ChoiceResult | null>(start.inputs === PAPER ? PAPER_RESULT : null)
+  const [problem, setProblem] = useState('')
+  const [working, setWorking] = useState(false)
+  const [imported, setImported] = useState<Imported | null>(null)
+  const [copied, setCopied] = useState('')
+  const file = useRef<HTMLInputElement>(null)
+  const own = useRef<HTMLDivElement>(null)
+  const { ask, status, failure } = engine
+  const example = inputs.models === PAPER.models
+
+  useEffect(() => {
+    const go = () => {
+      if (!/^#models(\/|$)/.test(location.hash)) return
+      const got = read()
+      setInputs(got.inputs); setDamaged(got.damaged); setImported(null)
+    }
+    addEventListener('hashchange', go)
+    return () => removeEventListener('hashchange', go)
+  }, [])
+
+  // The address always holds every input, so reloading or sharing it gives the same page.
+  useEffect(() => {
+    setCopied('')
+    const timer = setTimeout(() => {
+      if (/^#models(\/|$)/.test(location.hash)) history.replaceState(null, '', inputs === PAPER ? '#models' : `#models/${toLink(inputs)}`)
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [inputs])
+
+  useEffect(() => {
+    if (inputs === PAPER) { setResult(PAPER_RESULT); setProblem(''); return setWorking(false) }
+    if (status !== 'ready') return
+    let live = true
+    setWorking(true)
+    void ask('choose', JSON.stringify(inputs)).then((text) => {
+      if (!live || text === null) return
+      const got = JSON.parse(text) as { error: string } | { error: null; result: ChoiceResult }
+      setWorking(false)
+      setProblem(got.error ?? '')
+      setResult(got.error === null ? got.result : null)
+    })
+    return () => { live = false }
+  }, [inputs, status, ask])
+
+  const set = (part: Partial<ChoiceInputs>) => setInputs((x) => ({ ...x, ...part }))
+  const setModel = (i: number, part: Partial<ModelInput>) => setInputs((x) => ({ ...x, models: x.models.map((m, j) => (j === i ? { ...m, ...part } : m)) }))
+  const bring = async (files: File[]) => {
+    if (!files.length) return
+    const text = await ask('summaries', JSON.stringify(await Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text() })))))
+    if (text === null) return
+    const got = JSON.parse(text) as Imported
+    setImported(got)
+    if (got.models.length) setInputs((x) => ({ ...x, models: [...(x.models === PAPER.models ? [] : x.models.filter((m) => m.name || m.cost !== null)), ...got.models.map((m) => m.row)].slice(0, MOST) }))
+  }
+  const copy = async () => {
+    const link = `${location.href.split('#')[0]}#models/${toLink(inputs)}`
+    try { await navigator.clipboard.writeText(link); setCopied('Link copied. Anyone with it can see these numbers.') } catch { setCopied('Copy the address of this page instead.') }
+  }
+
+  const waiting = !result && !problem
+  const main = result?.changes.filter((c) => /^(limit|all|boost):/.test(c.key)) ?? []
+  const rest = result?.changes.filter((c) => !/^(limit|all|boost):/.test(c.key)) ?? []
+  const small = result?.models.filter((m) => m.sure) ?? []
+  const typed = !inputs.models.every(isPublished)
+  return (
+    <main className="models">
+      <h1>Is the bigger model worth it?</h1>
+      {damaged && <p className="notice bad" role="alert">This link is damaged, so the example is shown.</p>}
+      <div className={`choice${working ? ' working' : ''}`} aria-live="polite">
+        {result && <>
+          <p className="pick">{result.answer[0]}</p>
+          {result.answer[1] && <p className="sum">{result.answer[1]}</p>}
+          <p className="note">
+            {dollars(result.total)} a day, estimated from benchmark tasks.{' '}
+            {example && <>Built on published results from <a href={PAPER_URL} target="_blank" rel="noreferrer">Joules to GDP</a>, Table 23, arXiv 2610.30858v2, 2 November 2026.</>}
+          </p>
+        </>}
+        {problem && <p className="notice bad" role="alert">{problem}</p>}
+        {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so only the example works. {failure}</p>}
+        <p className="line"><button className="link" onClick={() => own.current?.scrollIntoView()}>Use your own numbers</button></p>
+        {waiting && status !== 'failed' && <p className="note">Loading the engine. This takes a few seconds the first time.</p>}
+      </div>
+
+      <Section id="limits-in" title="Your limits">
+        <p className="note">Leave a limit blank if you never reach it.</p>
+        <div className="knobs">
+          {LIMITS.map(({ key, label, unit }) => result?.off[key]
+            ? <div className="field" key={key}><span>{label}</span><small>{result.off[key]}</small></div>
+            : <Optional key={key} label={label} unit={unit} value={inputs.limits[key]} help={key === 'energy' && inputs.limits.energy !== null ? `${plain(inputs.limits.energy / KWH)} kWh` : undefined}
+                onChange={(x) => set({ limits: { ...inputs.limits, [key]: x } })} />)}
+        </div>
+        <div className="knobs">
+          <Slider label="Value of a success" shown={`${inputs.scale.toFixed(2)}x`} value={inputs.scale} max={3} step={.05} help="1 is expert time at the median wage." onChange={(scale) => set({ scale })} />
+          <Slider label="Review cost per task" shown={dollars(inputs.review)} value={inputs.review} max={100} step={1} help="Checking each result by hand. The paper leaves this out." onChange={(x) => set({ review: x })} />
+          <Slider label="Cost of a missed failure" shown={dollars(inputs.missed)} value={inputs.missed} max={200} step={1} disabled={!typed}
+            help={typed ? 'Paid each time a task fails.' : 'Off here. The paper gives a value per task, not a success rate.'} onChange={(x) => set({ missed: x })} />
+          <div className="field">
+            <label className="check"><input type="checkbox" checked={inputs.own_machine} onChange={(e) => set({ own_machine: e.target.checked, electricity: 0 })} /> I run my own machine, and my costs leave out power</label>
+            {inputs.own_machine
+              ? <Slider label="Electricity" shown={`${dollars(inputs.electricity)} / kWh`} value={inputs.electricity} max={1} step={.01} help="Added to the cost of every task." onChange={(electricity) => set({ electricity })} />
+              : <small>Cloud prices already include power.</small>}
+          </div>
+        </div>
+      </Section>
+
+      {result && <div className={`choice${working ? ' working' : ''}`}>
+        <Section id="map-title" title="Best model at each limit">
+          <DecisionMap result={result} inputs={inputs} />
+        </Section>
+        <Section id="measures-title" title="Three ways to rank them">
+          <p className="note">Net value, estimated from benchmark tasks: value minus the cost of running, reviewing and failing.</p>
+          <Measures result={result} />
+          {result.models.some((m) => m.range) && <p className="note">The published ranges describe value per MJ as one ratio. They are not used in the answer.</p>}
+          {result.notes.filter((x) => !Object.values(result.off).includes(x)).map((x) => <p className="note" key={x}>{x}</p>)}
+        </Section>
+        <Section id="limits-title" title="What limits you">
+          <p className="note">Dollar values a day, estimated from benchmark tasks.</p>
+          <Limits result={result} inputs={inputs} set={set} />
+        </Section>
+        <Section id="changes-title" title="What would change the answer">
+          <p className="note">Each input is moved alone. The answer changes when a different set of models gets tasks.</p>
+          <div className="knobs"><NumberField label="Move every input by" unit="%" value={inputs.percent} min={0} max={100} onChange={(x) => set({ percent: x })} /></div>
+          <Changes rows={main} wide={result.percent} />
+          <details><summary>Cost, energy, time and success rate of each model</summary><Changes rows={rest} wide={result.percent} /></details>
+          {small.map((m) => (
+            <p className="line" key={m.label}>
+              {m.label} was tested on {m.sure!.tested} tasks. Its success rate is likely between {percent(m.sure!.low)} and {percent(m.sure!.high)} (90% range).{' '}
+              {m.sure!.holds ? 'The answer is the same at both ends.' : `At the low end the answer is ${m.sure!.then[0]}. At the high end it is ${m.sure!.then[1]}.`}
+            </p>
+          ))}
+        </Section>
+      </div>}
+
+      <div ref={own}><Section id="own-title" title="Your own numbers">
+        <p className="note">Up to {MOST} models. Type them in, or load summary.json from ipw run or ipw bench, one file per model. Files stay on this computer.</p>
+        <div className="row">
+          <button onClick={() => { setImported(null); set({ models: [blank(), blank()] }) }}>Start empty</button>
+          <button disabled={inputs.models.length >= MOST} onClick={() => set({ models: [...inputs.models, blank()] })}>Add a model</button>
+          <button disabled={status !== 'ready'} onClick={() => file.current?.click()}>Load summary.json</button>
+          <input ref={file} hidden type="file" multiple accept=".json,application/json" onChange={(e) => { void bring([...e.target.files ?? []]); e.target.value = '' }} />
+          {inputs !== PAPER && <button onClick={() => { setImported(null); setInputs(PAPER) }}>Back to the example</button>}
+          <button onClick={() => void copy()}>Copy link</button>
+        </div>
+        <p role="status" className="note">{copied}</p>
+        {imported && <div className="imported">
+          {imported.problems.map((p, i) => <p className="problem" role="alert" key={i}>{p.file}: {p.message}</p>)}
+          {imported.warnings.map((w) => <p className="line" key={w}>{w}</p>)}
+          {imported.models.map((m, i) => (
+            <div key={i}><h3>{m.row.name || m.file}</h3><ul className="plain-list">{m.notes.map((x) => <li key={x}>{x}</li>)}</ul></div>
+          ))}
+        </div>}
+        {example ? <p className="line">The example rows are read only. <button className="link" onClick={() => set({ models: PAPER.models.map((m) => ({ ...m })) })}>Edit a copy</button></p> : <>
+          {typed && <div className="knobs">
+            <NumberField label="Expert time per task" unit="hours" value={inputs.expert_hours} min={0} max={1e6} onChange={(x) => set({ expert_hours: x })} />
+            <NumberField label="Expert pay" unit="$ / hour" value={inputs.wage} min={0} max={1e6} onChange={(x) => set({ wage: x })}
+              help={`One success is worth ${dollars(inputs.expert_hours * inputs.wage * inputs.scale)}. Both start as placeholders, so enter your own.`} />
+          </div>}
+          {problem && <p className="problem">{problem}</p>}
+          {inputs.models.map((m, i) => <ModelForm key={i} m={m} n={i} change={(part) => setModel(i, part)}
+            remove={inputs.models.length > 1 ? () => set({ models: inputs.models.filter((_, j) => j !== i) }) : undefined} />)}
+        </>}
+      </Section></div>
+
+      <Section id="about-title" title="Before you rely on this">
+        <ul className="plain-list">
+          <li>Every dollar value is estimated from benchmark tasks: expert hours times the median wage. It is not income, profit or measured productivity.</li>
+          <li>The paper covers 220 tasks, one AI judge and one agent setup. Its costs are cloud list prices.</li>
+          <li>Each row is a model on a machine. Differences come from both.</li>
+          <li>Tasks are treated as interchangeable on average. In reality, harder tasks may need the bigger model.</li>
+          <li>No AI judge runs in G-PUGGs.</li>
+          <li>G-PUGGs is independent. The method builds on published results from <a href="https://arxiv.org/abs/2511.07885" target="_blank" rel="noreferrer">Intelligence Per Watt</a> and <a href={PAPER_URL} target="_blank" rel="noreferrer">Joules to GDP</a>.</li>
+        </ul>
+      </Section>
+    </main>
+  )
+}

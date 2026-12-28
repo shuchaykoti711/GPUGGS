@@ -2,16 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ExamplesPage, storyOf } from './examples'
 import { Home, NewPool } from './home'
 import { How, SOURCE } from './how'
+import { ModelsPage } from './models'
 import { PoolPage, TABS, type Tab } from './pool'
 import { usePools, type Pools, type Saved } from './pools'
 import { PugHead } from './pug'
 import { useEngine, type Engine } from './useEngine'
 
-interface Place { page: 'home' | 'new' | 'how' | 'examples' | 'pool'; pool: string | null; tab: Tab }
+interface Place { page: 'home' | 'new' | 'how' | 'examples' | 'models' | 'pool'; pool: string | null; tab: Tab }
 function here(): Place {
   const [page, pool, tab] = location.hash.slice(1).split('/')
   if (page === 'pool' && pool) return { page, pool, tab: TABS.find(([id]) => id === tab)?.[0] ?? 'overview' }
-  return { page: page === 'new' || page === 'how' || page === 'examples' ? page : 'home', pool: null, tab: 'overview' }
+  return { page: page === 'new' || page === 'how' || page === 'examples' || page === 'models' ? page : 'home', pool: null, tab: 'overview' }
 }
 
 /** The page is in the address, so Back and reload work. */
@@ -113,12 +114,14 @@ export function App() {
         </ul>
         <a className="button" href="#new">New pool</a>
         <a className="nav last" href="#examples" aria-current={place.page === 'examples' ? 'page' : undefined}>Examples</a>
+        <a className="nav" href="#models" aria-current={place.page === 'models' ? 'page' : undefined}>AI models</a>
         <a className="nav" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
         <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Source on GitHub</a>
       </nav>
       <div className="page">
         {store.trouble && <p className="notice bad trouble" role="alert">{store.trouble}</p>}
         {place.page === 'how' && <How />}
+        {place.page === 'models' && <ModelsPage engine={engine} />}
         {place.page === 'examples' && store.ready && <ExamplesPage store={store} />}
         {place.page === 'new' && <NewPool store={store} />}
         {place.page === 'home' && store.ready && <Home store={store} />}

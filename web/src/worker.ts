@@ -1,5 +1,5 @@
 import { Crew } from './crew'
-import { drain, loadSession, type Session } from './engine'
+import { breathe, drain, loadSession, type Session } from './engine'
 import type { FromWorker, LogInfo, Task, ToWorker } from './types'
 
 const post = (message: FromWorker) => self.postMessage(message)
@@ -10,6 +10,7 @@ let session: Session | null = null
 let crew: Crew | undefined
 let current = 0
 let lastLog = 0
+let lastChoice = 0
 
 const LIMIT = 90_000
 const tooLong = () => new Promise<never>((_, reject) =>
@@ -93,6 +94,14 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   }
   if (data.type === 'report') {
     if (session) post({ type: 'report', format: data.format, text: session.report(data.format) })
+    return
+  }
+  if (data.type === 'ask') {
+    const { id, what, text } = data
+    if (what === 'choose') lastChoice = id
+    await ready.catch(() => {})
+    await breathe()      // a slider sends many, and only the newest is worth working out
+    post({ type: 'reply', id, text: !session || (what === 'choose' && lastChoice !== id) ? null : session[what](text) })
     return
   }
   if (data.type === 'replay') {

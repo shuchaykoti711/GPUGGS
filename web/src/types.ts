@@ -94,12 +94,14 @@ export type ToWorker =
   | { type: 'close' }
   | { type: 'replay'; id: number; options: string[] }
   | { type: 'report'; format: 'html' | 'md' }
+  | { type: 'ask'; id: number; what: 'choose' | 'summaries'; text: string }
 
 export type FromWorker =
   | { type: 'ready' }
   | { type: 'failed'; message: string }
   | { type: 'log'; id: number; info: LogInfo }
   | { type: 'report'; format: 'html' | 'md'; text: string }
+  | { type: 'reply'; id: number; text: string | null }
   | { type: 'replay'; id: number; text: string }
   | { type: 'invalid'; id: number; message: string }
   | { type: 'view'; id: number; view: View }

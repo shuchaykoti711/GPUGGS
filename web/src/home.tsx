@@ -81,6 +81,10 @@ export function Home({ store }: { store: Pools }) {
         )}
         <TryExamples />
       </section>}
+      <section aria-labelledby="models-title">
+        <h2 id="models-title"><a href="#models">Is the bigger model worth it?</a></h2>
+        <p className="note">Compare AI models by what you run out of first: tasks, energy, money or machine time. Opens on published results.</p>
+      </section>
       {latest.length > 0 && !first && (
         <section aria-labelledby="recent-title">
           <h2 id="recent-title">Recent results</h2>
