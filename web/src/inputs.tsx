@@ -1,6 +1,10 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { demandName } from './format'
 import type { OptionInput, Scenario, Workload } from './types'
+import { EXAMPLE, SOURCES } from './useEngine'
+
+export const HOUR_HELP = 'People often keep working while a job waits, so this is usually well below hourly pay. If unsure, see which answers hold across the whole map.'
+const Source = ({ of: x }: { of: { text: string; url: string } }) => <small>{x.text} <a href={x.url} target="_blank" rel="noreferrer">Source</a></small>
 
 const problemWith = (text: string, min: number, max: number, whole?: boolean) => {
   const x = Number(text)
@@ -104,7 +108,7 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
       </Group>
 
       <Group title="Value of time" open>
-        <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={s.v} min={0} max={1e6} onChange={(v) => change({ ...s, v })} />
+        <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={s.v} min={0} max={1e6} onChange={(v) => change({ ...s, v })} help={HOUR_HELP} />
       </Group>
 
       <Group title="Options to compare" id="options">
@@ -152,9 +156,10 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
 
       <Group title="Cost of owning">
         <p className="note">{dated}</p>
-        <NumberField label="Price per GPU, with its share of the server" unit="$" value={s.ownership.price} min={0} max={1e7} onChange={(x) => priced('ownership', { price: x })} />
+        <NumberField label="Price per GPU" unit="$" value={s.ownership.price} min={0} max={1e7} onChange={(x) => priced('ownership', { price: x })} help="Add its share of the server if you need one." />
+        {s.ownership.price === EXAMPLE.ownership.price && <Source of={SOURCES.gpu} />}
         <NumberField label="Resale value at the end" unit="% of price" value={s.ownership.resale_share * 100} min={0} max={100} onChange={(x) => priced('ownership', { resale_share: x / 100 })} />
-        <NumberField label="Power, space and support" unit="$ / GPU / year" value={s.ownership.yearly_cost} min={0} max={1e7} onChange={(x) => priced('ownership', { yearly_cost: x })} />
+        <NumberField label="Power, space and support" unit="$ / GPU / year" value={s.ownership.yearly_cost} min={0} max={1e7} onChange={(x) => priced('ownership', { yearly_cost: x })} help={s.ownership.yearly_cost === EXAMPLE.ownership.yearly_cost ? 'An assumption, like the resale value and discount rate. Not a quote.' : undefined} />
         <NumberField label="Discount rate" unit="% / year" value={s.ownership.discount_rate * 100} min={0} max={100} onChange={(x) => priced('ownership', { discount_rate: x / 100 })} />
         <NumberField label="Years of use" unit="years" value={s.ownership.years} min={1} max={20} whole onChange={(x) => priced('ownership', { years: x })} />
       </Group>
@@ -162,6 +167,7 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
       <Group title="Cost of cloud">
         <p className="note">{dated}</p>
         <NumberField label="Cloud price" unit="$ / GPU-hour" value={s.cloud.price_per_gpu_hour} min={0} max={1e4} onChange={(x) => priced('cloud', { price_per_gpu_hour: x })} />
+        {s.cloud.price_per_gpu_hour === EXAMPLE.cloud.price_per_gpu_hour && <Source of={SOURCES.cloud} />}
         <NumberField label="Fee per cloud job" unit="$" value={s.cloud.fee_per_job} min={0} max={1e5} onChange={(x) => priced('cloud', { fee_per_job: x })} />
         <NumberField label="Time to start in the cloud" unit="minutes" value={s.cloud.provision_min} min={0} max={1e5} onChange={(x) => set('cloud', { provision_min: x })} />
         <p className="note">Assumes cloud GPUs are always available and jobs run at the same speed there.</p>

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from gpuggs.bridge import SYNTHETIC, Session, dump, undump, view
 from gpuggs.engine import simulate
-from gpuggs.scenario import DEFAULT, parse
+from gpuggs.scenario import DEFAULT, SOURCES, parse
 from gpuggs.study import Study
 from gpuggs.synthetic import Workload, generate
 
@@ -84,7 +84,7 @@ if __name__ == "__main__":
         words = "--words" in sys.argv
         stored = lambda path: json.loads((WEB / "src/generated" / path).read_text()) if words else None
         rows, shown = everything(DEFAULT, pool, stored("outcomes.json"))
-        write(WEB / "src/generated/example.json", {"scenario": DEFAULT, "view": shown})
+        write(WEB / "src/generated/example.json", {"scenario": DEFAULT, "view": shown, "sources": SOURCES})
         write(WEB / "src/generated/outcomes.json", rows)
         for x in json.loads((WEB / "examples.json").read_text()):
             raw = example(x["scenario"])

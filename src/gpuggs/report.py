@@ -6,7 +6,7 @@ from html import escape
 
 from . import __version__
 from .economics import busy
-from .scenario import Scenario
+from .scenario import SOURCES, Scenario, default_price
 from .study import demand_words
 
 PURPOSE = "When buying, renting, rescheduling or optimizing GPUs becomes worthwhile, by future demand."
@@ -38,6 +38,7 @@ def _inputs(s: Scenario, view: dict) -> list[list[str]]:
     return [["Workload", jobs], ["Pool", f"{s.gpus} GPUs, policy {s.policy}"],
             ["Value of an hour", f"${s.v:,g} per job-hour of earlier results"],
             ["Prices", f"{kind}, as of {raw['prices_as_of']}"],
+            *(["Price source", f"{x['text']} {x['url']}"] for name, x in SOURCES.items() if default_price(raw, name)),
             ["Owned GPU", f"${own['price']:,g} with {own['resale_share']:.0%} resale, ${own['yearly_cost']:,g} a year to run, "
                           f"{own['discount_rate']:.1%} discount rate, {own['years']} years: ${s.gpu_month:,.2f} a month"],
             ["Cloud", f"${cloud['price_per_gpu_hour']:,.2f} per GPU-hour, ${cloud['fee_per_job']:,.2f} per job, "

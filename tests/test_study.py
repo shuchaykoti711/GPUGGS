@@ -31,7 +31,8 @@ def small(**changes):
     ("-20%", .8, "Optimize code 1.2x"), ("+0%", 1, "Optimize code 1.2x"), ("+25%", 1.25, "Rent after 4 h")])
 def test_agrees_with_the_separate_implementation(name, multiplier, best):
     """Same lab as reference/demand_map.py, different random streams."""
-    s = scenario(pool__policy="easy_oracle", demand=[{"name": name, "multiplier": multiplier}], v_grid=[1])
+    s = scenario(pool__policy="easy_oracle", demand=[{"name": name, "multiplier": multiplier}], v_grid=[1],
+                 ownership__price=24400, cloud__price_per_gpu_hour=2.73)      # the prices the reference used
     assert s.gpu_month == pytest.approx(882.27, abs=.005)
     rows = {r["option"]: r for r in csv.DictReader((REFERENCE / "demand_map.csv").open()) if r["demand"] == name}
     got = Study(s).run().price()["scenarios"][0]

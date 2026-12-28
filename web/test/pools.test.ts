@@ -17,7 +17,7 @@ test('a summary matches the results it came from', () => {
 
 test('changes are listed in words, and a new name is not one', () => {
   const next = { ...EXAMPLE, name: 'Other', pool: { ...EXAMPLE.pool, gpus: 16 }, cloud: { ...EXAMPLE.cloud, price_per_gpu_hour: 2 } }
-  expect(changes(EXAMPLE, next)).toEqual(['GPUs: 8 to 16', 'Cloud price: $2.73 to $2'])
+  expect(changes(EXAMPLE, next)).toEqual(['GPUs: 8 to 16', 'Cloud price: $2.89 to $2'])
   expect(changes(EXAMPLE, { ...EXAMPLE, name: 'Other' })).toEqual([])
 })
 

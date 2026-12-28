@@ -9,6 +9,8 @@ import type { FromWorker, LogInfo, Scenario, ToWorker, View } from './types'
 export const EXAMPLE = example.scenario as unknown as Scenario
 /** Which build of the engine this is. Saved simulations from another build are not reused. */
 export const ENGINE = wheel
+/** Where the default prices were looked up. */
+export const SOURCES = example.sources
 export const EXAMPLE_VIEW = example.view as unknown as View
 
 export interface Engine {
