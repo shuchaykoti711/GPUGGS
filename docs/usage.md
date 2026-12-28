@@ -12,7 +12,7 @@ Needs Python 3.10 or newer and Node 22 or newer.
     pip install -e '.[dev]'
     cd web && npm install && npm run dev
 
-Open http://localhost:5173. Open the example, or choose New pool and enter yours. Pools, results and logs are saved in your browser and nowhere else. Use Back up to keep a copy or move to another browser; it leaves out job logs. Inputs unlock when the engine has loaded, usually within a few seconds. After a change to the workload or pool, first results take around 5 seconds and get finer up to 60 simulated years. Changing prices or the value of an hour is immediate. Large logs take longer: a pool of 64 GPUs with 24,000 jobs in 6 months took over a minute for first results and about 7 minutes in all.
+Open http://localhost:5173. Open Examples to watch a made-up pool, or choose New pool and enter yours. Pools, results and logs are saved in your browser and nowhere else. Use Back up to keep a copy or move to another browser; it leaves out job logs. Inputs unlock when the engine has loaded, usually within a few seconds. After a change to the workload or pool, first results take around 5 seconds and get finer up to 60 simulated years. Changing prices or the value of an hour is immediate. Large logs take longer: a pool of 64 GPUs with 24,000 jobs in 6 months took over a minute for first results and about 7 minutes in all.
 
 `npm run build` writes a static site to `web/dist`. `npm test` runs the web tests, including a check that the browser engine gives exactly the same results as Python.
 

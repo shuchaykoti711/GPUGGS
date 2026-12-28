@@ -157,7 +157,11 @@ export function usePools() {
     }
     return {
       find,
-      change: (id: string, scenario: Scenario) => set(id, { scenario, updated: Date.now() }),
+      /** New inputs make the listed result out of date until the next run. A new name does not. */
+      change(id: string, scenario: Scenario) {
+        const old = find(id)
+        if (old) set(id, { scenario, updated: Date.now(), ...(changes(old.scenario, scenario).length ? { summary: null } : {}) })
+      },
       async create(scenario: Scenario, file: File | null) {
         const id = newId(), at = Date.now()
         await insert({ id, scenario, created: at, updated: at, summary: null, logName: file?.name ?? null },
@@ -200,9 +204,9 @@ export function usePools() {
       finish(saved: Saved, final: boolean) {
         const pool = find(saved.id)
         if (!pool) return
-        if (!final) return void write(() => db.put('results', saved))
         const summary = summarize(saved.view, saved.scenario.v)
         set(saved.id, { summary })
+        if (!final) return void write(() => db.put('results', saved))
         const mine = now.current.runs.filter((r) => r.pool === saved.id)
         const run = record(mine, { id: newId(), pool: saved.id, at: Date.now(), scenario: saved.scenario, summary, logName: saved.scenario.workload.kind === 'import' ? pool.logName : null })
         if (run) show({ runs: [run, ...now.current.runs.filter((r) => r.id !== run.id)] })

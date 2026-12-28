@@ -81,4 +81,4 @@ Readings chosen where the spec left room, newest section last.
 - The link "Don't have any data?" is the one question in the interface, at the owner's request.
 
 ## Repository
-- There is no README, at the owner's request. Usage is in docs/usage.md.
+- The README was left out at first and added before launch, at the owner's request. Details are in docs/usage.md.

@@ -7,8 +7,12 @@ let opening: Promise<IDBDatabase> | null = null
 const open = () => (opening ??= new Promise((resolve, reject) => {
   const request = indexedDB.open('gpuggs', 1)
   request.onupgradeneeded = () => STORES.forEach((s) => request.result.createObjectStore(s, { keyPath: 'id' }))
-  request.onsuccess = () => resolve(request.result)
+  request.onsuccess = () => {
+    request.result.onversionchange = () => request.result.close()   // never block another tab
+    resolve(request.result)
+  }
   request.onerror = () => reject(request.error)
+  setTimeout(() => reject(new Error('it did not answer, another tab may be holding it')), 4000)
 }))
 
 async function use<T>(store: Store, mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
@@ -22,6 +26,15 @@ async function use<T>(store: Store, mode: IDBTransactionMode, work: (s: IDBObjec
 }
 
 export const all = <T extends Item>(store: Store) => use<T[]>(store, 'readonly', (s) => s.getAll())
-export const get = <T extends Item>(store: Store, id: string) => use<T | undefined>(store, 'readonly', (s) => s.get(id))
-export const put = <T extends Item>(store: Store, item: T) => use(store, 'readwrite', (s) => s.put(item))
-export const remove = (store: Store, id: string) => use(store, 'readwrite', (s) => s.delete(id))
+
+// When storage is blocked, results and logs still last until the tab closes. The caller hears about the failure.
+const memory = new Map<string, Item>()
+export const get = <T extends Item>(store: Store, id: string) =>
+  use<T | undefined>(store, 'readonly', (s) => s.get(id)).catch(() => memory.get(`${store}/${id}`) as T | undefined)
+export async function put<T extends Item>(store: Store, item: T) {
+  try { await use(store, 'readwrite', (s) => s.put(item)) } catch (e) { memory.set(`${store}/${item.id}`, item); throw e }
+}
+export async function remove(store: Store, id: string) {
+  memory.delete(`${store}/${id}`)
+  await use(store, 'readwrite', (s) => s.delete(id))
+}

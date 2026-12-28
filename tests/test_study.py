@@ -83,6 +83,14 @@ def test_overloaded_pool_hides_net_benefit_and_ranks_by_total_cost():
     assert not keep["carries"] and keep["wait_h"] is None and keep["load"] == pytest.approx(1.4)
 
 
+def test_the_answer_names_the_right_level():
+    for load, words in ((.97, "At today's demand, the current pool has very long waits and little headroom. "),
+                        (1.1, "At today's demand, demand exceeds capacity and the queue keeps growing. ")):
+        got = Study(small(workload__load=load, demand=[{"name": "same", "multiplier": 1}])).run().price()
+        assert got["answer"][0].startswith(words) and got["answer"][0][len(words)].isupper()
+        assert ("keeps growing" in " ".join(got["answer"])) == (load > 1)
+
+
 def test_no_option_can_carry():
     s = small(options=[{"kind": "keep"}, {"kind": "buy", "add_gpus": 1}], demand=[{"name": "huge", "multiplier": 3}])
     p = Study(s).run().price()

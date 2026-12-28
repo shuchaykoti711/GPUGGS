@@ -53,7 +53,7 @@ function Side({ pool, t, title }: { pool: Played; t: number; title: string }) {
       </svg>
       <p className="total"><b>{count(f.waited)} h</b> spent waiting so far, all jobs added up</p>
       <p className="now">{status(f)}</p>
-      <ol className="line" aria-label="Jobs waiting">
+      <ol className="queue" aria-label="Jobs waiting">
         {f.line.slice(0, LINE).map((j) => (
           <li key={j.n}><span aria-hidden="true">{'▮'.repeat(Math.min(j.gpus, 8))}</span>{j.gpus} GPU{j.gpus > 1 ? 's' : ''}<small>waiting {t - j.submit < 1 ? 'under 1' : Math.floor(t - j.submit)} h</small></li>
         ))}

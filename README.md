@@ -1,0 +1,66 @@
+# G-PUGGs
+
+Works out whether a team that shares GPUs should buy more, rent cloud, change the scheduler or speed up its code.
+
+![A simulated week on a shared pool, next to the same week with a different scheduler](docs/screenshot.jpg)
+
+Live app: link coming soon.
+
+## What it does
+
+You enter how many GPUs you share, how busy they are and what an hour of waiting costs you. You can load a Slurm or CSV job log instead. G-PUGGs simulates the queue under each option and compares waiting time and cost, at today's demand and at higher demand.
+
+It runs in your browser. There is no server and no account. Your pools, results and logs are saved in the browser on your computer.
+
+If you have no data, open Examples. There are six made-up teams, and you can watch a week of each queue play out.
+
+## Run it
+
+You need Python 3.10 or newer and Node 22 or newer.
+
+    python3 -m venv .venv
+    source .venv/bin/activate
+    pip install -e '.[dev]'
+    cd web
+    npm install
+    npm run dev
+
+Then open http://localhost:5173.
+
+There is also a command line version:
+
+    gpuggs check jobs.csv --gpus 8
+    gpuggs run scenario.json
+    gpuggs report scenario.json -o report.html
+
+The [usage guide](docs/usage.md) covers log formats and the command line. To run the tests, use `pytest -q` in the main folder and `npm test` in `web`.
+
+## Does it match real queues
+
+I replayed the public Helios GPU trace: 251 four-week windows from 73 pools. The table shows how far the simulated average wait was from the recorded one.
+
+| Method | Typical miss | Within 2x |
+| --- | --- | --- |
+| Backfill, true run times (hindsight) | 1.17x | 82% |
+| Backfill, run times estimated from each user's past jobs | 1.29x | 68% |
+| First come, first served | 1.97x | 51% |
+| Assume nobody waits | 8.73x | 16% |
+
+The worst window with estimated run times was off by 328x. This checks the queue model with the arrivals that really happened. It does not check a forecast or a purchase.
+
+You can repeat it with `python studies/helios/run.py`. It downloads 36 MB.
+
+## Limits
+
+- It models one pool of identical GPUs. It leaves out priorities, node placement, preemption and GPU sharing.
+- Cloud GPUs are always available and as fast as yours.
+- The prices are examples. Put in your own quotes.
+- The "speed up code" option assumes a speedup that you enter. G-PUGGs does not measure your code.
+- It does not predict demand. You choose the demand levels to compare.
+- Options that leave the GPUs 95% busy or more are never recommended. That cutoff is a safety margin I chose.
+
+## More
+
+[How the engine works](docs/engine.md), [formulas](docs/math.md), [decisions](docs/decisions.md).
+
+Helios data: Hu et al., SC 2021, CC BY 4.0. Code: Apache-2.0.

@@ -436,6 +436,10 @@ def demand_words(name: str, multiplier: float) -> str:
     return "today's demand" if multiplier == 1 else name if name[:1] in "+-" else f"{name} demand"
 
 
+def sentence(opening: str, rest: str) -> str:
+    return opening + rest if opening else rest[0].upper() + rest[1:]
+
+
 def answer_line(scenarios: list[dict], k: int) -> str:
     """The headline for one value of an hour: today's best option, then each change as demand grows."""
     kinds = {r["id"]: r["kind"] for s in scenarios for r in s["options"]}
@@ -443,25 +447,27 @@ def answer_line(scenarios: list[dict], k: int) -> str:
     out, last, said = [], object(), "normal"
     for i, s in enumerate(scenarios[start:]):
         best, where = s["cells"][k]["best"], demand_words(s["name"], s["multiplier"])
+        opening = f"At {where}, "
         if s["level"] != said:
             said = s["level"]
-            out.append(f"At {where}, " + ("demand exceeds capacity and the queue keeps growing." if said == "over" else
-                                          "the current pool has very long waits and little headroom."))
+            out.append(opening + ("demand exceeds capacity and the queue keeps growing." if said == "over" else
+                                  "the current pool has very long waits and little headroom."))
+            opening = ""
         if best == last:
             continue
         last = best
         if best is None:
-            out.append(f"At {where}, no listed option stays below 95% busy.")
+            out.append(sentence(opening, "no listed option stays below 95% busy."))
             continue
         words = phrase(kinds[best], best)
         if i == 0 and kinds[best] == "keep":
-            out.append(f"At {where}, nothing beats keeping the current pool.")
+            out.append(sentence(opening, "nothing beats keeping the current pool."))
         elif s["overloaded"]:
-            out.append(f"At {where}, {words} costs least.")
+            out.append(sentence(opening, f"{words} costs least."))
         elif i == 0:
-            out.append(f"At {where}, {words} pays best.")
+            out.append(sentence(opening, f"{words} pays best."))
         else:
-            out.append(f"At {where}, {words} takes over.")
+            out.append(sentence(opening, f"{words} takes over."))
     return " ".join(out)
 
 
