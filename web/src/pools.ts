@@ -31,7 +31,7 @@ export function summarize(view: View, v: number): Summary {
 }
 
 /** The result in a few words, or why there is none. */
-export const headline = (s: Summary | null) => (!s ? 'Not run yet' : s.advice !== 'full' ? 'No advice, see Receipts' : s.move ?? 'No option stays below 95% busy')
+export const headline = (s: Summary | null) => (!s ? 'Not run yet' : s.advice !== 'full' ? 'No advice, see Accuracy' : s.move ?? 'No option stays below 95% busy')
 
 const HOUR_LINE = 'Value of an hour'
 const describe = (o: Scenario['options'][number]) =>

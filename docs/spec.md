@@ -98,7 +98,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 
 **New pool.** An ordinary form: name, GPUs, jobs (described, or a log file), value of an hour. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load.
 
-**One pool.** Editable name, Duplicate, Delete (two steps), and inputs in a panel on the right (a drawer on small screens). Tabs: Overview (1, 2 and what would change it), Watch, Compare (3 and 4), History, Receipts (5 and limits) and Report.
+**One pool.** Editable name, Duplicate, Delete (two steps), and inputs in a panel on the right (a drawer on small screens). Tabs: Overview (1, 2 and what would change it), Watch, Compare (3 and 4), History, Accuracy (5 and limits) and Report.
 
 **Watch.** One simulated week played back, the current pool beside one option with the same jobs. Each block is a GPU. It shows who is waiting and the hours spent waiting so far. Play, pause, speed and a slider. The jobs and starts come from the engine (`src/gpuggs/replay.py`).
 

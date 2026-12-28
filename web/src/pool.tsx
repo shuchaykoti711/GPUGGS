@@ -9,7 +9,7 @@ import { EXAMPLE, type Engine } from './useEngine'
 import { Verdict } from './verdict'
 import { Watch } from './watch'
 
-export const TABS = [['overview', 'Overview'], ['watch', 'Watch'], ['compare', 'Compare'], ['history', 'History'], ['receipts', 'Receipts'], ['report', 'Report']] as const
+export const TABS = [['overview', 'Overview'], ['watch', 'Watch'], ['compare', 'Compare'], ['history', 'History'], ['accuracy', 'Accuracy'], ['report', 'Report']] as const
 export type Tab = (typeof TABS)[number][0]
 interface Session { open: boolean; chooseLog(file: File): void; reuseLog(): void }
 
@@ -117,11 +117,11 @@ function Name({ name, rename }: { name: string; rename: (name: string) => void }
 }
 
 function FirstRun({ engine: e }: { engine: Engine }) {
-  const step = e.status === 'loading' ? 'Loading the engine' : e.readingLog ? 'Reading the job log' : 'Simulating the first 10 years of this queue'
+  const step = e.status === 'loading' ? 'Loading the engine' : e.readingLog ? 'Reading the job log' : 'Simulating the first years of this queue'
   return (
     <div className="first-run" role="status">
       <h1>{step}</h1>
-      <progress value={e.status === 'ready' && !e.readingLog ? Math.min(1, e.fraction * 6) : undefined} max={1} aria-label="Progress" />
+      <progress value={e.status === 'ready' && !e.readingLog ? Math.min(1, e.fraction * 30) : undefined} max={1} aria-label="Progress" />
       <p className="note">Results appear here and get finer up to 60 simulated years. You can open other pages while it runs.</p>
     </div>
   )
@@ -144,6 +144,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
     <div className={old ? 'results stale' : 'results'} aria-busy={old}>
       {tab === 'overview' && <>
         <div className="answer">
+          {rough(engine, view) && <p className="rough">Rough first result from {view.replicates} simulated years. It gets finer in a few seconds.</p>}
           {view.advice === 'full' ? <Verdict view={view} k={k} edit={editOptions} />
             : <h1>{view.advice === 'results' ? 'Rough match only' : 'No dollar advice for this log'}</h1>}
           <p className="line">
@@ -182,8 +183,8 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
         </div>
         <Outcomes view={view} s={s} k={k} colors={colors} />
         <MarginalView view={view} s={s} k={k} />
-      </> : <p className="notice">Dollar results are hidden. This log does not support them. Open Receipts for the reason.</p>)}
-      {tab === 'receipts' && <>
+      </> : <p className="notice">Dollar results are hidden. This log does not support them. Open Accuracy for the reason.</p>)}
+      {tab === 'accuracy' && <>
         <BacktestView view={view} />
         <section aria-labelledby="limits-title">
           <h2 id="limits-title">Limits</h2>
@@ -202,6 +203,9 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
     </div>
   )
 }
+
+/** Before the first full batch the averages rest on very few simulated years. */
+const rough = (e: Engine, view: View) => e.running && !e.stale && view.replicates > 0 && view.replicates < Math.min(view.first_batch, view.replicates_planned)
 
 function Progress({ engine: e, view }: { engine: Engine; view: View }) {
   if (e.status !== 'ready' || (!e.running && !e.stale)) return <p className="progress">From {view.replicates} simulated years per option.</p>

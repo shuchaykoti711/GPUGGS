@@ -175,7 +175,7 @@ export function BacktestView({ view }: { view: View }) {
           </div>
         </details>
       </>}
-      {r.grade === 'example' && <p className="note">To see your own receipts, open Your jobs in the inputs, choose "Use my job log" and pick a Slurm or CSV export.</p>}
+      {r.grade === 'example' && <p className="note">To check your own queue, open Your jobs in the inputs, choose "Use my job log" and pick a Slurm or CSV export.</p>}
       <p className="note">{r.note}</p>
     </section>
   )

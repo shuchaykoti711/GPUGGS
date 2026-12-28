@@ -3,6 +3,7 @@ import { drain, loadSession, type Session } from './engine'
 import type { FromWorker, LogInfo, Task, ToWorker } from './types'
 
 const post = (message: FromWorker) => self.postMessage(message)
+const ROUGH = 2     // simulated years behind the first, rough result
 const BATCH = 10
 const MAX_BYTES = 200e6   // the engine has the same limit in characters
 let session: Session | null = null
@@ -64,14 +65,15 @@ async function run(m: Extract<ToWorker, { type: 'scenario' }>) {
     if (!wanted()) return
     show()
   }
-  const batches = Math.ceil(checked.replicates / BATCH)
-  for (let b = 0; b < batches; b++) {
-    todo = tasks(Math.min((b + 1) * BATCH, checked.replicates))
-    if (!todo.length) continue
-    await share(todo, start + (1 - start) * b / batches, start + (1 - start) * (b + 1) / batches)
+  const all = checked.replicates, share_of = (n: number) => start + (1 - start) * n / all
+  let before = 0
+  for (const n of [ROUGH, ...Array.from({ length: Math.ceil(all / BATCH) }, (_, i) => (i + 1) * BATCH)].map((x) => Math.min(x, all))) {
+    todo = tasks(n)
+    if (todo.length) await share(todo, share_of(before), share_of(n))
     if (!wanted()) return
+    before = n
     show()
-    if (b < batches - 1) post({ type: 'done', id: m.id, results: s.finished(), final: false })   // so leaving now loses nothing
+    if (n >= BATCH && n < all) post({ type: 'done', id: m.id, results: s.finished(), final: false })   // so leaving now loses nothing
   }
   post({ type: 'progress', id: m.id, fraction: 1, running: false })
   post({ type: 'done', id: m.id, results: s.finished(), final: true })
