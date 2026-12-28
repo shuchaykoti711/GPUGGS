@@ -7,10 +7,10 @@ const SACCT = `sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \\
   --format=JobIDRaw,User,Partition,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES > jobs.txt`
 
 /** Choose between synthetic jobs and a job log from this computer. */
-export function WorkloadSource({ scenario: s, change, engine, synthetic }: {
-  scenario: Scenario; change: (s: Scenario) => void; engine: Engine; synthetic: Scenario['workload']
+export function WorkloadSource({ scenario: s, change, engine, synthetic, logOnly }: {
+  scenario: Scenario; change: (s: Scenario) => void; engine: Engine; synthetic: Scenario['workload']; logOnly?: boolean
 }) {
-  const [own, setOwn] = useState(s.workload.kind === 'import')
+  const [own, setOwn] = useState(logOnly || s.workload.kind === 'import')
   const [copied, setCopied] = useState(false)
   const { log, readingLog, view } = engine
   const info = log && log.error === null ? log : null
@@ -25,11 +25,11 @@ export function WorkloadSource({ scenario: s, change, engine, synthetic }: {
   }
   return (
     <>
-      <fieldset className="source">
+      {!logOnly && <fieldset className="source">
         <legend className="hidden">Where jobs come from</legend>
         <label className="check"><input type="radio" name="source" checked={!own} onChange={() => source(false)} /> Describe my jobs</label>
         <label className="check"><input type="radio" name="source" checked={own} onChange={() => source(true)} /> Use my job log</label>
-      </fieldset>
+      </fieldset>}
       {own && <>
         <p className="note">Slurm or CSV. The file stays on this computer, and user names are replaced by codes when it is read.</p>
         <label className="button">Choose file<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => {

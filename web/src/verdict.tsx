@@ -8,7 +8,7 @@ function move({ id, kind }: Row) {
   return id.replace('Rent after', 'Rent cloud after').replace('Optimize code', 'Speed up code').replace(/^Buy (\d+) GPU/, 'Buy $1 more GPU')
 }
 
-/** The best option at today's demand, with the three numbers that matter. */
+/** The best option at today's demand, with what it gains, costs and does to the wait. */
 export function Verdict({ view, k }: { view: View; k: number }) {
   const today = view.scenarios.find((s) => s.multiplier === 1)
   if (!today) return null
@@ -19,11 +19,11 @@ export function Verdict({ view, k }: { view: View; k: number }) {
     <>
       <h1>{move(best)}</h1>
       {best.kind !== 'keep' && (
-        <dl className="numbers">
-          {!today.overloaded && <div><dt>Net gain a month</dt><dd>{money(best.by_v[k].net!)}</dd></div>}
-          <div><dt>Added cost a month</dt><dd>{money(best.cash!)}</dd></div>
-          <div><dt>Average wait</dt><dd>{!today.overloaded && <><span>{hours(keep.wait_h!)}</span> to </>}{hours(best.wait_h!)}</dd></div>
-        </dl>
+        <p className="sum">
+          {today.overloaded
+            ? <>Adds <b>{money(best.cash!)}</b> a month in cost and holds the average wait at <b>{hours(best.wait_h!)}</b>.</>
+            : <><b>{money(best.by_v[k].net!)}</b> a month better off, after <b>{money(best.cash!)}</b> in added cost. The average wait goes from <b>{hours(keep.wait_h!)}</b> to <b>{hours(best.wait_h!)}</b>.</>}
+        </p>
       )}
     </>
   )

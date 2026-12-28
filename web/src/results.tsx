@@ -10,18 +10,17 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
   view: View; k: number; demand: string; colors: Colors; onSelect: (demand: string, v: number) => void
 }) {
   const kinds = Object.fromEntries(view.options.map((o) => [o.id, o.kind]))
-  const used = view.options.filter((o) => view.scenarios.some((s) => s.cells.some((c) => c.best === o.id)))
   const safe = view.safest[k]
   return (
     <section aria-labelledby="map-title">
       <h2 id="map-title">Best move, by demand and value of an hour</h2>
-      <p className="note">Across: future demand. Down: what one hour sooner is worth. Tap any cell.</p>
+      <p className="note">Across: future demand. Down: what one hour sooner is worth. Pick a square to use it.</p>
       <table className="map">
         <thead>
           <tr>
             <th scope="col"><span className="hidden">Value of an hour</span></th>
             {view.scenarios.map((s) => (
-              <th scope="col" key={s.name}>{s.name === 'same' ? 'Today' : s.name}{s.overloaded && <small>pool overloaded</small>}</th>
+              <th scope="col" key={s.name}>{s.name === 'same' ? 'Today' : s.name}{s.overloaded && <small>pool full</small>}</th>
             ))}
           </tr>
         </thead>
@@ -29,17 +28,20 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
           {view.v_grid.map((v, row) => (
             <tr key={v}>
               <th scope="row">{rate(v)}</th>
-              {view.scenarios.map((s) => {
+              {view.scenarios.map((s, col) => {
                 const { best } = s.cells[row]
                 const on = s.name === demand && row === k
+                // Neighbors with the same answer read as one region, named once at its corner.
+                const left = col > 0 && view.scenarios[col - 1].cells[row].best === best
+                const above = row > 0 && s.cells[row - 1].best === best
                 const name = best ? short(best, kinds[best]) : 'None'
                 return (
                   <td key={s.name}>
                     <button
-                      className={`cell${s.overloaded ? ' over' : ''}${best ? '' : ' none'}`} aria-pressed={on} onClick={() => onSelect(s.name, v)}
+                      className={`cell${left ? '' : ' edge-left'}${above ? '' : ' edge-top'}${best ? '' : ' none'}`} aria-pressed={on} onClick={() => onSelect(s.name, v)}
                       style={{ ['--c' as string]: best ? colorOf(colors, best) : 'transparent' }}
                       aria-label={`${demandTitle(s.name)}, ${rate(v)} per hour: ${best ?? 'no option carries the demand'}${s.overloaded ? ', current pool overloaded' : ''}`}
-                    >{name}</button>
+                    >{(on || (!left && !above)) && name}</button>
                   </td>
                 )
               })}
@@ -47,10 +49,6 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
           ))}
         </tbody>
       </table>
-      <ul className="legend" aria-label="Options in the map">
-        {used.map((o) => <li key={o.id}><Swatch color={colorOf(colors, o.id)} />{o.id}</li>)}
-        {view.scenarios.some((s) => s.overloaded) && <li><span className="swatch over" aria-hidden="true" />Current pool overloaded</li>}
-      </ul>
       <p className="safest">
         {safe.id
           ? <><b>Safest at {rate(view.v_grid[k])} an hour: {safe.id}.</b> Handles every scenario. Never more than {money(safe.max_regret!)} a month behind the best.</>
@@ -94,7 +92,7 @@ export function Outcomes({ view, s, k, colors }: { view: View; s: DemandView; k:
               const p = r.by_v[k]
               return (
                 <tr key={r.id} className={r.id === best ? 'best' : undefined}>
-                  <th scope="row"><Swatch color={colorOf(colors, r.id)} />{r.id}{r.id === best && <span className="tag">best</span>}</th>
+                  <th scope="row"><Swatch color={colorOf(colors, r.id)} />{r.id}{r.id === best && <span className="tag">, best</span>}</th>
                   {!r.carries || !p
                     ? <td colSpan={over ? 3 : 5} className="cannot">Cannot carry this demand</td>
                     : <>

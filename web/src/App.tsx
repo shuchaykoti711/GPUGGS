@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { assignColors, demandTitle, download, gridIndex, money, rate, readScenario } from './format'
-import { Home, Setup } from './home'
+import { Home } from './home'
+import { How } from './how'
 import { Verdict } from './verdict'
 import { WorkloadSource } from './importer'
-import { Inputs, NumberField } from './inputs'
+import { Blank, Inputs } from './inputs'
 import { PugHead } from './pug'
 import { BacktestView, DecisionMap, MarginalView, Outcomes } from './results'
 import type { Scenario } from './types'
 import { EXAMPLE, useEngine } from './useEngine'
 
-type Page = 'home' | 'setup' | 'results'
-const PAGES: Record<string, Page> = { '#setup': 'setup', '#results': 'results' }
-const here = () => PAGES[location.hash] ?? 'home'
+type Page = 'home' | 'how' | 'results'
+const here = (): Page => (location.hash === '#results' ? 'results' : location.hash === '#how' ? 'how' : 'home')
 
 /** The page is in the address, so Back and reload work. */
 function usePage() {
@@ -87,10 +87,11 @@ export function App() {
     <div className={`app at-${page}`}>
       <header>
         <a className="brand" href="#" aria-label="G-PUGGs, opening page"><PugHead size={38} /><span>G-PUGGs</span></a>
+        {page !== 'how' && <a className="nav" href="#how">How it works</a>}
         {page === 'results' && <button className="inputs-button" onClick={() => setOpen(true)} aria-expanded={open}>Edit inputs</button>}
       </header>
-      {page === 'home' && <Home onExample={example} />}
-      {page === 'setup' && <Setup scenario={scenario} change={setScenario} engine={engine} source={source} />}
+      {page === 'home' && <Home scenario={scenario} change={setScenario} engine={engine} synthetic={synthetic.current} />}
+      {page === 'how' && <How />}
       {page === 'results' && <>
 
       <aside className={open ? 'open' : ''} aria-label="Inputs">
@@ -113,8 +114,6 @@ export function App() {
 
       <main>
         <div className="answer">
-          <PugHead size={64} />
-          <div>
           {!old && view.advice === 'full' && <Verdict view={view} k={k} />}
           <p className="line">
             {early ? 'Loading the engine, then simulating your inputs.' : old && view.advice !== 'none' ? 'Simulating your inputs.'
@@ -122,15 +121,14 @@ export function App() {
               : view.advice === 'results' ? 'The engine reproduces this pool only roughly, so there is no headline recommendation. Read the results below with care.'
                 : 'This log does not support dollar advice.'}
           </p>
-          <span className={`badge ${view.reliability.grade}`}>{view.reliability.label}</span>
+          <p className="note">{view.reliability.label}.</p>
           {view.advice !== 'full' && <p className="reason">{view.reliability.reason}{view.quality && view.quality.full_weeks < 4 ? ` The log has ${view.quality.full_weeks} full weeks and needs 4.` : ''}</p>}
           {view.advice === 'none' && !explore && <button onClick={() => setExplore(true)}>Explore anyway</button>}
           {view.advice === 'none' && explore && <p className="reason">Exploration only. Do not base a purchase on these numbers.</p>}
-          </div>
         </div>
         <div className="value">
           <fieldset disabled={status !== 'ready'} className="plain">
-            <NumberField label="What one hour sooner is worth" unit="$ per job-hour" value={scenario.v} min={0} max={1e6} onChange={(v) => setScenario({ ...scenario, v })} />
+            <p>Each hour a job finishes sooner is worth $<Blank label="Dollars per hour a job finishes sooner" value={scenario.v} min={0} max={1e6} onChange={(v) => setScenario({ ...scenario, v })} />.</p>
           </fieldset>
           {!early && <Progress engine={engine} />}
         </div>

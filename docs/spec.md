@@ -91,12 +91,12 @@ Thresholds are proposals; keep them as named constants. The backtest uses the po
 ## 7. Web app
 Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the built `gpuggs` wheel. Static files only, no backend, relative asset paths for GitHub Pages. Serve Pyodide from the app's own files if practical, otherwise a pinned CDN version.
 
-**Opening page** with the logo, one plain statement of what it does and two ways in: set up my GPUs, or see an example. **Setup** takes three things: the GPUs, the jobs (described, or a job log) and what an hour is worth. Interface text is short and punchy, and never phrased as a question. The page is in the address, so Back and reload work.
+**Opening page** with the logo, one plain statement of what it does and a sentence to fill in: the GPUs, how busy they are, the typical job and what an hour is worth. It starts with the example numbers. A job log can replace the description of the jobs. The pug sits on a rack with one bay per GPU, filled to the load. Below is a short How it works with a drawn schedule, and a link to the full method on its own page. Interface text is short, and never phrased as a question. The page is in the address, so Back and reload work.
 
-**Results page, two parts.** Inputs on the left (a drawer on phones), results on the right. On top: the best option today as an instruction with its net gain, added cost and wait, then the answer line and the value of an hour. Below them are four tabs: The move (2 and what would change it), Compare (3 and 4), Receipts (5 and limits) and Report.
+**Results page, two parts.** Inputs on the left (a drawer on phones), results on the right. On top: the best option today as an instruction, one sentence with its net gain, added cost and wait, then the answer line and the value of an hour. Below them are four tabs: The move (2 and what would change it), Compare (3 and 4), Receipts (5 and limits) and Report.
 
 1. **Answer line.** One sentence, such as "At today's demand, speeding up code pays best. At +25%, renting after a 4 hour wait takes over." Built from results, with the reliability badge beside it.
-2. **Decision map.** Demand on one axis, v on the other, cells labeled and colored by best option. Overloaded cells for the current pool are marked. Clicking a cell selects it for the views below. The safest option is stated under the map.
+2. **Decision map.** Demand on one axis, v on the other, cells labeled and colored by best option. Neighboring cells with the same answer join into one region, named once. Demand the current pool cannot carry is marked "pool full". Clicking a cell selects it for the views below. The safest option is stated under the map.
 3. **Outcomes** for the selected cell: every option with cash, wait, expected net benefit, chance it pays off, 10th percentile. A chart shows the spread across replicates.
 4. **Marginal GPUs.** Net benefit of each added GPU over the previous one, 1 to 8.
 5. **Backtest.** Recorded against simulated wait per window. For synthetic data, explain how to import a log.
@@ -111,7 +111,7 @@ Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the 
 
 **States to design:** engine loading, engine failed to load, running, bad file with the reason, fewer than 4 weeks of data, no option carries the demand, nothing beats keep.
 
-**Look.** A calm, precise technical tool. Dark only, tabular numbers, one accent color plus a colorblind-safe palette for the options, the same option color everywhere. Text labels as well as color. Keyboard usable. A friendly pug mascot in the logo, on the opening page and beside the answer. No gradients, no stock dashboard cards, no decorative animation. Works at 375 px wide without sideways page scrolling.
+**Look.** A calm, precise technical tool. Dark only, tabular numbers, one accent color plus a colorblind-safe palette for the options, the same option color everywhere. Text labels as well as color. Keyboard usable. Sofia Sans for text and its extra condensed cut for headings, served with the app. Neutral dark surfaces, and an accent taken from the pug's fur. The pug is in the logo and on the opening page. No gradients, shadows, cards, pills, icons in boxes or decorative animation. Works at 375 px wide without sideways page scrolling.
 
 ## 8. Report and CLI
 **Report:** self-contained HTML and Markdown from the same Python function. Purpose, answer line, inputs with price dates, reliability grade, results table for each scenario, safest option, what would change the answer, limits, and version, seed and input hash. Escape all imported text.

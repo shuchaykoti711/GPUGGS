@@ -1,6 +1,37 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { demandName } from './format'
 import type { OptionInput, Scenario, Workload } from './types'
+
+const problemWith = (text: string, min: number, max: number, whole?: boolean) => {
+  const x = Number(text)
+  return !text.trim() || !Number.isFinite(x) ? 'Enter a number'
+    : x < min || x > max ? `Use ${min} to ${max}` : whole && !Number.isInteger(x) ? 'Use a whole number' : ''
+}
+
+/** A number to fill in, inside a sentence. Long values show rounded and stay exact until edited. */
+export function Blank({ label, value, min, max, whole, onChange }: {
+  label: string; value: number; min: number; max: number; whole?: boolean; onChange: (x: number) => void
+}) {
+  const id = useId()
+  const shown = String(whole ? value : Number(value.toPrecision(2)) === value ? value : Number(value.toPrecision(value < 10 ? 2 : 4)))
+  const [text, setText] = useState(shown)
+  const typed = useRef(value)
+  useEffect(() => { if (typed.current !== value) { typed.current = value; setText(shown) } }, [value, shown])
+  const problem = problemWith(text, min, max, whole)
+  return (
+    <span className="blank">
+      <input
+        type="text" inputMode="decimal" autoComplete="off" aria-label={label} value={text} style={{ width: `calc(${Math.max(1, text.length)}ch + .12em)` }}
+        aria-invalid={!!problem} aria-describedby={problem ? id : undefined}
+        onChange={(e) => {
+          setText(e.target.value)
+          if (!problemWith(e.target.value, min, max, whole)) onChange(typed.current = Number(e.target.value))
+        }}
+      />
+      {problem && <small id={id} className="problem">{problem}</small>}
+    </span>
+  )
+}
 
 /** Keeps what the person types. Passes a value on only when it is a number in range. */
 export function NumberField({ label, unit, value, min, max, step = 'any', whole, onChange, help }: {
@@ -11,9 +42,7 @@ export function NumberField({ label, unit, value, min, max, step = 'any', whole,
   const clean = Number(value.toPrecision(10))
   const [text, setText] = useState(String(clean))
   useEffect(() => { setText((t) => (Number(t) === clean && t.trim() ? t : String(clean))) }, [clean])
-  const x = Number(text)
-  const problem = !text.trim() || !Number.isFinite(x) ? 'Enter a number'
-    : x < min || x > max ? `Use ${min} to ${max}` : whole && !Number.isInteger(x) ? 'Use a whole number' : ''
+  const problem = problemWith(text, min, max, whole)
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -23,8 +52,7 @@ export function NumberField({ label, unit, value, min, max, step = 'any', whole,
           aria-describedby={problem || help ? `${id}-note` : undefined}
           onChange={(e) => {
             setText(e.target.value)
-            const n = Number(e.target.value)
-            if (e.target.value.trim() && Number.isFinite(n) && n >= min && n <= max && (!whole || Number.isInteger(n))) onChange(n)
+            if (!problemWith(e.target.value, min, max, whole)) onChange(Number(e.target.value))
           }}
         />
         {unit && <span className="unit">{unit}</span>}

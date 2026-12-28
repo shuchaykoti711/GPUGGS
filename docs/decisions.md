@@ -54,6 +54,9 @@ Readings chosen where the spec left room, newest section last.
 - The owner asked for an opening page and a friendlier screen, so the app no longer starts on the results. The spec changed to match.
 - At the owner's request the interface has no questions, uses short punchy wording and is always dark. The HTML report is dark on screen and light on paper.
 - The app shows the name G-PUGGs. The package, the command line and the repository keep their names.
+- The owner asked to remove the usual signs of generated interfaces. The hero with two buttons, the numbered steps, the polka-dot card, the pills and the row of figures are gone. The opening page is the form itself, and the map is drawn as regions.
+- The How it works text states what the code does with its real numbers. When a rule or default changes, change `web/src/how.tsx` too.
+- Sofia Sans is under the SIL Open Font License. The license ships as `font-license.txt`.
 - The pug is drawn for this project in `web/src/pug.tsx`. `web/src/assets/icon.svg` is a copy of its head.
 
 ## Repository

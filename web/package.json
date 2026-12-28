@@ -11,6 +11,8 @@
     "test": "npm run engine && vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/sofia-sans": "^6.0.0",
+    "@fontsource-variable/sofia-sans-extra-condensed": "^6.0.0",
     "@observablehq/plot": "^0.6.19",
     "pyodide": "^314.0.8",
     "react": "^19.3.1",
