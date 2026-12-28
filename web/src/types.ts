@@ -81,15 +81,17 @@ export interface View {
 
 export type ToWorker =
   | { type: 'init'; base: string; wheel: string; outcomes: string; example: string }
-  | { type: 'scenario'; id: number; scenario: string; marginal: number | null }
-  | { type: 'log'; file: File }
+  | { type: 'scenario'; id: number; scenario: string; marginal: number | null; saved: { scenario: string; results: string } | null }
+  | { type: 'log'; id: number; file: File }
+  | { type: 'close' }
   | { type: 'report'; format: 'html' | 'md' }
 
 export type FromWorker =
   | { type: 'ready' }
   | { type: 'failed'; message: string }
-  | { type: 'log'; info: LogInfo }
+  | { type: 'log'; id: number; info: LogInfo }
   | { type: 'report'; format: 'html' | 'md'; text: string }
   | { type: 'invalid'; id: number; message: string }
   | { type: 'view'; id: number; view: View }
   | { type: 'progress'; id: number; fraction: number; running: boolean }
+  | { type: 'done'; id: number; results: string; final: boolean }

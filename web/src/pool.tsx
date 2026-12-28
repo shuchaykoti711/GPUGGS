@@ -1,0 +1,232 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { assignColors, complete, demandTitle, download, gridIndex, hours, money, rate, readScenario, when } from './format'
+import { WorkloadSource } from './importer'
+import { Inputs } from './inputs'
+import { headline, type Pool, type Pools, type Run } from './pools'
+import { BacktestView, DecisionMap, MarginalView, Outcomes } from './results'
+import type { Scenario, View } from './types'
+import { EXAMPLE, type Engine } from './useEngine'
+import { Verdict } from './verdict'
+
+export const TABS = [['overview', 'Overview'], ['compare', 'Compare'], ['history', 'History'], ['receipts', 'Receipts'], ['report', 'Report']] as const
+export type Tab = (typeof TABS)[number][0]
+interface Session { open: boolean; chooseLog(file: File): void; reuseLog(): void }
+
+export function PoolPage({ pool, tab, store, engine, session, demand, setDemand }: {
+  pool: Pool; tab: Tab; store: Pools; engine: Engine; session: Session; demand: string; setDemand: (d: string) => void
+}) {
+  const [inputs, setInputs] = useState(() => innerWidth >= 1200)
+  const [explore, setExplore] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [fileProblem, setFileProblem] = useState('')
+  const { scenario } = pool
+  const change = (s: Scenario) => store.change(pool.id, s)
+  const runs = store.runs.filter((r) => r.pool === pool.id)
+  const synthetic = useRef(EXAMPLE.workload)
+  if (scenario.workload.kind === 'synthetic') synthetic.current = scenario.workload
+  const { view, checked, status } = engine
+  const lost = session.open && scenario.workload.kind === 'import' && !engine.log && !engine.readingLog && tab !== 'history'
+  const waiting = status !== 'ready' || !session.open
+
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape' && innerWidth < 1200) setInputs(false) }
+    addEventListener('keydown', close)
+    return () => removeEventListener('keydown', close)
+  }, [])
+
+  const loadFile = async (file?: File) => {
+    if (!file) return
+    try { change({ ...complete(readScenario(await file.text()), EXAMPLE), name: scenario.name }); setFileProblem('') } catch (e) { setFileProblem((e as Error).message) }
+  }
+  const copy = async () => { location.hash = `#pool/${await store.duplicate(pool.id)}` }
+
+  return (
+    <div className={inputs ? 'workspace with-inputs' : 'workspace'}>
+      <main>
+        <div className="bar top">
+          <Name key={scenario.name} name={scenario.name} rename={(name) => change({ ...scenario, name })} />
+          <span className="state" role="status">{store.trouble ? 'Not saved' : store.saving ? 'Saving' : 'Saved'}</span>
+          <div className="row">
+            {leaving ? <>
+              <button className="danger" onClick={() => { store.remove(pool.id); location.hash = '#' }}>Delete pool and history</button>
+              <button onClick={() => setLeaving(false)}>Keep it</button>
+            </> : <>
+              <button onClick={() => void copy()}>Duplicate</button>
+              <button onClick={() => setLeaving(true)}>Delete</button>
+              <button aria-expanded={inputs} onClick={() => setInputs(!inputs)}>{inputs ? 'Hide inputs' : 'Edit inputs'}</button>
+            </>}
+          </div>
+        </div>
+        <nav className="tabs" aria-label="Pool">
+          {TABS.map(([id, name]) => <a key={id} href={`#pool/${pool.id}/${id}`} aria-current={tab === id ? 'page' : undefined}>{name}{id === 'history' && runs.length > 0 && <small>{runs.length}</small>}</a>)}
+        </nav>
+        {lost && <div className="empty">
+          <p>This pool uses a job log that is not in this browser. Backups leave logs out, so choose the file again to run it.</p>
+          <label className="button">Choose job log<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) session.chooseLog(f) }} /></label>
+        </div>}
+        {engine.invalid && session.open && !lost && <p className="notice bad" role="alert">These inputs cannot be used: {engine.invalid.replace(/\.$/, '')}.{view ? ' The results below are from the last inputs that worked.' : ''}</p>}
+        {engine.log?.error && <p className="notice bad" role="alert">The job log cannot be used. {engine.log.error}</p>}
+        {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so nothing new can be simulated. Saved results still open. Reload the page to try again. ({engine.failure})</p>}
+        {tab === 'history' ? <History runs={runs} current={scenario} store={store} restore={(s) => change({ ...s, name: scenario.name })} />
+          : !session.open ? null
+            : view ? <Results tab={tab} pool={pool} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} />
+              : !lost && !engine.invalid && status !== 'failed' && <FirstRun engine={engine} />}
+      </main>
+
+      {inputs && (
+        <aside aria-label="Inputs">
+          <div className="bar"><h2>Inputs</h2><button className="done" onClick={() => setInputs(false)}>Done</button></div>
+          {status === 'loading' && <p className="note" role="status">The engine is loading. Inputs unlock in a few seconds.</p>}
+          <fieldset disabled={waiting} className="plain">
+            <Inputs scenario={scenario} change={change} workload={
+              <WorkloadSource key={scenario.workload.kind} scenario={scenario} change={change} engine={engine} synthetic={synthetic.current}
+                chooseLog={(f) => { setExplore(false); session.chooseLog(f) }} stored={pool.logName} reuseLog={session.reuseLog} />} />
+            <div className="row files">
+              <button onClick={() => download('scenario.json', 'application/json', JSON.stringify(scenario, null, 2))}>Export inputs</button>
+              <label className="button">Import inputs<input type="file" accept=".json,application/json" onChange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = '' }} /></label>
+            </div>
+            {fileProblem && <p className="problem" role="alert">{fileProblem}</p>}
+          </fieldset>
+        </aside>
+      )}
+    </div>
+  )
+}
+
+/** The pool's name, edited in place. Enter or leaving the field keeps it. */
+function Name({ name, rename }: { name: string; rename: (name: string) => void }) {
+  const [text, setText] = useState(name)
+  const keep = () => { const t = text.trim(); if (t && t !== name) rename(t); else setText(name) }
+  return (
+    <input className="name" aria-label="Pool name" value={text} maxLength={60} size={Math.max(6, text.length)} onChange={(e) => setText(e.target.value)} onBlur={keep}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setText(name) }} />
+  )
+}
+
+function FirstRun({ engine: e }: { engine: Engine }) {
+  const step = e.status === 'loading' ? 'Loading the engine' : e.readingLog ? 'Reading the job log' : 'Simulating the first 10 years of this queue'
+  return (
+    <div className="first-run" role="status">
+      <h1>{step}</h1>
+      <progress value={e.status === 'ready' && !e.readingLog ? Math.min(1, e.fraction * 6) : undefined} max={1} aria-label="Progress" />
+      <p className="note">Results appear here and get finer up to 60 simulated years. You can open other pages while it runs.</p>
+    </div>
+  )
+}
+
+function Results({ tab, pool, view, engine, explore, setExplore, demand, setDemand, change }: {
+  tab: Tab; pool: Pool; view: View; engine: Engine; explore: boolean; setExplore: (x: boolean) => void
+  demand: string; setDemand: (d: string) => void; change: (s: Scenario) => void
+}) {
+  const { scenario } = pool
+  const k = gridIndex(view, scenario.v)
+  const s = view.scenarios.find((x) => x.name === demand) ?? view.scenarios.find((x) => x.multiplier === 1) ?? view.scenarios[0]
+  const colorsBefore = useRef<Record<string, number>>({})
+  const colors = useMemo(() => (colorsBefore.current = assignColors(colorsBefore.current, view.options)), [view.options])
+  const dollars = view.advice !== 'none' || explore
+  const old = engine.stale && !engine.invalid
+  const best = s.options.find((o) => o.id === s.cells[k].best)
+  return (
+    <div className={old ? 'results stale' : 'results'} aria-busy={old}>
+      {tab === 'overview' && <>
+        <div className="answer">
+          {view.advice === 'full' ? <Verdict view={view} k={k} />
+            : <h1>{view.advice === 'results' ? 'Rough match only' : 'No dollar advice for this log'}</h1>}
+          <p className="line">
+            {view.advice === 'full' ? view.answer[k]
+              : view.advice === 'results' ? 'The engine reproduces this pool only roughly, so there is no headline recommendation. Read the results below with care.' : view.reliability.reason}
+          </p>
+          {view.advice === 'results' && <p className="line">{view.reliability.reason}</p>}
+          {view.quality && view.quality.full_weeks < 4 && <p className="line">The log has {view.quality.full_weeks} full weeks and needs 4.</p>}
+          {view.advice === 'none' && !explore && <button onClick={() => setExplore(true)}>Explore anyway</button>}
+          {view.advice === 'none' && explore && <p className="line">Exploration only. Do not base a purchase on these numbers.</p>}
+          <Progress engine={engine} view={view} />
+        </div>
+        {dollars && <>
+          <DecisionMap view={view} k={k} demand={s.name} colors={colors} onSelect={(d, v) => { setDemand(d); if (v !== scenario.v) change({ ...scenario, v }) }} />
+          <p className="picked">
+            <b>Selected: {demandTitle(s.name)} at {rate(view.v_grid[k])} an hour.</b>{' '}
+            {!best ? 'No listed option carries this demand.'
+              : s.overloaded ? `${best.id} costs least. The current pool cannot keep up.`
+                : best.kind === 'keep' ? 'Nothing beats keeping the current pool.'
+                  : `${best.id} is best, worth about ${money(best.by_v[k].net!)} a month more than changing nothing.`}{' '}
+            <a href={`#pool/${pool.id}/compare`}>Compare all options</a>
+          </p>
+          <section aria-labelledby="change-title">
+            <h2 id="change-title">What would change the answer</h2>
+            <ul className="plain-list">{view.changes[k].map((x) => <li key={x}>{x}</li>)}</ul>
+          </section>
+        </>}
+      </>}
+      {tab === 'compare' && (dollars ? <>
+        <div className="field at">
+          <label htmlFor="at">Future demand</label>
+          <select id="at" value={s.name} onChange={(e) => setDemand(e.target.value)}>
+            {view.scenarios.map((x) => <option key={x.name} value={x.name}>{x.name === 'same' ? 'Same as today' : `${x.name} jobs`}</option>)}
+          </select>
+        </div>
+        <Outcomes view={view} s={s} k={k} colors={colors} />
+        <MarginalView view={view} s={s} k={k} />
+      </> : <p className="notice">Dollar results are hidden. This log does not support them. Open Receipts for the reason.</p>)}
+      {tab === 'receipts' && <>
+        <BacktestView view={view} />
+        <section aria-labelledby="limits-title">
+          <h2 id="limits-title">Limits</h2>
+          <ul className="plain-list">{view.limits.map((x) => <li key={x}>{x}</li>)}</ul>
+        </section>
+      </>}
+      {tab === 'report' && <section aria-labelledby="report-title">
+        <h2 id="report-title">Report</h2>
+        <p className="note">All results at {rate(view.v_grid[k])} per hour, for every demand level, with inputs, limits and the seed to repeat it.</p>
+        <div className="row">
+          {(['html', 'md'] as const).map((f) => (
+            <button key={f} disabled={engine.status !== 'ready' || engine.running || old || !!engine.invalid} onClick={() => engine.report(f)}>Download {f === 'html' ? 'HTML' : 'Markdown'}</button>
+          ))}
+        </div>
+      </section>}
+    </div>
+  )
+}
+
+function Progress({ engine: e, view }: { engine: Engine; view: View }) {
+  if (e.status !== 'ready' || (!e.running && !e.stale)) return <p className="progress">From {view.replicates} simulated years per option.</p>
+  return (
+    <p className="progress" role="status">
+      <progress value={e.fraction} max={1} aria-label="Simulation progress" />
+      {e.stale ? 'Simulating your change. The results shown are from before it.' : `${view.replicates} of ${view.replicates_planned} simulated years so far.`}
+    </p>
+  )
+}
+
+/** Every finished result, with what was changed to get it. */
+function History({ runs, current, store, restore }: { runs: Run[]; current: Scenario; store: Pools; restore: (s: Scenario) => void }) {
+  if (!runs.length) return <p className="empty">Results are kept here. The first one appears when the simulation finishes.</p>
+  return (
+    <ol className="history">
+      {runs.map((r, i) => {
+        const x = r.summary, now = JSON.stringify({ ...r.scenario, name: '' }) === JSON.stringify({ ...current, name: '' })
+        return (
+          <li key={r.id}>
+            <time dateTime={new Date(r.at).toISOString()}>{when(r.at)}</time>
+            <div>
+              <h2>{headline(x)}</h2>
+              {x.advice === 'full' && x.move && <p>
+                {x.overloaded ? `Adds ${money(x.cash!)} a month in cost, with a ${hours(x.wait!)} average wait.`
+                  : x.net ? `${money(x.net)} a month better off. The wait goes from ${hours(x.waitNow!)} to ${hours(x.wait!)}.` : `The average wait stays at ${hours(x.waitNow!)}.`}
+              </p>}
+              {r.changes.length ? <ul className="changed">{r.changes.map((c) => <li key={c}>{c}</li>)}</ul> : <p className="note">{i === runs.length - 1 ? 'First result' : 'No input changed'}</p>}
+              <Note key={r.note} text={r.note} keep={(t) => store.note(r.id, t)} />
+            </div>
+            {now ? <span className="note">Current</span> : <button onClick={() => restore(r.scenario)}>Go back to this</button>}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+function Note({ text, keep }: { text: string; keep: (t: string) => void }) {
+  const [now, setNow] = useState(text)
+  return <input className="memo" type="text" aria-label="Note" placeholder="Add a note" maxLength={300} value={now} onChange={(e) => setNow(e.target.value)} onBlur={() => keep(now.trim())}
+    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+}

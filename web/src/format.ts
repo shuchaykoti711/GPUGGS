@@ -1,4 +1,4 @@
-import type { OptionInput, Scenario, View } from './types'
+import type { OptionInput, Row, Scenario, View } from './types'
 
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 export const money = (x: number) => `${x < 0 && Math.round(x) !== 0 ? '-' : ''}$${whole.format(Math.abs(Math.round(x)))}`
@@ -12,6 +12,22 @@ export function short(id: string, kind: OptionInput['kind']) {
   if (kind === 'keep') return 'Keep'
   if (kind === 'reschedule') return 'Backfill'
   return id.replace(/ GPUs?$/, '').replace('Rent after', 'Rent').replace('Optimize code', 'Code').replace(/ of jobs\)/, ')').replace(/ (h|\d+)$/, '\u00a0$1')
+}
+
+/** An option as an instruction. */
+export function move({ id, kind }: Pick<Row, 'id' | 'kind'>) {
+  if (kind === 'keep') return 'Change nothing'
+  if (kind === 'reschedule') return 'Turn on backfill'
+  return id.replace('Rent after', 'Rent cloud after').replace('Optimize code', 'Speed up code').replace(/^Buy (\d+) GPU/, 'Buy $1 more GPU')
+}
+
+const DAY = 86_400_000
+/** "14:05" today, else "3 Dec", with the year when it is another one. */
+export function when(at: number, now = Date.now()) {
+  const d = new Date(at), n = new Date(now)
+  if (d.toDateString() === n.toDateString()) return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === new Date(now - DAY).toDateString()) return 'Yesterday'
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== n.getFullYear() && { year: 'numeric' }) })
 }
 
 export const demandName = (change: number) => (change === 0 ? 'same' : `${change > 0 ? '+' : ''}${change}%`)
@@ -54,4 +70,25 @@ export function readScenario(text: string): Scenario {
   try { data = JSON.parse(text) } catch { throw new Error('This file is not valid JSON.') }
   if (!data || typeof data !== 'object' || !('schema_version' in data)) throw new Error('This file is not a G-PUGGs scenario: schema_version is missing.')
   return data as Scenario
+}
+
+type Loose = Record<string, unknown>
+/** Fill what is missing from base and refuse what has the wrong type, so the form can always draw it. The engine checks the values. */
+export function complete(data: unknown, base: Scenario): Scenario {
+  const given = (data ?? {}) as Loose
+  const same = (x: unknown, like: unknown, name: string): unknown => {
+    if (x === undefined) return like
+    if (Array.isArray(like) ? !Array.isArray(x) : typeof x !== typeof like || x === null || (typeof like === 'object' && Array.isArray(x))) throw new Error(`This scenario has an unusable ${name}.`)
+    if (typeof like !== 'object' || Array.isArray(like)) return x
+    return { ...x as Loose, ...Object.fromEntries(Object.entries(like as Loose).map(([k, v]) => [k, same((x as Loose)[k], v, k)])) }
+  }
+  const imported = (given.workload as Loose | undefined)?.kind === 'import'
+  const s = same(given, imported ? { ...base, workload: { kind: 'import' } } : base, 'scenario') as Scenario
+  for (const o of s.options) {
+    const like = { buy: { add_gpus: 1 }, rent: { max_wait_h: 1 }, optimize: { speedup: 1.2, share: 1, hours: 0, wage: 0 }, keep: {}, reschedule: {} }[o?.kind]
+    if (!like || Object.keys(like).some((k) => typeof (o as unknown as Loose)[k] !== 'number')) throw new Error('This scenario has an unusable option.')
+  }
+  if (!s.demand.length || s.demand.some((d) => typeof d?.name !== 'string' || typeof d.multiplier !== 'number')) throw new Error('This scenario has an unusable demand.')
+  if (s.workload.kind === 'synthetic' && s.workload.gpu_mix.some((m) => !Array.isArray(m) || m.length !== 2)) throw new Error('This scenario has unusable job sizes.')
+  return s
 }

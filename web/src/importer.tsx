@@ -7,16 +7,17 @@ const SACCT = `sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \\
   --format=JobIDRaw,User,Partition,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES > jobs.txt`
 
 /** Choose between synthetic jobs and a job log from this computer. */
-export function WorkloadSource({ scenario: s, change, engine, synthetic, logOnly }: {
-  scenario: Scenario; change: (s: Scenario) => void; engine: Engine; synthetic: Scenario['workload']; logOnly?: boolean
+export function WorkloadSource({ scenario: s, change, engine, synthetic, chooseLog, stored, reuseLog }: {
+  scenario: Scenario; change: (s: Scenario) => void; engine: Engine; synthetic: Scenario['workload']
+  chooseLog: (file: File) => void; stored: string | null; reuseLog: () => void
 }) {
-  const [own, setOwn] = useState(logOnly || s.workload.kind === 'import')
+  const [own, setOwn] = useState(s.workload.kind === 'import')
   const [copied, setCopied] = useState(false)
-  const { log, readingLog, view } = engine
+  const { log, readingLog, checked } = engine
   const info = log && log.error === null ? log : null
   const partition = s.workload.kind === 'import' ? s.workload.partition : undefined
   const chosen = info && (info.partitions.length === 1 ? info.partitions[0] : info.partitions.find((p) => p.name === partition))
-  const q = s.workload.kind === 'import' && !readingLog && !engine.invalid ? view.quality : null
+  const q = s.workload.kind === 'import' && !readingLog && !engine.invalid ? checked?.quality : null
   const pick = (name?: string) => change({ ...s, workload: name === undefined ? { kind: 'import' } : { kind: 'import', partition: name } })
   const source = (mine: boolean) => {
     setOwn(mine)
@@ -25,18 +26,19 @@ export function WorkloadSource({ scenario: s, change, engine, synthetic, logOnly
   }
   return (
     <>
-      {!logOnly && <fieldset className="source">
+      <fieldset className="source">
         <legend className="hidden">Where jobs come from</legend>
         <label className="check"><input type="radio" name="source" checked={!own} onChange={() => source(false)} /> Describe my jobs</label>
         <label className="check"><input type="radio" name="source" checked={own} onChange={() => source(true)} /> Use my job log</label>
-      </fieldset>}
+      </fieldset>
       {own && <>
-        <p className="note">Slurm or CSV. The file stays on this computer, and user names are replaced by codes when it is read.</p>
+        <p className="note">Slurm or CSV. The file is stored in this browser with the pool and is not uploaded. Results never show user names.</p>
         <label className="button">Choose file<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => {
           const file = e.target.files?.[0]
           e.target.value = ''
-          if (file) engine.readLog(file)
+          if (file) chooseLog(file)
         }} /></label>
+        {stored && !info && !readingLog && <button onClick={reuseLog}>Use {stored}</button>}
         {readingLog && <p className="note" role="status">Reading the file.</p>}
         {log?.error && <p className="problem" role="alert">This file cannot be used. {log.error}</p>}
         {info && s.workload.kind !== 'import' && !readingLog && info.partitions.length === 1 &&

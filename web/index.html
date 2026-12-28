@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#171615" />
     <meta name="description" content="Works out whether a shared GPU pool should buy GPUs, rent cloud or speed up its code." />
+    <!-- The page may only talk to the place it was loaded from. -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:; form-action 'none'; object-src 'none'" />
     <link rel="icon" type="image/svg+xml" href="/src/assets/icon.svg" />
     <title>G-PUGGs</title>
   </head>

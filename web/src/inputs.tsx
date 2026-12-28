@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { demandName } from './format'
 import type { OptionInput, Scenario, Workload } from './types'
 
@@ -6,31 +6,6 @@ const problemWith = (text: string, min: number, max: number, whole?: boolean) =>
   const x = Number(text)
   return !text.trim() || !Number.isFinite(x) ? 'Enter a number'
     : x < min || x > max ? `Use ${min} to ${max}` : whole && !Number.isInteger(x) ? 'Use a whole number' : ''
-}
-
-/** A number to fill in, inside a sentence. Long values show rounded and stay exact until edited. */
-export function Blank({ label, value, min, max, whole, onChange }: {
-  label: string; value: number; min: number; max: number; whole?: boolean; onChange: (x: number) => void
-}) {
-  const id = useId()
-  const shown = String(whole ? value : Number(value.toPrecision(2)) === value ? value : Number(value.toPrecision(value < 10 ? 2 : 4)))
-  const [text, setText] = useState(shown)
-  const typed = useRef(value)
-  useEffect(() => { if (typed.current !== value) { typed.current = value; setText(shown) } }, [value, shown])
-  const problem = problemWith(text, min, max, whole)
-  return (
-    <span className="blank">
-      <input
-        type="text" inputMode="decimal" autoComplete="off" aria-label={label} value={text} style={{ width: `calc(${Math.max(1, text.length)}ch + .12em)` }}
-        aria-invalid={!!problem} aria-describedby={problem ? id : undefined}
-        onChange={(e) => {
-          setText(e.target.value)
-          if (!problemWith(e.target.value, min, max, whole)) onChange(typed.current = Number(e.target.value))
-        }}
-      />
-      {problem && <small id={id} className="problem">{problem}</small>}
-    </span>
-  )
 }
 
 /** Keeps what the person types. Passes a value on only when it is a number in range. */
@@ -126,6 +101,10 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
             {s.pool.policy.endsWith('_oracle') && <option value={s.pool.policy}>{s.pool.policy} (hindsight)</option>}
           </select>
         </div>
+      </Group>
+
+      <Group title="Value of time" open>
+        <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={s.v} min={0} max={1e6} onChange={(v) => change({ ...s, v })} />
       </Group>
 
       <Group title="Options to compare">

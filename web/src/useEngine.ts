@@ -3,30 +3,39 @@ import example from './generated/example.json'
 import outcomes from './generated/outcomes.json?url'
 import wheel from './generated/gpuggs.whl?url'
 import { download } from './format'
+import type { Saved } from './pools'
 import type { FromWorker, LogInfo, Scenario, ToWorker, View } from './types'
 
 export const EXAMPLE = example.scenario as unknown as Scenario
+export const EXAMPLE_VIEW = example.view as unknown as View
 
 export interface Engine {
   status: 'loading' | 'ready' | 'failed'
   failure: string
-  view: View
+  /** Results of the open pool, or null before its first run. */
+  view: View | null
+  /** What is known about the job log before any simulation. */
+  checked: Pick<View, 'reliability' | 'quality' | 'advice' | 'limits'> | null
   /** True while the shown results belong to earlier inputs. */
   stale: boolean
   running: boolean
   fraction: number
   invalid: string
-  send(scenario: Scenario, marginal: number | null): void
+  /** Switch to another pool. Nothing of the one before stays. */
+  open(view: View | null): void
+  send(pool: string, scenario: Scenario, marginal: number | null, saved: Saved | null): void
   log: LogInfo | null
   readingLog: boolean
   readLog(file: File): void
   report(format: 'html' | 'md'): void
 }
 
-export function useEngine(): Engine {
+/** finished is called with the results after each batch, and once more with final when a run ends. */
+export function useEngine(finished: (saved: Saved, final: boolean) => void): Engine {
   const [status, setStatus] = useState<Engine['status']>('loading')
   const [failure, setFailure] = useState('')
-  const [view, setView] = useState(example.view as unknown as View)
+  const [view, setView] = useState<View | null>(null)
+  const [checked, setChecked] = useState<Engine['checked']>(null)
   const [stale, setStale] = useState(false)
   const [running, setRunning] = useState(false)
   const [fraction, setFraction] = useState(1)
@@ -35,6 +44,10 @@ export function useEngine(): Engine {
   const [readingLog, setReadingLog] = useState(false)
   const worker = useRef<Worker | null>(null)
   const latest = useRef(0)
+  const lastLog = useRef(0)
+  const sent = useRef<{ pool: string; scenario: Scenario; view: View | null } | null>(null)
+  const tell = useRef(finished)
+  useEffect(() => { tell.current = finished })
 
   useEffect(() => {
     const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
@@ -43,6 +56,7 @@ export function useEngine(): Engine {
       if (data.type === 'ready') return setStatus('ready')
       if (data.type === 'failed') { setStatus('failed'); return setFailure(data.message) }
       if (data.type === 'report') return download(`gpuggs-report.${data.format}`, data.format === 'html' ? 'text/html' : 'text/markdown', data.text)
+      if (data.type === 'log' && data.id !== lastLog.current) return
       if (data.type === 'log') { setLog(data.info); return setReadingLog(false) }
       if (data.id !== latest.current) return
       if (data.type === 'invalid') { setInvalid(data.message); setRunning(false) }
@@ -52,7 +66,12 @@ export function useEngine(): Engine {
         const { settled, reliability, quality, advice, limits } = data.view
         setStale(!settled)
         // The grade is known before any simulation, so it never lags behind the inputs.
-        setView((old) => (settled ? data.view : { ...old, reliability, quality, advice, limits }))
+        setChecked({ reliability, quality, advice, limits })
+        if (settled) { setView(data.view); sent.current!.view = data.view }
+      }
+      if (data.type === 'done' && sent.current?.view) {
+        const { pool, scenario, view } = sent.current
+        tell.current({ id: pool, scenario, view, results: data.results, engine: wheel }, data.final)
       }
     }
     w.onerror = (e) => { setStatus('failed'); setFailure(e.message || 'The engine worker could not start.') }
@@ -65,18 +84,27 @@ export function useEngine(): Engine {
     return () => { w.terminate(); worker.current = null }
   }, [])
 
-  const send = useCallback((scenario: Scenario, marginal: number | null) => {
+  const open = useCallback((shown: View | null) => {
     latest.current += 1
-    worker.current?.postMessage({ type: 'scenario', id: latest.current, scenario: JSON.stringify(scenario), marginal } satisfies ToWorker)
+    lastLog.current += 1
+    setView(shown); setChecked(shown); setStale(false); setRunning(false); setFraction(0); setInvalid(''); setLog(null); setReadingLog(false)
+    worker.current?.postMessage({ type: 'close' } satisfies ToWorker)
+  }, [])
+  const send = useCallback((pool: string, scenario: Scenario, marginal: number | null, saved: Saved | null) => {
+    latest.current += 1
+    sent.current = { pool, scenario, view: null }
+    const usable = saved?.results && saved.engine === wheel ? { scenario: JSON.stringify(saved.scenario), results: saved.results } : null
+    worker.current?.postMessage({ type: 'scenario', id: latest.current, scenario: JSON.stringify(scenario), marginal, saved: usable } satisfies ToWorker)
   }, [])
   const readLog = useCallback((file: File) => {
     latest.current += 1
+    lastLog.current += 1
     setRunning(false)
     setReadingLog(true)
-    worker.current?.postMessage({ type: 'log', file } satisfies ToWorker)
+    worker.current?.postMessage({ type: 'log', id: lastLog.current, file } satisfies ToWorker)
   }, [])
   const report = useCallback((format: 'html' | 'md') => {
     worker.current?.postMessage({ type: 'report', format } satisfies ToWorker)
   }, [])
-  return { status, failure, view, stale, running, fraction, invalid, send, log, readingLog, readLog, report }
+  return { status, failure, view, checked, stale, running, fraction, invalid, open, send, log, readingLog, readLog, report }
 }

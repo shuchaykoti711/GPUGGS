@@ -181,3 +181,26 @@ def test_results_are_settled_only_when_nothing_is_still_to_come():
     assert json.loads(s.view())["settled"]
     s.set_scenario(json.dumps(raw | {"options": raw["options"][:2]}))
     assert json.loads(s.view())["settled"]                # nothing to simulate at all
+
+
+@pytest.mark.parametrize("induced", [False, True])
+def test_saved_simulations_come_back_without_running_again(induced):
+    text = tiny(induced={"on": induced, "elasticity": .5})
+    first = Session()
+    first.set_scenario(text)
+    finish(first, 2, 1)
+    second = Session()
+    second.set_scenario(text)
+    second.merge(first.finished())
+    assert finish(second, 2, 1) == 0
+    a, b = json.loads(first.view()), json.loads(second.view())
+    assert b["settled"] and a | {"simulations": 0} == b | {"simulations": 0}
+
+
+def test_a_forgotten_log_is_not_used_by_the_next_pool():
+    s = Session()
+    s.read_log(csv_text(*history(days=70)))
+    imported = tiny(workload={"kind": "import"})
+    assert json.loads(s.set_scenario(imported))["error"] is None
+    s.forget_log()
+    assert "import a job log first" in json.loads(s.set_scenario(imported))["error"]

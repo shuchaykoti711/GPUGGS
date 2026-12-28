@@ -1,50 +1,154 @@
 import { useState } from 'react'
+import { download, hours, money, percent, when } from './format'
 import { HowShort } from './how'
-import { WorkloadSource } from './importer'
-import { Blank } from './inputs'
+import { NumberField } from './inputs'
+import { headline, type Pools } from './pools'
 import { PugOnRack } from './pug'
 import type { Scenario } from './types'
-import type { Engine } from './useEngine'
+import { EXAMPLE } from './useEngine'
 
-/** The opening page: one sentence about the pool, with the numbers left to fill in. */
-export function Home({ scenario: s, change, engine, synthetic }: {
-  scenario: Scenario; change: (s: Scenario) => void; engine: Engine; synthetic: Scenario['workload']
-}) {
-  const w = s.workload
-  const [log, setLog] = useState(w.kind === 'import')
-  const today = engine.view.scenarios.find((d) => d.multiplier === 1)
-  const load = w.kind === 'synthetic' ? (log ? null : w.load) : engine.stale || !today ? null : today.options[0].load
-  const waiting = engine.readingLog || (log && w.kind !== 'import')
+/** Every saved pool with its latest result. */
+export function Home({ store }: { store: Pools }) {
+  const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null)
+  const { pools, runs } = store
+  const first = pools.every((p) => p.id === 'example')
+  const latest = runs.slice(0, 6)
+  const name = (id: string) => pools.find((p) => p.id === id)?.scenario.name
+  const restore = async (file?: File) => {
+    if (!file) return
+    try {
+      const n = store.restore(await file.text())
+      setMessage({ text: n ? `Restored ${n} pool${n > 1 ? 's' : ''}.` : 'Everything in this backup is already here.' })
+    } catch (e) { setMessage({ text: (e as Error).message, bad: true }) }
+  }
   return (
     <main className="home">
-      <div className="start">
-      <div className="words">
-        <h1>G-PUGGs works out whether to buy GPUs, rent cloud or speed up your code.</h1>
-        {engine.status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so your own numbers cannot be simulated. Reload the page to try again. ({engine.failure})</p>}
-        <p className="sentence">
-          We share <Blank label="GPUs you share" value={s.pool.gpus} min={1} max={512} whole onChange={(gpus) => change({ ...s, pool: { ...s.pool, gpus } })} /> GPUs.{' '}
-          {!log && w.kind === 'synthetic' && <>
-            They are busy <span className="together"><Blank label="Percent of the time the GPUs are busy" value={Math.round(w.load * 1e4) / 100} min={1} max={300} onChange={(x) => change({ ...s, workload: { ...w, load: x / 100 } })} />%</span> of the time.{' '}
-            A typical job runs about <Blank label="Typical job length in hours" value={w.median_runtime_h} min={0.01} max={1000}
-              onChange={(x) => change({ ...s, workload: { ...w, median_runtime_h: x, max_runtime_h: Math.max(w.max_runtime_h, x) } })} /> hours.{' '}
-          </>}
-          Each hour a job finishes sooner is worth <span className="together">$<Blank label="Dollars per hour a job finishes sooner" value={s.v} min={0} max={1e6} onChange={(v) => change({ ...s, v })} />.</span>
-        </p>
-        {log && <div className="log"><WorkloadSource key={w.kind} logOnly scenario={s} change={change} engine={engine} synthetic={synthetic} /></div>}
-        {engine.invalid && <p className="problem" role="alert">{engine.invalid}</p>}
-        <div className="go">
-          {waiting || engine.invalid
-            ? <button className="main" disabled>Show the best move</button>
-            : <a className="button main" href="#results">Show the best move</a>}
-          {log
-            ? <button className="link" onClick={() => { setLog(false); if (w.kind === 'import') change({ ...s, workload: synthetic }) }}>Describe the jobs instead</button>
-            : <button className="link" onClick={() => setLog(true)}>Use a Slurm or CSV job log instead</button>}
+      {first && (
+        <div className="welcome">
+          <div>
+            <h1>Know what to do before you spend on GPUs</h1>
+            <p>
+              Add the GPU pool your team shares. G-PUGGs simulates its queue and works out whether buying, renting cloud or faster
+              code pays off. Come back when prices or demand change, and compare with what it said before.
+            </p>
+            <a className="button main" href="#new">Add your pool</a>
+          </div>
+          <PugOnRack gpus={8} load={0.7} />
         </div>
-        <p className="note">The numbers above are an example until you change them. Everything runs in this browser tab, and nothing is uploaded.</p>
-      </div>
-      <PugOnRack gpus={s.pool.gpus} load={load} />
-      </div>
-      <HowShort />
+      )}
+      <section aria-labelledby="pools-title">
+        <div className="bar">
+          {first ? <h2 id="pools-title">Pools</h2> : <h1 id="pools-title">Pools</h1>}
+          {!first && <a className="button main small" href="#new">New pool</a>}
+        </div>
+        {pools.length === 0 ? <p>No pools yet.</p> : (
+          <ul className="pools">
+            {pools.map((p) => {
+              const w = p.scenario.workload, x = p.summary
+              return (
+                <li key={p.id}>
+                  <a href={`#pool/${p.id}`}>
+                    <span className="who"><b>{p.scenario.name}</b><small>{p.scenario.pool.gpus} GPUs, {w.kind === 'synthetic' ? `${percent(w.load)} busy` : p.logName ?? 'job log'}</small></span>
+                    <span className="does">{headline(x)}</span>
+                    <span className="gain">{x?.advice === 'full' && x.net !== null && x.net > 0 ? <>{money(x.net)}<small>gain a month</small></> : x?.advice === 'full' && x.overloaded && x.cash !== null ? <>{money(x.cash)}<small>added cost a month</small></> : null}</span>
+                    <small className="at-time">{p.updated ? when(p.updated) : 'Example'}</small>
+                  </a>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+      {latest.length > 0 && !first && (
+        <section aria-labelledby="recent-title">
+          <h2 id="recent-title">Recent results</h2>
+          <ul className="recent">
+            {latest.map((r) => (
+              <li key={r.id}>
+                <small>{when(r.at)}</small>
+                <span><a href={`#pool/${r.pool}/history`}>{name(r.pool)}</a>: {headline(r.summary)}{r.summary.wait !== null && r.summary.advice === 'full' ? `, ${hours(r.summary.wait)} average wait` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section aria-labelledby="data-title">
+        <h2 id="data-title">Your data</h2>
+        <p className="note">
+          Your pools, results and job logs are saved in this browser, on this computer. G-PUGGs has no server, accounts or
+          tracking, so nobody else can see them, including whoever made the app. Deleting a pool erases its results, history and
+          job log.
+        </p>
+        <p className="note">Clearing this browser's site data also erases everything, so keep a backup file. Backups leave out job logs.
+        </p>
+        <div className="row">
+          <button onClick={() => download(`gpuggs-backup-${new Date().toISOString().slice(0, 10)}.json`, 'application/json', store.backup())}>Back up</button>
+          <label className="button">Restore a backup<input type="file" accept=".json,application/json" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = '' }} /></label>
+        </div>
+        {message && <p className={message.bad ? 'problem' : ''} role={message.bad ? 'alert' : 'status'}>{message.text}</p>}
+      </section>
+      {first && <HowShort />}
+    </main>
+  )
+}
+
+/** The few numbers a pool needs. The rest starts from the example and can be changed later. */
+export function NewPool({ store }: { store: Pools }) {
+  const [name, setName] = useState('')
+  const [gpus, setGpus] = useState(8)
+  const [own, setOwn] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
+  const [load, setLoad] = useState(70)
+  const [length, setLength] = useState(1)
+  const [v, setV] = useState(1)
+  const [making, setMaking] = useState(false)
+  const base = EXAMPLE.workload as Extract<Scenario['workload'], { kind: 'synthetic' }>
+  const create = async () => {
+    setMaking(true)
+    const id = await store.create({
+      ...EXAMPLE, name: name.trim() || `Pool ${store.pools.length + 1}`, v, pool: { ...EXAMPLE.pool, gpus },
+      workload: own ? { kind: 'import' } : {
+        ...base, load: load / 100, median_runtime_h: length, max_runtime_h: Math.max(base.max_runtime_h, length),
+        gpu_mix: base.gpu_mix.filter(([size]) => size <= gpus),
+      },
+    }, own ? file : null)
+    location.hash = `#pool/${id}`
+  }
+  return (
+    <main className="new">
+      <form onSubmit={(e) => { e.preventDefault(); void create() }}>
+        <h1>New pool</h1>
+        <div className="field">
+          <label htmlFor="pool-name">Name</label>
+          <input id="pool-name" type="text" value={name} maxLength={60} placeholder="Vision lab" autoComplete="off" onChange={(e) => setName(e.target.value)} />
+        </div>
+        <NumberField label="GPUs in the pool" unit="GPUs" value={gpus} min={1} max={512} whole onChange={setGpus} />
+        <fieldset className="source">
+          <legend>Jobs</legend>
+          <label className="check"><input type="radio" name="jobs" checked={!own} onChange={() => setOwn(false)} /> Describe them</label>
+          <label className="check"><input type="radio" name="jobs" checked={own} onChange={() => setOwn(true)} /> Use a Slurm or CSV job log</label>
+        </fieldset>
+        {own ? (
+          <div className="field">
+            <span className="with-unit">
+              <label className="button">Choose file<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+              <span className="unit">{file?.name ?? 'No file chosen'}</span>
+            </span>
+            <small>The file is stored in this browser with the pool. It is not uploaded.</small>
+          </div>
+        ) : <>
+          <NumberField label="Share of the time the GPUs are busy" unit="%" value={load} min={1} max={300} onChange={setLoad} help="Above 100 means more work arrives than the pool can do." />
+          <NumberField label="Length of a typical job" unit="hours" value={length} min={0.01} max={1000} onChange={setLength} help="Half your jobs run shorter, half run longer." />
+        </>}
+        <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={v} min={0} max={1e6} onChange={setV}
+          help="This is what turns waiting time into money. Results show other values next to it." />
+        <div className="go">
+          <button className="main" disabled={making || (own && !file)}>Create and run</button>
+          <a href="#">Cancel</a>
+        </div>
+        <p className="note">Prices and options start from the example. You can change them in the pool's inputs.</p>
+      </form>
+      <PugOnRack gpus={gpus} load={own ? null : load / 100} />
     </main>
   )
 }

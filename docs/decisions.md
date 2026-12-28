@@ -54,10 +54,17 @@ Readings chosen where the spec left room, newest section last.
 - The owner asked for an opening page and a friendlier screen, so the app no longer starts on the results. The spec changed to match.
 - At the owner's request the interface has no questions, uses short punchy wording and is always dark. The HTML report is dark on screen and light on paper.
 - The app shows the name G-PUGGs. The package, the command line and the repository keep their names.
-- The owner asked to remove the usual signs of generated interfaces. The hero with two buttons, the numbered steps, the polka-dot card, the pills and the row of figures are gone. The opening page is the form itself, and the map is drawn as regions.
+- The owner asked to remove the usual signs of generated interfaces. The hero with two buttons, the numbered steps, the polka-dot card, the pills and the row of figures are gone. The map is drawn as regions.
 - The How it works text states what the code does with its real numbers. When a rule or default changes, change `web/src/how.tsx` too.
 - Sofia Sans is under the SIL Open Font License. The license ships as `font-license.txt`.
 - The pug is drawn for this project in `web/src/pug.tsx`. `web/src/assets/icon.svg` is a copy of its head.
+
+## Saved pools
+- The owner found the app too much like a calculator and asked for saved data. It is now a workspace of pools with history. The spec changed to match, and the sentence to fill in is gone.
+- The owner does not want to collect anyone's data. Storage is therefore the browser's database on the person's computer, with no server or accounts. The cost is that pools do not follow a person to another browser, so there is a backup file.
+- `web/index.html` limits connections to the app's own address. A mistake in the code then cannot send a log elsewhere.
+- The raw log is stored with its pool, since the app must read it again after a reload. User names in it are only hashed in memory. It is deleted with the pool and left out of backups.
+- Simulations are saved after every batch of 10 replicates, so leaving a pool early loses little. They are reused only by the engine build that made them.
 
 ## Repository
 - There is no README, at the owner's request. Usage is in docs/usage.md.

@@ -1,199 +1,127 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { assignColors, demandTitle, download, gridIndex, money, rate, readScenario } from './format'
-import { Home } from './home'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Home, NewPool } from './home'
 import { How } from './how'
-import { Verdict } from './verdict'
-import { WorkloadSource } from './importer'
-import { Blank, Inputs } from './inputs'
+import { PoolPage, TABS, type Tab } from './pool'
+import { usePools, type Pools, type Saved } from './pools'
 import { PugHead } from './pug'
-import { BacktestView, DecisionMap, MarginalView, Outcomes } from './results'
-import type { Scenario } from './types'
-import { EXAMPLE, useEngine } from './useEngine'
+import { useEngine, type Engine } from './useEngine'
 
-type Page = 'home' | 'how' | 'results'
-const here = (): Page => (location.hash === '#results' ? 'results' : location.hash === '#how' ? 'how' : 'home')
+interface Place { page: 'home' | 'new' | 'how' | 'pool'; pool: string | null; tab: Tab }
+function here(): Place {
+  const [page, pool, tab] = location.hash.slice(1).split('/')
+  if (page === 'pool' && pool) return { page, pool, tab: TABS.find(([id]) => id === tab)?.[0] ?? 'overview' }
+  return { page: page === 'new' || page === 'how' ? page : 'home', pool: null, tab: 'overview' }
+}
 
 /** The page is in the address, so Back and reload work. */
-function usePage() {
-  const [page, setPage] = useState(here)
+function usePlace() {
+  const [place, setPlace] = useState(here)
   useEffect(() => {
-    const move = () => { setPage(here()); scrollTo(0, 0) }
-    addEventListener('hashchange', move)
-    return () => removeEventListener('hashchange', move)
+    const go = () => setPlace((old) => {
+      const next = here()
+      if (next.page !== old.page || next.pool !== old.pool) scrollTo(0, 0)
+      return next
+    })
+    addEventListener('hashchange', go)
+    return () => removeEventListener('hashchange', go)
   }, [])
-  return page
+  return place
 }
 
-const TABS = [['answer', 'The move'], ['compare', 'Compare'], ['trust', 'Receipts'], ['report', 'Report']] as const
-type Tab = (typeof TABS)[number][0]
+/** Keeps the engine on one pool: opens its saved results and log, then runs whenever its inputs change. */
+function useSession(store: Pools, engine: Engine, id: string | null, demand: string) {
+  const [opened, setOpened] = useState<string | null>(null)
+  const saved = useRef<Saved | null>(null)
+  const chosen = useRef<File | null>(null)       // a log picked by hand, kept once it proves readable
+  const { open, readLog, send, log, readingLog, status } = engine
+  const { ready, open: load, find, change, keepLog } = store
+  const scenario = store.pools.find((p) => p.id === id)?.scenario
 
-export function App() {
-  const page = usePage()
-  const [tab, setTab] = useState<Tab>('answer')
-  const engine = useEngine()
-  const [scenario, setScenario] = useState<Scenario>(EXAMPLE)
-  const [demand, setDemand] = useState('same')
-  const [open, setOpen] = useState(false)
-  const [explore, setExplore] = useState(false)
-  const [fileProblem, setFileProblem] = useState('')
-  const { view, status, send } = engine
+  useEffect(() => {
+    if (!ready) return
+    if (!id) return open(null)      // the pool was deleted, so stop its simulation
+    let live = true
+    setOpened(null)
+    chosen.current = null
+    void load(id).then((got) => {
+      if (!live) return
+      saved.current = got.saved
+      open(got.saved?.view ?? null)
+      if (got.file && find(id)?.scenario.workload.kind === 'import') readLog(got.file)
+      setOpened(id)
+    })
+    return () => { live = false }
+    // The store's functions work on current data, so only the pool matters here.
+  }, [id, ready])
 
-  const k = gridIndex(view, scenario.v)
-  const s = view.scenarios.find((x) => x.name === demand) ?? view.scenarios.find((x) => x.multiplier === 1) ?? view.scenarios[0]
-  const marginal = scenario.demand.find((d) => d.name === demand)?.multiplier ?? scenario.demand[0].multiplier
+  useEffect(() => {
+    if (!id || !log) return
+    const file = chosen.current
+    chosen.current = null
+    const now = find(id)?.scenario
+    if (log.error !== null || !now || !file) return
+    keepLog(id, file)
+    // Start using a new log at once, unless a partition must be picked first.
+    if (log.partitions.length === 1 || now.workload.kind === 'import') change(id, { ...now, workload: { kind: 'import' } })
+  }, [log])
 
-  const colorsBefore = useRef<Record<string, number>>({})
-  const colors = useMemo(() => (colorsBefore.current = assignColors(colorsBefore.current, view.options)), [view.options])
-
+  const marginal = scenario && (scenario.demand.find((d) => d.name === demand)?.multiplier ?? scenario.demand[0].multiplier)
   // A short pause, so typing "12" does not first simulate "1".
   useEffect(() => {
-    if (status !== 'ready') return
-    const timer = setTimeout(() => send(scenario, marginal), 200)
+    if (!id || !scenario || opened !== id || status !== 'ready' || readingLog) return
+    const timer = setTimeout(() => { send(id, scenario, marginal!, saved.current); saved.current = null }, 200)
     return () => clearTimeout(timer)
-  }, [scenario, marginal, status, send])
+  }, [id, opened, scenario, marginal, status, readingLog, send])
 
-  useEffect(() => {
-    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    addEventListener('keydown', close)
-    return () => removeEventListener('keydown', close)
-  }, [])
-
-  // Start using a log as soon as it is read, unless a partition must be picked first.
-  const { log } = engine
-  useEffect(() => {
-    if (!log) return
-    const usable = log.error === null && log.partitions.length === 1
-    setScenario((x) => (usable ? { ...x, workload: { kind: 'import' } } : { ...x }))   // a new object runs again
-    setExplore(false)
-  }, [log])
-  const synthetic = useRef(EXAMPLE.workload)
-  if (scenario.workload.kind === 'synthetic') synthetic.current = scenario.workload
-  const dollars = view.advice !== 'none' || explore
-  // Own numbers entered while the engine still loads: what is on screen is the example.
-  const early = status === 'loading' && scenario !== EXAMPLE
-  const old = (engine.stale && !engine.invalid) || early
-  const example = useCallback(() => { setScenario(EXAMPLE); setDemand('same'); setTab('answer') }, [])
-  const source = <WorkloadSource key={scenario.workload.kind} scenario={scenario} change={setScenario} engine={engine} synthetic={synthetic.current} />
-  const cell = s.cells[k]
-  const best = s.options.find((o) => o.id === cell.best)
-
-  const save = () => download('scenario.json', 'application/json', JSON.stringify(scenario, null, 2))
-  const loadFile = async (file?: File) => {
-    if (!file) return
-    try { setScenario(readScenario(await file.text())); setFileProblem('') } catch (e) { setFileProblem((e as Error).message) }
-  }
-
-  return (
-    <div className={`app at-${page}`}>
-      <header>
-        <a className="brand" href="#" aria-label="G-PUGGs, opening page"><PugHead size={38} /><span>G-PUGGs</span></a>
-        {page !== 'how' && <a className="nav" href="#how">How it works</a>}
-        {page === 'results' && <button className="inputs-button" onClick={() => setOpen(true)} aria-expanded={open}>Edit inputs</button>}
-      </header>
-      {page === 'home' && <Home scenario={scenario} change={setScenario} engine={engine} synthetic={synthetic.current} />}
-      {page === 'how' && <How />}
-      {page === 'results' && <>
-
-      <aside className={open ? 'open' : ''} aria-label="Inputs">
-        <div className="aside-head">
-          <h2>Inputs</h2>
-          <button className="inputs-button" onClick={() => setOpen(false)}>Show results</button>
-        </div>
-        {status === 'loading' && <p className="note" role="status">Loading the engine. You can edit once it is ready. The results shown are already complete.</p>}
-        {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so inputs cannot be changed. The example results still work. Reload the page to try again. ({engine.failure})</p>}
-        <fieldset disabled={status !== 'ready'} className="plain">
-          <Inputs scenario={scenario} change={setScenario} workload={source} />
-          <div className="row files">
-            <button onClick={save}>Save scenario</button>
-            <label className="button">Load scenario<input type="file" accept=".json,application/json" onChange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = '' }} /></label>
-            <button onClick={example}>Reset to example</button>
-          </div>
-          {fileProblem && <p className="problem" role="alert">{fileProblem}</p>}
-        </fieldset>
-      </aside>
-
-      <main>
-        <div className="answer">
-          {!old && view.advice === 'full' && <Verdict view={view} k={k} />}
-          <p className="line">
-            {early ? 'Loading the engine, then simulating your inputs.' : old && view.advice !== 'none' ? 'Simulating your inputs.'
-              : view.advice === 'full' ? view.answer[k]
-              : view.advice === 'results' ? 'The engine reproduces this pool only roughly, so there is no headline recommendation. Read the results below with care.'
-                : 'This log does not support dollar advice.'}
-          </p>
-          <p className="note">{view.reliability.label}.</p>
-          {view.advice !== 'full' && <p className="reason">{view.reliability.reason}{view.quality && view.quality.full_weeks < 4 ? ` The log has ${view.quality.full_weeks} full weeks and needs 4.` : ''}</p>}
-          {view.advice === 'none' && !explore && <button onClick={() => setExplore(true)}>Explore anyway</button>}
-          {view.advice === 'none' && explore && <p className="reason">Exploration only. Do not base a purchase on these numbers.</p>}
-        </div>
-        <div className="value">
-          <fieldset disabled={status !== 'ready'} className="plain">
-            <p>Each hour a job finishes sooner is worth $<Blank label="Dollars per hour a job finishes sooner" value={scenario.v} min={0} max={1e6} onChange={(v) => setScenario({ ...scenario, v })} />.</p>
-          </fieldset>
-          {!early && <Progress engine={engine} />}
-        </div>
-        {engine.invalid && <p className="notice bad" role="alert">These inputs cannot be used: {engine.invalid.replace(/\.$/, '')}. The results below are from the last valid inputs.</p>}
-        <nav className="tabs" aria-label="Results">
-          {TABS.map(([id, name]) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{name}</button>)}
-        </nav>
-        <div className={old ? 'results stale' : 'results'} aria-busy={old}>
-          {!dollars && (tab === 'answer' || tab === 'compare') && <p className="notice">Dollar results are hidden. This log does not support them. Open Receipts for the reason.</p>}
-          {tab === 'answer' && dollars && <><DecisionMap view={view} k={k} demand={s.name} colors={colors} onSelect={(d, v) => { setDemand(d); setScenario({ ...scenario, v }) }} />
-          <p className="picked">
-            <b>Selected: {demandTitle(s.name)} at {rate(view.v_grid[k])} an hour.</b>{' '}
-            {!best ? 'No listed option carries this demand.'
-              : s.overloaded ? `${best.id} costs least. The current pool cannot keep up.`
-                : best.kind === 'keep' ? 'Nothing beats keeping the current pool.'
-                  : `${best.id} is best, worth about ${money(best.by_v[k].net!)} a month more than changing nothing.`}{' '}
-            <button className="link" onClick={() => setTab('compare')}>Compare all options</button>
-          </p></>}
-          {tab === 'compare' && dollars && <>
-            <div className="field at">
-              <label htmlFor="at">Future demand</label>
-              <select id="at" value={s.name} onChange={(e) => setDemand(e.target.value)}>
-                {view.scenarios.map((x) => <option key={x.name} value={x.name}>{x.name === 'same' ? 'Same as today' : `${x.name} jobs`}</option>)}
-              </select>
-            </div>
-            <Outcomes view={view} s={s} k={k} colors={colors} />
-            <MarginalView view={view} s={s} k={k} />
-          </>}
-          {tab === 'trust' && <BacktestView view={view} />}
-          {tab === 'answer' && dollars && <section aria-labelledby="change-title">
-            <h2 id="change-title">What would change the answer</h2>
-            <ul className="plain-list">{view.changes[k].map((x) => <li key={x}>{x}</li>)}</ul>
-          </section>}
-          {tab === 'report' && <section aria-labelledby="report-title">
-            <h2 id="report-title">Report</h2>
-            <p className="note">All results at {rate(view.v_grid[k])} per hour, for every scenario, with inputs, limits and the seed to repeat it.</p>
-            <div className="row">
-              {(['html', 'md'] as const).map((f) => (
-                <button key={f} disabled={status !== 'ready' || old || !!engine.invalid} onClick={() => engine.report(f)}>
-                  Download {f === 'html' ? 'HTML' : 'Markdown'}
-                </button>
-              ))}
-            </div>
-          </section>}
-          {tab === 'trust' && <section aria-labelledby="limits-title">
-            <h2 id="limits-title">Limits</h2>
-            <ul className="plain-list">
-              {view.limits.map((x) => <li key={x}>{x}</li>)}
-            </ul>
-          </section>}
-        </div>
-      </main>
-      </>}
-    </div>
-  )
+  const chooseLog = useCallback((file: File) => { chosen.current = file; readLog(file) }, [readLog])
+  /** Go back to the log stored with this pool. */
+  const reuseLog = useCallback(() => {
+    if (id) void load(id).then(({ file }) => { if (file) chooseLog(file) })
+  }, [id, chooseLog])
+  return { open: opened === id, chooseLog, reuseLog }
 }
 
-function Progress({ engine: e }: { engine: ReturnType<typeof useEngine> }) {
-  if (e.status === 'loading') return <p className="progress" role="status">Example results shown. Loading the engine.</p>
-  if (e.status === 'failed') return <p className="progress">Example results shown. The engine did not load.</p>
-  if (!e.running && !e.stale) return <p className="progress" role="status">{e.view.replicates} simulated years per option.</p>
+export function App() {
+  const place = usePlace()
+  const store = usePools()
+  const engine = useEngine(store.finish)
+  const [demand, setDemand] = useState('same')
+  // The last opened pool keeps running while other pages are read.
+  const [active, setActive] = useState<string | null>(null)
+  if (place.pool && place.pool !== active) { setActive(place.pool); setDemand('same') }
+  const session = useSession(store, engine, store.pools.some((p) => p.id === active) ? active : null, demand)
+  const pool = store.pools.find((p) => p.id === place.pool)
+  const busy = session.open && (engine.running || engine.stale) && engine.status === 'ready' && !engine.invalid
+
+  useEffect(() => { document.title = pool && place.page === 'pool' ? `${pool.scenario.name}, G-PUGGs` : 'G-PUGGs' }, [pool, place.page])
+
   return (
-    <p className="progress">
-      <progress value={e.fraction} max={1} aria-label="Simulation progress" />
-      {e.stale ? 'Simulating. The results below are from earlier inputs.' : `${e.view.replicates} of ${e.view.replicates_planned} simulated years so far.`}
-    </p>
+    <div className="app">
+      <nav className="side" aria-label="Main">
+        <a className="brand" href="#"><PugHead size={36} /><span>G-PUGGs</span></a>
+        <a className="nav" href="#" aria-current={place.page === 'home' ? 'page' : undefined}>All pools</a>
+        <ul>
+          {store.pools.map((p) => (
+            <li key={p.id}>
+              <a className="nav" href={`#pool/${p.id}`} aria-current={place.pool === p.id ? 'page' : undefined}>
+                <span>{p.scenario.name}</span>
+                {busy && p.id === active && <small>{Math.round(engine.fraction * 100)}%</small>}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <a className="button" href="#new">New pool</a>
+        <a className="nav last" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
+      </nav>
+      <div className="page">
+        {store.trouble && <p className="notice bad trouble" role="alert">{store.trouble}</p>}
+        {place.page === 'how' && <How />}
+        {place.page === 'new' && <NewPool store={store} />}
+        {place.page === 'home' && store.ready && <Home store={store} />}
+        {place.page === 'pool' && store.ready && (pool
+          ? <PoolPage key={pool.id} pool={pool} tab={place.tab} store={store} engine={engine} session={session} demand={demand} setDemand={setDemand} />
+          : <main className="plain-page"><h1>This pool is not here</h1><p>It was deleted, or it was made in another browser. <a href="#">See all pools</a></p></main>)}
+      </div>
+    </div>
   )
 }

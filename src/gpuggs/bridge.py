@@ -60,6 +60,10 @@ class Session:
         parts = [{**p, "peak_gpus": log.peak(p["name"])} for p in log.partitions]
         return json.dumps({"error": None, "format": log.format, "rows_read": log.read, "partitions": parts})
 
+    def forget_log(self) -> None:
+        """Another pool is opened. Its jobs must never come from the log of the one before."""
+        self.raw_log, self._ready = None, {}
+
     def _check(self, scenario: Scenario) -> Checked:
         if not scenario.imported:
             return SYNTHETIC
@@ -97,6 +101,10 @@ class Session:
     def responses(self) -> str:
         """All solved induced demand. Another session needs it before it can run replicates."""
         return self._pack({}, self.study.responses)
+
+    def finished(self) -> str:
+        """Every simulation so far. After set_scenario with the same inputs and log, merge brings them back."""
+        return self._pack(self.study.outcomes, self.study.responses)
 
     @staticmethod
     def _pack(outcomes: dict, responses: dict) -> str:

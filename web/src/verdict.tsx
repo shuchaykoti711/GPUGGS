@@ -1,12 +1,5 @@
-import { hours, money } from './format'
-import type { Row, View } from './types'
-
-/** An option as an instruction. */
-function move({ id, kind }: Row) {
-  if (kind === 'keep') return 'Change nothing'
-  if (kind === 'reschedule') return 'Turn on backfill'
-  return id.replace('Rent after', 'Rent cloud after').replace('Optimize code', 'Speed up code').replace(/^Buy (\d+) GPU/, 'Buy $1 more GPU')
-}
+import { hours, money, move } from './format'
+import type { View } from './types'
 
 /** The best option at today's demand, with what it gains, costs and does to the wait. */
 export function Verdict({ view, k }: { view: View; k: number }) {

@@ -6,8 +6,9 @@ const post = (message: FromWorker) => self.postMessage(message)
 const BATCH = 10
 const MAX_BYTES = 200e6   // the engine has the same limit in characters
 let session: Session | null = null
-let crew: Crew
+let crew: Crew | undefined
 let current = 0
+let lastLog = 0
 
 const LIMIT = 90_000
 const tooLong = () => new Promise<never>((_, reject) =>
@@ -25,6 +26,7 @@ async function init(m: Extract<ToWorker, { type: 'init' }>) {
 async function run(m: Extract<ToWorker, { type: 'scenario' }>) {
   const s = session!
   const wanted = () => current === m.id
+  if (m.saved && !(JSON.parse(s.set_scenario(m.saved.scenario)) as { error: string | null }).error) s.merge(m.saved.results)
   const checked = JSON.parse(s.set_scenario(m.scenario)) as { error: string | null; replicates: number }
   if (checked.error) return post({ type: 'invalid', id: m.id, message: checked.error })
   const show = () => post({ type: 'view', id: m.id, view: JSON.parse(s.view()) })
@@ -37,11 +39,11 @@ async function run(m: Extract<ToWorker, { type: 'scenario' }>) {
     const total = queue.length
     const progress = (done: number) =>
       post({ type: 'progress', id: m.id, fraction: from + (to - from) * done / total, running: true })
-    if (!helped) crew.prepare(m.id, m.scenario)
+    if (!helped) crew!.prepare(m.id, m.scenario)
     helped = true
-    if (queue[0][0] === 'replicate') crew.merge(m.id, s.responses())
+    if (queue[0][0] === 'replicate') crew!.merge(m.id, s.responses())
     let done = 0
-    const helpers = crew.work(m.id, queue, m.marginal, wanted, (results) => { s.merge(results); progress(++done) })
+    const helpers = crew!.work(m.id, queue, m.marginal, wanted, (results) => { s.merge(results); progress(++done) })
     for (let waited = false; queue.length || !waited;) {
       if (queue.length) {
         s.begin_task(...queue.shift()!, m.marginal)
@@ -69,8 +71,10 @@ async function run(m: Extract<ToWorker, { type: 'scenario' }>) {
     await share(todo, start + (1 - start) * b / batches, start + (1 - start) * (b + 1) / batches)
     if (!wanted()) return
     show()
+    if (b < batches - 1) post({ type: 'done', id: m.id, results: s.finished(), final: false })   // so leaving now loses nothing
   }
   post({ type: 'progress', id: m.id, fraction: 1, running: false })
+  post({ type: 'done', id: m.id, results: s.finished(), final: true })
 }
 
 let ready: Promise<void> = Promise.resolve()
@@ -89,17 +93,27 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     if (session) post({ type: 'report', format: data.format, text: session.report(data.format) })
     return
   }
+  if (data.type === 'close') {
+    current = lastLog = -1
+    await ready.catch(() => {})
+    crew?.stop()
+    session?.forget_log()
+    return
+  }
   if (data.type === 'log') {
     current = -1   // stop the running simulation
+    lastLog = data.id
     try {
       await ready
-      crew.stop()
+      crew!.stop()
       if (data.file.size > MAX_BYTES) throw new Error(`The file is over the limit of ${MAX_BYTES / 1e6} MB. Export a shorter period.`)
-      const info = JSON.parse(session!.read_log(await data.file.text())) as LogInfo
-      if (!info.error) crew.log(data.file)
-      post({ type: 'log', info })
+      const text = await data.file.text()
+      if (lastLog !== data.id) return
+      const info = JSON.parse(session!.read_log(text)) as LogInfo
+      if (!info.error) crew!.log(data.file)
+      post({ type: 'log', id: data.id, info })
     } catch (error) {
-      post({ type: 'log', info: { error: error instanceof Error ? error.message : String(error) } })
+      post({ type: 'log', id: data.id, info: { error: error instanceof Error ? error.message : String(error) } })
     }
     return
   }

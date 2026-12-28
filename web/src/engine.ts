@@ -44,6 +44,8 @@ export async function drain(session: Session, wanted: () => boolean, progress: (
 export interface Session {
   set_scenario(text: string): string
   read_log(text: string): string
+  forget_log(): void
+  finished(): string
   restore(text: string): void
   begin(replicates: number, marginal?: number | null): void
   tasks(replicates: number, marginal?: number | null): string

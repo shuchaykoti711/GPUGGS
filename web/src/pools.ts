@@ -1,0 +1,223 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import * as db from './db'
+import { complete, gridIndex, hours, money, move, rate } from './format'
+import type { Scenario, View } from './types'
+import { EXAMPLE, EXAMPLE_VIEW } from './useEngine'
+
+/** What a result said, small enough to list. */
+export interface Summary {
+  advice: View['advice']; overloaded: boolean; move: string | null
+  net: number | null; cash: number | null; wait: number | null; waitNow: number | null
+}
+export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null }
+export interface Run { id: string; pool: string; at: number; scenario: Scenario; summary: Summary; changes: string[]; note: string; logName: string | null }
+/** Finished simulations of a pool, and the inputs and engine they came from. */
+export interface Saved { id: string; view: View; results: string | null; scenario: Scenario; engine: string }
+interface Log { id: string; file: File }
+
+export function summarize(view: View, v: number): Summary {
+  const k = gridIndex(view, v)
+  const today = view.scenarios.find((s) => s.multiplier === 1) ?? view.scenarios[0]
+  const best = today.options.find((o) => o.id === today.cells[k].best)
+  const now = today.options[0]
+  return {
+    advice: view.advice, overloaded: today.overloaded, move: best ? move(best) : null,
+    net: best && !today.overloaded ? best.by_v[k].net : null, cash: best?.cash ?? null,
+    wait: best?.wait_h ?? null, waitNow: today.overloaded ? null : now.wait_h,
+  }
+}
+
+/** The result in a few words, or why there is none. */
+export const headline = (s: Summary | null) => (!s ? 'Not run yet' : s.advice !== 'full' ? 'No advice, see Receipts' : s.move ?? 'No option carries the load')
+
+const HOUR_LINE = 'Value of an hour'
+const describe = (o: Scenario['options'][number]) =>
+  o.kind === 'buy' ? `buy ${o.add_gpus}` : o.kind === 'rent' ? `rent after ${o.max_wait_h} h`
+    : o.kind === 'optimize' ? `code ${o.speedup}x on ${Math.round(o.share * 100)}% of jobs, ${o.hours} h at ${rate(o.wage)}` : o.kind === 'reschedule' ? 'backfill' : 'keep'
+
+/** Every input that differs, in words. */
+export function changes(a: Scenario, b: Scenario): string[] {
+  const out: string[] = []
+  const add = (name: string, x: unknown, y: unknown, show: (z: never) => string = String) => {
+    if (JSON.stringify(x) !== JSON.stringify(y)) out.push(`${name}: ${show(x as never)} to ${show(y as never)}`)
+  }
+  const share = (x: number) => `${Math.round(x * 1000) / 10}%`
+  const p = a.workload, q = b.workload
+  add('GPUs', a.pool.gpus, b.pool.gpus)
+  add('Scheduler', a.pool.policy, b.pool.policy)
+  if (p.kind !== q.kind) out.push(q.kind === 'import' ? 'Jobs now come from a log' : 'Jobs now come from a description')
+  if (p.kind === 'synthetic' && q.kind === 'synthetic') {
+    add('Busy', p.load, q.load, share)
+    add('Typical job', p.median_runtime_h, q.median_runtime_h, hours)
+    add('Longest job', p.max_runtime_h, q.max_runtime_h, hours)
+    add('Runtime spread', p.sigma, q.sigma)
+    add('Users', p.users, q.users)
+    if (JSON.stringify(p.gpu_mix) !== JSON.stringify(q.gpu_mix)) out.push('Job sizes changed')
+  }
+  if (p.kind === 'import' && q.kind === 'import') add('Partition', p.partition ?? 'all', q.partition ?? 'all')
+  add('Price per GPU', a.ownership.price, b.ownership.price, money)
+  add('Resale value', a.ownership.resale_share, b.ownership.resale_share, share)
+  add('Yearly running cost', a.ownership.yearly_cost, b.ownership.yearly_cost, money)
+  add('Discount rate', a.ownership.discount_rate, b.ownership.discount_rate, share)
+  add('Years of use', a.ownership.years, b.ownership.years)
+  add('Cloud price', a.cloud.price_per_gpu_hour, b.cloud.price_per_gpu_hour, rate)
+  add('Cloud fee per job', a.cloud.fee_per_job, b.cloud.fee_per_job, rate)
+  add('Cloud start time', a.cloud.provision_min, b.cloud.provision_min, (x: number) => `${x} min`)
+  add('Options', a.options, b.options, (x: Scenario['options']) => x.filter((o) => o.kind !== 'keep').map(describe).join(', ') || 'none')
+  add('Demand', a.demand, b.demand, (x: Scenario['demand']) => x.map((d) => d.name).join(', '))
+  add('Extra jobs when faster', a.induced, b.induced, (x: Scenario['induced']) => (x.on ? String(x.elasticity) : 'off'))
+  add('Simulated years', a.replicates, b.replicates)
+  add('Seed', a.seed, b.seed)
+  add(HOUR_LINE, a.v, b.v, rate)
+  return out
+}
+const onlyHour = (c: string[]) => c.length === 1 && c[0].startsWith(HOUR_LINE)
+
+/** The history after a finished run. Trying several values of an hour in a row stays one entry. */
+export function record(before: Run[], run: Omit<Run, 'changes' | 'note'>): Run | null {
+  const [last, previous] = before
+  if (!last) return { ...run, changes: [], note: '' }
+  const since = (r: Run) => [...(r.logName !== run.logName && run.logName ? [`Job log: ${run.logName}`] : []), ...changes(r.scenario, run.scenario)]
+  const now = since(last)
+  if (!now.length) return null
+  if (onlyHour(now) && onlyHour(last.changes) && !last.note && previous) return { ...run, id: last.id, changes: since(previous), note: '' }
+  return { ...run, changes: now, note: '' }
+}
+
+interface Backup { format: 'gpuggs-backup'; version: 1; pools: Pool[]; runs: Run[] }
+export function readBackup(text: string): Backup {
+  let data: Backup
+  try { data = JSON.parse(text) as Backup } catch { throw new Error('This file is not valid JSON.') }
+  if (data?.format !== 'gpuggs-backup' || !Array.isArray(data.pools) || !Array.isArray(data.runs)) throw new Error('This file is not a G-PUGGs backup.')
+  const ok = (x: { id: unknown }) => typeof x?.id === 'string'
+  if (!data.pools.every(ok) || !data.runs.every((r) => ok(r) && r.summary && Array.isArray(r.changes))) throw new Error('This backup is damaged.')
+  return {
+    ...data,
+    pools: data.pools.map((p) => ({ ...p, scenario: complete(p.scenario, EXAMPLE) })),
+    runs: data.runs.map((r) => ({ ...r, scenario: complete(r.scenario, EXAMPLE) })),
+  }
+}
+
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, '0')).join('')
+const seed = (): Pool => ({ id: 'example', scenario: EXAMPLE, created: 0, updated: 0, summary: summarize(EXAMPLE_VIEW, EXAMPLE.v), logName: null })
+
+/** All pools and their history. Changes show at once and are written to the browser's database behind the scenes. */
+export function usePools() {
+  const [pools, setPools] = useState<Pool[]>([])
+  const [runs, setRuns] = useState<Run[]>([])
+  const [ready, setReady] = useState(false)
+  const [trouble, setTrouble] = useState('')
+  const [writing, setWriting] = useState(0)
+  const now = useRef({ pools, runs })
+
+  const write = useCallback(async (...jobs: (() => Promise<unknown>)[]) => {
+    setWriting((n) => n + 1)
+    try { await Promise.all(jobs.map((j) => j())); setTrouble('') } catch (e) {
+      setTrouble(`Not saved. This browser refused to store data (${(e as Error)?.message || 'storage is blocked'}). Use Back up to keep your work.`)
+    } finally { setWriting((n) => n - 1) }
+  }, [])
+  const show = useCallback((next: Partial<{ pools: Pool[]; runs: Run[] }>) => {
+    now.current = { ...now.current, ...next }
+    setPools(now.current.pools)
+    setRuns(now.current.runs)
+  }, [])
+
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      let found: { pools: Pool[]; runs: Run[] } = { pools: [], runs: [] }
+      try {
+        const [p, r] = await Promise.all([db.all<Pool>('pools'), db.all<Run>('runs')])
+        found = { pools: p, runs: r.sort((a, b) => b.at - a.at) }
+      } catch (e) { setTrouble(`Nothing will be kept after you close this tab. This browser blocks storage (${(e as Error)?.message || 'no reason given'}).`) }
+      if (!live) return
+      show(found.pools.length ? { ...found, pools: found.pools.sort((a, b) => a.created - b.created) } : { pools: [seed()], runs: [] })
+      if (!found.pools.length) void db.put('pools', seed()).catch(() => {})
+      setReady(true)
+    })()
+    return () => { live = false }
+  }, [show])
+
+  return useMemo(() => {
+    const find = (id: string) => now.current.pools.find((p) => p.id === id)
+    const set = (id: string, patch: Partial<Pool>) => {
+      const old = find(id)
+      if (!old) return
+      const next = { ...old, ...patch }
+      show({ pools: now.current.pools.map((p) => (p.id === id ? next : p)) })
+      void write(() => db.put('pools', next))
+    }
+    const insert = (pool: Pool, ...more: (() => Promise<unknown>)[]) => {
+      show({ pools: [...now.current.pools, pool] })
+      void navigator.storage?.persist?.().catch(() => false)   // ask the browser not to clear it when space runs low
+      return write(() => db.put('pools', pool), ...more)
+    }
+    return {
+      find,
+      change: (id: string, scenario: Scenario) => set(id, { scenario, updated: Date.now() }),
+      async create(scenario: Scenario, file: File | null) {
+        const id = newId(), at = Date.now()
+        await insert({ id, scenario, created: at, updated: at, summary: null, logName: file?.name ?? null },
+          ...(file ? [() => db.put('logs', { id, file } as Log)] : []))
+        return id
+      },
+      async duplicate(id: string) {
+        const old = find(id)!, copy = newId(), at = Date.now()
+        const [saved, log] = await Promise.all([db.get<Saved>('results', id), db.get<Log>('logs', id)]).catch(() => [undefined, undefined])
+        await insert({ ...old, id: copy, scenario: { ...old.scenario, name: `${old.scenario.name} copy` }, created: at, updated: at },
+          ...(saved ? [() => db.put('results', { ...saved, id: copy })] : []), ...(log ? [() => db.put('logs', { ...log, id: copy })] : []))
+        return copy
+      },
+      remove(id: string) {
+        const gone = now.current.runs.filter((r) => r.pool === id)
+        show({ pools: now.current.pools.filter((p) => p.id !== id), runs: now.current.runs.filter((r) => r.pool !== id) })
+        void write(() => db.remove('pools', id), () => db.remove('results', id), () => db.remove('logs', id), ...gone.map((r) => () => db.remove('runs', r.id)))
+      },
+      /** Finished simulations and the job log of a pool. The example's results ship with the app. */
+      async open(id: string): Promise<{ saved: Saved | null; file: File | null }> {
+        const [saved, log] = await Promise.all([db.get<Saved>('results', id), db.get<Log>('logs', id)]).catch(() => [undefined, undefined])
+        const shipped = id === 'example' && !saved ? { id, view: EXAMPLE_VIEW, results: null, scenario: EXAMPLE, engine: '' } : null
+        return { saved: saved ?? shipped, file: log?.file ?? null }
+      },
+      keepLog(id: string, file: File) {
+        set(id, { logName: file.name })
+        void write(() => db.put('logs', { id, file } as Log))
+      },
+      finish(saved: Saved, final: boolean) {
+        const pool = find(saved.id)
+        if (!pool) return
+        if (!final) return void write(() => db.put('results', saved))
+        const summary = summarize(saved.view, saved.scenario.v)
+        set(saved.id, { summary })
+        const mine = now.current.runs.filter((r) => r.pool === saved.id)
+        const run = record(mine, { id: newId(), pool: saved.id, at: Date.now(), scenario: saved.scenario, summary, logName: saved.scenario.workload.kind === 'import' ? pool.logName : null })
+        if (run) show({ runs: [run, ...now.current.runs.filter((r) => r.id !== run.id)] })
+        void write(() => db.put('results', saved), ...(run ? [() => db.put('runs', run)] : []))
+      },
+      note(id: string, note: string) {
+        const run = now.current.runs.find((r) => r.id === id)
+        if (!run || run.note === note) return
+        show({ runs: now.current.runs.map((r) => (r.id === id ? { ...r, note } : r)) })
+        void write(() => db.put('runs', { ...run, note }))
+      },
+      backup: () => JSON.stringify({ format: 'gpuggs-backup', version: 1, ...now.current } satisfies Backup),
+      /** Adds what is missing. A pool that exists here is replaced only by a newer copy. Returns how many pools changed. */
+      restore(text: string) {
+        const data = readBackup(text)
+        const newer = data.pools.filter((p) => !(find(p.id) && find(p.id)!.updated >= p.updated))
+          .map((p) => ({ ...p, logName: find(p.id)?.logName ?? null }))      // the log itself is not in a backup
+        const known = new Set(now.current.runs.map((r) => r.id))
+        const added = data.runs.filter((r) => !known.has(r.id))
+        const ids = new Set(newer.map((p) => p.id))
+        show({
+          pools: [...now.current.pools.filter((p) => !ids.has(p.id)), ...newer].sort((a, b) => a.created - b.created),
+          runs: [...now.current.runs, ...added].sort((a, b) => b.at - a.at),
+        })
+        void write(...newer.map((p) => () => db.put('pools', p)), ...added.map((r) => () => db.put('runs', r)))
+        return newer.length
+      },
+      pools, runs, ready, trouble, saving: writing > 0,
+    }
+  }, [pools, runs, ready, trouble, writing, show, write])
+}
+export type Pools = ReturnType<typeof usePools>

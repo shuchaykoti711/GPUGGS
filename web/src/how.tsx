@@ -49,7 +49,7 @@ export const HowShort = () => (
         histories, so they are compared like for like.
       </p>
       <p>
-        Pricing comes last. Hours saved are multiplied by the dollar value you typed, then the monthly cost of the option is
+        Pricing comes last. Hours saved are multiplied by the dollar value you set, then the monthly cost of the option is
         subtracted.
       </p>
       <p><a href="#how">Read the full method</a></p>
@@ -69,7 +69,7 @@ export const How = () => (
 
     <h2>Jobs</h2>
     <p>
-      Without a log, arrivals follow a Poisson process and run times are lognormal. The median is the job length you type. The
+      Without a log, arrivals follow a Poisson process and run times are lognormal. The median is the job length you enter. The
       default spread, sigma 1.8, means most jobs are short and a few run for days, up to a cap of 168 hours. The arrival rate is
       then set so the GPU-hours requested match your busy percentage.
     </p>
@@ -143,6 +143,6 @@ export const How = () => (
       The model has one pool of identical GPUs. It ignores priorities, node placement, preemption and GPU sharing. Cloud GPUs are
       always available in it and run jobs at the same speed as yours.
     </p>
-    <p><a href="#">Back to the start</a></p>
+    <p><a href="#">All pools</a></p>
   </main>
 )
