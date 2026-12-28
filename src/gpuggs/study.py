@@ -77,7 +77,7 @@ class Study:
         self.outcomes: dict[tuple, Outcome] = {}
         self.responses: dict[tuple, tuple[float, bool]] = {}
         self.simulations = 0
-        self._layers: tuple = (None, {})
+        self._layers: dict[int, dict] = {}      # replicate -> its base jobs
         self._scaled: tuple = (None, None)
 
     def update(self, scenario: Scenario, log: Log | None = None) -> Study:
@@ -113,9 +113,12 @@ class Study:
     def _layer(self, r: int, k: int, faster: tuple | None) -> list[Job]:
         """Base jobs of replicate r. Layers above 0 exist only for synthetic workloads."""
         s = self.scenario
-        if self._layers[0] != r:
-            self._layers = (r, {})
-        kept = self._layers[1]
+        if r not in self._layers:
+            # Solving induced demand visits the first replicates over and over, so keep them all. Otherwise the last is enough.
+            if not (s.elasticity and r < FIRST_BATCH):
+                self._layers.clear()
+            self._layers[r] = {}
+        kept = self._layers[r]
         if (k, None) not in kept:
             if self.log is None:
                 seed = s.seed * 1000 + r if k == 0 else f"{s.seed}:{r}:{k}"
@@ -171,11 +174,17 @@ class Study:
         return Outcome(jobs / MONTHS, wait / per, runtime / per, cloud_gpu / per, cloud_jobs / MONTHS, local_gpu / per,
                        user_queue_hours(waiting) / per)
 
+    def _solved(self, physics: tuple, demand: float) -> bool:
+        """Whether induced demand is known, or does not apply."""
+        s = self.scenario
+        return (not s.elasticity or physics == ("keep",) or self.hopeless(("keep",), demand)
+                or (physics, demand, s.elasticity, min(FIRST_BATCH, s.replicates)) in self.responses)
+
     def _solve(self, physics: tuple, demand: float) -> Iterator[None]:
         """Find the demand multiplier at which extra jobs and shorter turnaround agree. Yields after each simulation."""
         e, reps = self.scenario.elasticity, min(FIRST_BATCH, self.scenario.replicates)
         key = (physics, demand, e, reps)
-        if not e or physics == ("keep",) or self.hopeless(("keep",), demand) or key in self.responses:
+        if self._solved(physics, demand):
             return
 
         def tau(p, m):
@@ -202,28 +211,66 @@ class Study:
             low, high = (mid, high) if (yield from wants_more(mid)) else (low, mid)
         self.responses[key] = (low, False)
 
-    def steps(self, replicates: int | None = None, marginal: float | None = None) -> Iterator[tuple[int, int]]:
-        """Run what is missing, one simulation at a time. Yields (done, total) so callers can stop or report.
-
-        marginal is a demand multiplier for which to add 1 to 8 GPUs one by one. Solving induced
-        demand has an unknown number of simulations, so it counts as the first half of the work.
-        """
-        s, n = self.scenario, min(replicates or self.scenario.replicates, self.scenario.replicates)
-        pairs, solved = [(o.physics, d.multiplier) for d in s.demand for o in s.options], False
-        for i, (physics, demand) in enumerate(pairs):
-            for _ in self._solve(physics, demand):
-                solved = True
-                yield i, 2 * len(pairs)
+    def _cells(self, marginal: float | None) -> list[tuple]:
+        """Every (physics, demand) to simulate."""
         cells = []
-        for d in s.demand:
-            for o in s.options:
+        for d in self.scenario.demand:
+            for o in self.scenario.options:
                 m = d.multiplier * self._known_response(o.physics, d.multiplier)[0]
                 if not self.hopeless(o.physics, m):
                     cells.append((o.physics, m))
         if marginal is not None:
             cells += [(p, marginal) for p in self._marginal_physics() if not self.hopeless(p, marginal)]
         cells = list(dict.fromkeys((p, round(m, 6)) for p, m in cells))
-        cells.sort(key=lambda c: (c[1], c[0][0] == "optimize"))      # share scaled jobs between neighbours
+        return sorted(cells, key=lambda c: (c[1], c[0][0] == "optimize"))      # share scaled jobs between neighbours
+
+    def _pairs(self) -> list[tuple]:
+        return [(o.physics, d.multiplier) for d in self.scenario.demand for o in self.scenario.options]
+
+    # Tasks are independent of each other, so several studies can share them. Solve first, then replicate.
+
+    def tasks(self, replicates: int, marginal: float | None = None) -> list[tuple[str, int]]:
+        """What is left: induced demand to solve if any, else replicates to simulate."""
+        unsolved = [("solve", i) for i, pair in enumerate(self._pairs()) if not self._solved(*pair)]
+        if unsolved:
+            return unsolved
+        cells = self._cells(marginal)
+        return [("replicate", r) for r in range(min(replicates, self.scenario.replicates))
+                if any((p, m, r) not in self.outcomes for p, m in cells)]
+
+    def run_task(self, kind: str, n: int, marginal: float | None = None) -> Iterator[tuple[int, int]]:
+        """One task, in steps like `steps`. The number of simulations in a solve is an upper bound."""
+        if kind == "solve":
+            most = (BISECTIONS + 2) * min(FIRST_BATCH, self.scenario.replicates)
+            for i, _ in enumerate(self._solve(*self._pairs()[n])):
+                yield i + 1, most
+            return
+        todo = [(p, m) for p, m in self._cells(marginal) if (p, m, n) not in self.outcomes]
+        for i, (physics, demand) in enumerate(todo):
+            self.outcome(physics, demand, n)
+            yield i + 1, len(todo)
+
+    def results_of(self, kind: str, n: int) -> tuple[dict, dict]:
+        """Outcomes and responses to hand to another study after a task."""
+        if kind == "solve":
+            physics, demand = self._pairs()[n]
+            return ({k: o for k, o in self.outcomes.items() if k[0] == physics},
+                    {k: x for k, x in self.responses.items() if k[:2] == (physics, demand)})
+        return {k: o for k, o in self.outcomes.items() if k[2] == n}, {}
+
+    def steps(self, replicates: int | None = None, marginal: float | None = None) -> Iterator[tuple[int, int]]:
+        """Run what is missing, one simulation at a time. Yields (done, total) so callers can stop or report.
+
+        marginal is a demand multiplier for which to add 1 to 8 GPUs one by one. Solving induced
+        demand has an unknown number of simulations, so it counts as the first half of the work.
+        """
+        n = min(replicates or self.scenario.replicates, self.scenario.replicates)
+        pairs, solved = self._pairs(), False
+        for i, (physics, demand) in enumerate(pairs):
+            for _ in self._solve(physics, demand):
+                solved = True
+                yield i, 2 * len(pairs)
+        cells = self._cells(marginal)
         todo = [(p, m, r) for r in range(n) for p, m in cells if (p, m, r) not in self.outcomes]
         before = len(todo) if solved else 0
         for i, (physics, demand, r) in enumerate(todo):
@@ -256,6 +303,8 @@ class Study:
         counts = []
         for d in self.scenario.demand:
             for o in self.scenario.options:
+                if not self._solved(o.physics, d.multiplier):
+                    return 0
                 m = d.multiplier * self._known_response(o.physics, d.multiplier)[0]
                 if not self.hopeless(o.physics, m):
                     counts.append(len(self._stored(o.physics, m)))

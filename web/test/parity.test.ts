@@ -52,3 +52,26 @@ test('a bad scenario is refused with the field name', () => {
   const bad = { ...parity.scenario, pool: { gpus: 0, policy: 'easy' } }
   expect(JSON.parse(session.set_scenario(JSON.stringify(bad))).error).toContain('pool.gpus')
 })
+
+test('tasks shared between two engines give the same results as one', async () => {
+  const wheel = file('../src/generated/gpuggs.whl')
+  const other = openSession(await loadPyodide(), wheel.buffer.slice(wheel.byteOffset, wheel.byteOffset + wheel.length) as ArrayBuffer)
+  session.set_scenario(JSON.stringify({ ...parity.scenario, seed: 99 }))
+  session.set_scenario(JSON.stringify(parity.scenario))       // forget what is stored
+  other.set_scenario(JSON.stringify(parity.scenario))
+  const kinds = []
+  for (let tasks = JSON.parse(session.tasks(2, 1)); tasks.length; tasks = JSON.parse(session.tasks(2, 1))) {
+    kinds.push(tasks[0][0])
+    other.merge(session.responses())
+    tasks.forEach((task: [string, number], i: number) => {
+      const s = i % 2 ? other : session
+      s.begin_task(...task, 1)
+      while (step(s) !== null);
+      if (s === other) session.merge(other.share(...task))
+    })
+  }
+  expect(kinds).toEqual(['solve', 'replicate'])
+  const { simulations: _a, ...here } = JSON.parse(session.view())
+  const { simulations: _b, ...there } = parity.view
+  expect(here).toEqual(there)
+}, 120_000)

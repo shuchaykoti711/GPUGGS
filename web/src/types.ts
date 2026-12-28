@@ -1,3 +1,6 @@
+/** A piece of work that any engine with the same scenario can do. */
+export type Task = ['solve' | 'replicate', number]
+
 export type OptionInput =
   | { kind: 'keep' }
   | { kind: 'reschedule' }

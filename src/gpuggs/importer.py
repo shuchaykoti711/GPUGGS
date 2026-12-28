@@ -39,15 +39,39 @@ class Row:
 
 
 @dataclass(slots=True)
+class Loss:
+    """Rows of one partition that cannot be used."""
+    reasons: Counter = field(default_factory=Counter)
+    work: float = 0        # GPU-seconds, where known
+    unknown: int = 0       # rows whose GPU-seconds cannot be read
+
+    def add(self, reason: str, work: float | None) -> None:
+        self.reasons[reason] += 1
+        self.work += work or 0
+        self.unknown += work is None
+
+
+@dataclass(slots=True)
 class RawLog:
     format: str
     rows: list[Row] = field(default_factory=list)
     read: int = 0
-    dropped: Counter = field(default_factory=Counter)
-    dropped_work: float = 0      # GPU-seconds of dropped rows, where known
-    unknown_work: int = 0        # dropped rows whose GPU-seconds cannot be read
+    losses: dict[str, Loss] = field(default_factory=dict)      # by partition, "" when it cannot be read
     naive_times: bool = False
     milliseconds: bool = False
+
+    @property
+    def dropped(self) -> Counter:
+        return self.lost(*self.losses).reasons
+
+    @property
+    def unknown_work(self) -> int:
+        return self.lost(*self.losses).unknown
+
+    def lost(self, *partitions: str) -> Loss:
+        """Losses of these partitions together."""
+        found = [self.losses[p] for p in partitions if p in self.losses]
+        return Loss(sum((x.reasons for x in found), Counter()), sum(x.work for x in found), sum(x.unknown for x in found))
 
     @property
     def partitions(self) -> list[dict]:
@@ -226,6 +250,7 @@ def read_log(text: str, *, max_chars: int = MAX_CHARS, max_rows: int = MAX_ROWS)
         if log.read > max_rows:
             raise ImportProblem(f"The file is over the limit of {max_rows:,} rows. Export a shorter period.")
         r = dict(zip(names, values))
+        place = (r.get("Partition") or "").strip() if slurm else ""
         try:
             if len(values) < len(names):
                 raise ValueError("too few columns")
@@ -233,16 +258,11 @@ def read_log(text: str, *, max_chars: int = MAX_CHARS, max_rows: int = MAX_ROWS)
             if isinstance(got, Row) and not _sane(got):
                 raise ValueError("no usable times")
         except (ValueError, OverflowError, OSError):
-            work = _work(r, slurm)
-            log.dropped["unreadable row"] += 1
-            log.dropped_work += work or 0
-            log.unknown_work += work is None
-            continue
+            got = "unreadable row", _work(r, slurm)
         if isinstance(got, Row):
             log.rows.append(got)
         else:
-            log.dropped[got[0]] += 1
-            log.dropped_work += got[1]
+            log.losses.setdefault(place, Loss()).add(*got)
     return log
 
 
@@ -263,11 +283,12 @@ def prepare(log: RawLog, gpus: int, partition: str | None = None) -> Ready:
     rows = sorted((r for r in log.rows if partition in (None, r.partition)), key=lambda r: r.submit)
     fits = [r for r in rows if r.gpus <= gpus]
     work = lambda rs: sum(r.gpus * r.runtime for r in rs)
-    dropped = dict(log.dropped)
+    loss = log.lost(*{rows[0].partition, ""})        # other partitions say nothing about this pool
+    dropped = dict(loss.reasons)
     if len(fits) < len(rows):
         dropped["larger than the pool"] = len(rows) - len(fits)
     # Rows whose size cannot be read are assumed to be average ones.
-    lost = log.dropped_work + log.unknown_work * work(log.rows) / len(log.rows) + work(rows) - work(fits)
+    lost = loss.work + loss.unknown * work(rows) / len(rows) + work(rows) - work(fits)
     share = lost / (work(fits) + lost)
     if share > MAX_UNUSABLE or not fits:
         reasons = "; ".join(f"{k}: {n}" for k, n in dropped.items())
@@ -295,7 +316,7 @@ def prepare(log: RawLog, gpus: int, partition: str | None = None) -> Ready:
     if weeks < MIN_WEEKS:
         warnings.append(f"The log covers {weeks} full weeks. Results need at least {MIN_WEEKS} and are for exploration only.")
     iso = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d")
-    quality = {"format": log.format, "rows_read": log.read, "rows_kept": len(fits), "dropped": dropped,
+    quality = {"format": log.format, "rows_read": len(rows) + loss.reasons.total(), "rows_kept": len(fits), "dropped": dropped,
                "gpu_hours_kept": round(work(fits) / 3600, 1), "gpu_hours_dropped_share": round(share, 4),
                "first": iso(first), "last": iso(last),
                "full_weeks": weeks, "users": len({r.user for r in fits}), "partition": partition, "peak_gpus": log.peak(partition),

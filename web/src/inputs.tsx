@@ -160,7 +160,7 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
         <div className="field">
           <label htmlFor="elasticity">Elasticity: {s.induced.elasticity.toFixed(1)}</label>
           <input id="elasticity" type="range" min={0} max={2} step={0.1} value={s.induced.elasticity} disabled={!s.induced.on} onChange={(e) => set('induced', { elasticity: Number(e.target.value) })} />
-          <small>1.0 means turnaround 10% shorter brings about 10% more jobs. This behavior is unproven for GPU work.</small>
+          <small>1.0 means turnaround 10% shorter brings about 10% more jobs. This behavior is unproven for GPU work. The first results take a minute or so.</small>
         </div>
       </Group>
     </>

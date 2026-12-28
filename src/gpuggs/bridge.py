@@ -82,6 +82,31 @@ class Session:
     def begin(self, replicates: int, marginal: float | None = None) -> None:
         self._steps = self.study.steps(replicates, marginal)
 
+    # Several sessions with the same scenario can share the work, task by task.
+
+    def tasks(self, replicates: int, marginal: float | None = None) -> str:
+        return json.dumps(self.study.tasks(replicates, marginal))
+
+    def begin_task(self, kind: str, n: int, marginal: float | None = None) -> None:
+        self._steps = self.study.run_task(kind, n, marginal)
+
+    def share(self, kind: str, n: int) -> str:
+        """What a finished task produced, exact to the last digit."""
+        return self._pack(*self.study.results_of(kind, n))
+
+    def responses(self) -> str:
+        """All solved induced demand. Another session needs it before it can run replicates."""
+        return self._pack({}, self.study.responses)
+
+    @staticmethod
+    def _pack(outcomes: dict, responses: dict) -> str:
+        return json.dumps([[[*k, o] for k, o in outcomes.items()], list(responses.items())])
+
+    def merge(self, text: str) -> None:
+        outcomes, responses = json.loads(text)
+        self.study.outcomes.update(undump(outcomes))
+        self.study.responses.update({(tuple(k[0]), *k[1:]): tuple(x) for k, x in responses})
+
     def step(self) -> list[int] | None:
         """One simulation. Returns [done, total], or None when nothing is left."""
         return list(next(self._steps, None) or ()) or None

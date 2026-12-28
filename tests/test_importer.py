@@ -142,3 +142,20 @@ def test_size_limit():
         read_log("submit,runtime_s,gpus\n" + "1,1,1\n" * 50, max_chars=100)
     with pytest.raises(ImportProblem, match="limit"):
         read_log("submit,runtime_s,gpus\n" + "1,1,1\n" * 50, max_rows=10)
+
+
+def test_losses_in_other_partitions_do_not_count():
+    good = slurm(*history(days=30)).splitlines()
+    other = "x|u|debug|2026-01-03T00:00:00|2026-01-03T00:00:00|2026-01-03T00:00:00|Unknown|900000|1-00:00:00|RUNNING|gres/gpu=64"
+    one = other.replace("RUNNING", "COMPLETED").replace("|900000|", "|60|")
+    raw = read_log("\n".join([*good, *[other] * 50, one]))
+    assert prepare(raw, 8, "gpu").quality["rows_read"] == len(good) - 1
+    assert prepare(raw, 8, "gpu").quality["dropped"] == {}
+    with pytest.raises(ImportProblem, match="still running: 50"):
+        prepare(raw, 64, "debug")
+
+
+def test_rows_without_a_readable_partition_count_for_every_one():
+    good = slurm(*history(days=30)).splitlines()
+    q = prepare(read_log("\n".join([*good, "broken"])), 8).quality
+    assert q["dropped"] == {"unreadable row": 1} and q["gpu_hours_dropped_share"] > 0

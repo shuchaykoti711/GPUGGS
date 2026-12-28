@@ -1,11 +1,56 @@
 import type { PyodideAPI } from 'pyodide'
 
+async function bytes(url: string) {
+  const got = await fetch(url)
+  if (!got.ok) throw new Error(`${url} returned ${got.status}`)
+  return got.arrayBuffer()
+}
+
+/** Pyodide can wait forever for a missing file, so look for it first. */
+async function present(url: string) {
+  const got = await fetch(url, { method: 'HEAD' })
+  if (!got.ok || got.headers.get('content-type')?.includes('text/html')) throw new Error(`${url} is missing`)
+}
+
+/** Load Python and the engine inside a worker. */
+export async function loadSession(base: string, wheel: string): Promise<Session> {
+  await present(`${base}pyodide/pyodide.asm.wasm`)
+  const { loadPyodide } = await import(/* @vite-ignore */ `${base}pyodide/pyodide.mjs`)
+  const [py, engine] = await Promise.all([loadPyodide({ indexURL: `${base}pyodide/` }), bytes(wheel)])
+  return openSession(py, engine)
+}
+
+/** Let waiting messages in. */
+const breathe = () => new Promise<void>((resolve) => {
+  const channel = new MessageChannel()
+  channel.port1.onmessage = () => { channel.port1.close(); resolve() }
+  channel.port2.postMessage(0)
+})
+
+/** Run every step that was begun, pausing often. False when it is no longer wanted. */
+export async function drain(session: Session, wanted: () => boolean, progress: (fraction: number) => void = () => {}) {
+  let since = performance.now()
+  for (let done = step(session); done !== null; done = step(session)) {
+    if (performance.now() - since < 60) continue
+    progress(done)
+    await breathe()
+    if (!wanted()) return false
+    since = performance.now()
+  }
+  return true
+}
+
 /** The Python side of the app: src/gpuggs/bridge.py, called with JSON text. */
 export interface Session {
   set_scenario(text: string): string
   read_log(text: string): string
   restore(text: string): void
   begin(replicates: number, marginal?: number | null): void
+  tasks(replicates: number, marginal?: number | null): string
+  begin_task(kind: string, n: number, marginal?: number | null): void
+  share(kind: string, n: number): string
+  responses(): string
+  merge(text: string): void
   step(): { toJs(): number[]; destroy(): void } | undefined
   view(): string
   report(format: string): string

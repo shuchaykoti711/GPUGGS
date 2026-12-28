@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from logs import csv_text, history, slurm
 
 from gpuggs.bridge import SYNTHETIC, Session, default_scenario, dump, undump, view
@@ -21,6 +22,8 @@ def finish(session, n, marginal=None):
 def tiny(**changes):
     raw = json.loads(default_scenario()) | {"replicates": 2} | changes
     raw["demand"] = raw["demand"][:2]
+    if raw["induced"]["on"]:
+        raw["options"] = [raw["options"][i] for i in (0, 1, 4)]      # solving takes many simulations
     return json.dumps(raw)
 
 
@@ -125,3 +128,38 @@ def test_a_bad_log_keeps_the_previous_one():
     s.read_log(csv_text(*history(days=30)))
     assert "header" in json.loads(s.read_log("a,b\n1,2\n"))["error"]
     assert json.loads(s.set_scenario(imported()))["error"] is None
+
+
+@pytest.mark.parametrize("induced", [{"on": False, "elasticity": .5}, {"on": True, "elasticity": .5}])
+def test_shared_tasks_give_the_same_view_as_one_session(induced):
+    alone, main, helper = Session(), Session(), Session()
+    for s in (alone, main, helper):
+        s.set_scenario(tiny(induced=induced))
+    finish(alone, 2, 1)
+    kinds = []
+    while tasks := json.loads(main.tasks(2, 1)):
+        helper.merge(main.responses())
+        kinds.append(tasks[0][0])
+        for i, task in enumerate(tasks):
+            s = (main, helper)[i % 2]
+            s.begin_task(*task, 1)
+            while s.step():
+                pass
+            if s is helper:
+                main.merge(helper.share(*task))
+    assert kinds == (["solve", "replicate"] if induced["on"] else ["replicate"])
+    a, b = json.loads(alone.view()), json.loads(main.view())
+    a.pop("simulations"), b.pop("simulations")
+    assert a == b
+
+
+def test_induced_demand_shows_nothing_until_it_is_solved():
+    s = Session()
+    raw = json.loads(tiny(induced={"on": True, "elasticity": .5}))
+    s.set_scenario(json.dumps(raw | {"induced": {"on": False, "elasticity": .5}}))
+    finish(s, 2)
+    s.set_scenario(json.dumps(raw))
+    assert json.loads(s.view())["replicates"] == 0
+    finish(s, 2)
+    v = json.loads(s.view())
+    assert v["replicates"] == 2 and any(r["response"] > 1 for r in v["scenarios"][1]["options"])

@@ -43,6 +43,12 @@ Readings chosen where the spec left room, newest section last.
 - With no dollar advice, dollar views are hidden until the person chooses to explore.
 - User names become short hashes. A hash of a guessable name can be guessed, so this keeps names out of view rather than making the log anonymous. Nothing about users appears in reports.
 - Limits: 200 MB and 1,000,000 rows.
+- Rows dropped from other Slurm partitions do not count against the chosen one. Rows whose partition cannot be read count against every one.
+
+## Sharing work in the browser
+- On a computer with 4 or more cores, up to 3 extra engines share the simulations. Each does whole replicates, or one induced demand solve, so results are identical to one engine. A test checks this.
+- Phones use one engine to save memory, and so do logs over 50 MB, because every engine holds its own copy.
+- With induced demand on, nothing is shown until every response is solved. Earlier numbers would leave the effect out.
 
 ## Repository
 - There is no README, at the owner's request. Usage is in docs/usage.md.
