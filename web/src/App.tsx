@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ExamplesPage, storyOf } from './examples'
 import { Home, NewPool } from './home'
 import { How } from './how'
 import { PoolPage, TABS, type Tab } from './pool'
@@ -6,11 +7,11 @@ import { usePools, type Pools, type Saved } from './pools'
 import { PugHead } from './pug'
 import { useEngine, type Engine } from './useEngine'
 
-interface Place { page: 'home' | 'new' | 'how' | 'pool'; pool: string | null; tab: Tab }
+interface Place { page: 'home' | 'new' | 'how' | 'examples' | 'pool'; pool: string | null; tab: Tab }
 function here(): Place {
   const [page, pool, tab] = location.hash.slice(1).split('/')
   if (page === 'pool' && pool) return { page, pool, tab: TABS.find(([id]) => id === tab)?.[0] ?? 'overview' }
-  return { page: page === 'new' || page === 'how' ? page : 'home', pool: null, tab: 'overview' }
+  return { page: page === 'new' || page === 'how' || page === 'examples' ? page : 'home', pool: null, tab: 'overview' }
 }
 
 /** The page is in the address, so Back and reload work. */
@@ -111,15 +112,17 @@ export function App() {
           ))}
         </ul>
         <a className="button" href="#new">New pool</a>
-        <a className="nav last" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
+        <a className="nav last" href="#examples" aria-current={place.page === 'examples' ? 'page' : undefined}>Examples</a>
+        <a className="nav" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
       </nav>
       <div className="page">
         {store.trouble && <p className="notice bad trouble" role="alert">{store.trouble}</p>}
         {place.page === 'how' && <How />}
+        {place.page === 'examples' && store.ready && <ExamplesPage store={store} />}
         {place.page === 'new' && <NewPool store={store} />}
         {place.page === 'home' && store.ready && <Home store={store} />}
         {place.page === 'pool' && store.ready && (pool
-          ? <PoolPage key={pool.id} pool={pool} tab={place.tab} store={store} engine={engine} session={session} demand={demand} setDemand={setDemand} />
+          ? <PoolPage key={pool.id} pool={pool} story={storyOf(pool.id)} tab={place.tab} store={store} engine={engine} session={session} demand={demand} setDemand={setDemand} />
           : <main className="plain-page"><h1>This pool is not here</h1><p>It was deleted, or it was made in another browser. <a href="#">See all pools</a></p></main>)}
       </div>
     </div>

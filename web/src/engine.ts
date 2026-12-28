@@ -55,6 +55,7 @@ export interface Session {
   merge(text: string): void
   step(): { toJs(): number[]; destroy(): void } | undefined
   view(): string
+  replay(options: string): string
   report(format: string): string
 }
 

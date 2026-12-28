@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as db from './db'
 import { complete, gridIndex, hours, money, move, rate } from './format'
 import type { Scenario, View } from './types'
-import { EXAMPLE, EXAMPLE_VIEW } from './useEngine'
+import { exampleUrl } from './examples'
+import { ENGINE, EXAMPLE, EXAMPLE_VIEW } from './useEngine'
 
 /** What a result said, small enough to list. */
 export interface Summary {
@@ -160,6 +161,17 @@ export function usePools() {
         await insert({ id, scenario, created: at, updated: at, summary: null, logName: file?.name ?? null },
           ...(file ? [() => db.put('logs', { id, file } as Log)] : []))
         return id
+      },
+      /** Put a ready-made example, with its finished simulations, among the pools. */
+      async addExample(id: string) {
+        if (find(id)) return
+        if (id === 'example') return void await insert(seed())
+        const got = await fetch(exampleUrl(id))
+        if (!got.ok) throw new Error(`The example did not load (${got.status}).`)
+        const { scenario, view, results } = await got.json() as { scenario: Scenario; view: View; results: unknown }
+        if (find(id)) return
+        await insert({ id, scenario, created: Date.now(), updated: 0, summary: summarize(view, scenario.v), logName: null },
+          () => db.put('results', { id, view, results: JSON.stringify(results), scenario, engine: ENGINE } satisfies Saved))
       },
       async duplicate(id: string) {
         const old = find(id)!, copy = newId(), at = Date.now()

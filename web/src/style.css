@@ -154,6 +154,16 @@ a.button { display: inline-block; text-decoration: none; }
 .go { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
 .rack { display: block; width: 100%; height: auto; }
 
+.no-data { margin-top: 16px; }
+.steps { margin: 12px 0 0; padding-left: 22px; max-width: 66ch; }
+.steps li { padding: 5px 0 5px 4px; }
+.steps li::marker { color: var(--accent); font-weight: 700; }
+.examples { margin-top: 14px; border-bottom: 1px solid var(--line); }
+.examples li { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto; gap: 4px 24px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+.examples small { display: block; }
+.examples-page h1 { font-size: 40px; }
+.examples-page > p { max-width: 68ch; margin-top: 10px; }
+
 /* One pool */
 .top { justify-content: flex-start; }
 .top .row { margin-left: auto; }
@@ -171,6 +181,29 @@ a.button { display: inline-block; text-decoration: none; }
 .changed { margin-top: 6px; color: var(--ink-2); font-size: 14px; }
 .history .memo { width: 100%; max-width: 460px; margin: 8px 0 0 -9px; border-color: transparent; background: none; font-size: 15px; }
 .history .memo:hover, .history .memo:focus { border-color: var(--axis); }
+
+/* Replay */
+.story { margin-top: 20px; max-width: 72ch; }
+.watch { margin-top: 20px; }
+.watch .lead, .watch > .note { max-width: 72ch; }
+.watch > .note { margin-top: 24px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 18px 0; }
+.controls output { min-width: 104px; font-variant-numeric: tabular-nums; }
+.controls input { flex: 1 1 200px; accent-color: var(--accent); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; margin-top: 24px; }
+.pair section { margin: 0; }
+.pair svg { display: block; width: 100%; height: auto; margin-top: 10px; background: var(--rack); }
+.bay { fill: var(--bay); }
+.job-0 { fill: var(--accent); }
+.job-1 { fill: #c09a63; }
+.job-2 { fill: #f3dcb4; }
+.now { margin-top: 10px; min-height: 3em; }
+.line { list-style: none; margin: 8px 0; padding: 0; min-height: 196px; font-variant-numeric: tabular-nums; }
+.line li { display: flex; gap: 10px; align-items: baseline; height: 28px; }
+.line span { color: var(--accent); letter-spacing: 1px; }
+.line small { margin-left: auto; }
+.total { margin-top: 14px; }
+.total b { font: 700 28px/1 var(--display); }
 
 /* How it works */
 .how { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 72px; align-items: start; margin: 0; border-top: 1px solid var(--line); padding-top: 40px; }
@@ -226,6 +259,10 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
   .welcome .rack { order: -1; max-height: 200px; }
   .welcome h1 { font-size: 40px; }
   .new .rack { display: none; }
+  .examples li { grid-template-columns: minmax(0, 1fr); }
+  .examples button { justify-self: start; }
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .line { min-height: 0; }
   .pools a { grid-template-columns: minmax(0, 1fr) auto; }
   .does { grid-row: 2; }
   .gain { grid-row: 2; text-align: right; }

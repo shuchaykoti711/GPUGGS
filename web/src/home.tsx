@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { download, hours, money, percent, when } from './format'
+import { ExampleList } from './examples'
 import { HowShort } from './how'
 import { NumberField } from './inputs'
 import { headline, type Pools } from './pools'
@@ -7,11 +8,14 @@ import { PugOnRack } from './pug'
 import type { Scenario } from './types'
 import { EXAMPLE } from './useEngine'
 
+const TryExamples = () => <p className="no-data">Don't have any data? <a href="#examples">Simulate with examples</a></p>
+
 /** Every saved pool with its latest result. */
 export function Home({ store }: { store: Pools }) {
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null)
   const { pools, runs } = store
-  const first = pools.every((p) => p.id === 'example')
+  const first = pools.every((p) => p.id.startsWith('example'))
+  const mine = pools.filter((p) => p.id !== 'example')
   const latest = runs.slice(0, 6)
   const name = (id: string) => pools.find((p) => p.id === id)?.scenario.name
   const restore = async (file?: File) => {
@@ -26,17 +30,27 @@ export function Home({ store }: { store: Pools }) {
       {first && (
         <div className="welcome">
           <div>
-            <h1>Know what to do before you spend on GPUs</h1>
-            <p>
-              Add the GPU pool your team shares. G-PUGGs simulates its queue and works out whether buying, renting cloud or faster
-              code pays off. Come back when prices or demand change, and compare with what it said before.
-            </p>
-            <a className="button main" href="#new">Add your pool</a>
+            <h1>Buy GPUs, rent cloud, or fix the queue</h1>
+            <p>G-PUGGs simulates the GPUs your team shares and works out which one pays off. No account, and nothing is uploaded.</p>
+            <a className="button main" href="#new">Add your GPUs</a>
+            <TryExamples />
           </div>
           <PugOnRack gpus={8} load={0.7} />
         </div>
       )}
-      <section aria-labelledby="pools-title">
+      {first && <section aria-labelledby="do-title">
+        <h2 id="do-title">What to do</h2>
+        <ol className="steps">
+          <li>Enter how many GPUs you share and how busy they are. If you have a Slurm or CSV job log, load that and skip the guessing.</li>
+          <li>Wait a few seconds. The simulator runs your queue under each option, then keeps refining up to 60 simulated years.</li>
+          <li>Read the best move, what it costs and what it assumes. Change any number and it runs again.</li>
+        </ol>
+      </section>}
+      {first && <section aria-labelledby="examples-title">
+        <h2 id="examples-title">Examples to watch</h2>
+        <ExampleList store={store} />
+      </section>}
+      {(!first || mine.length > 0) && <section aria-labelledby="pools-title">
         <div className="bar">
           {first ? <h2 id="pools-title">Pools</h2> : <h1 id="pools-title">Pools</h1>}
           {!first && <a className="button main small" href="#new">New pool</a>}
@@ -58,7 +72,8 @@ export function Home({ store }: { store: Pools }) {
             })}
           </ul>
         )}
-      </section>
+        <TryExamples />
+      </section>}
       {latest.length > 0 && !first && (
         <section aria-labelledby="recent-title">
           <h2 id="recent-title">Recent results</h2>
@@ -102,6 +117,14 @@ export function NewPool({ store }: { store: Pools }) {
   const [length, setLength] = useState(1)
   const [v, setV] = useState(1)
   const [making, setMaking] = useState(false)
+  const [problem, setProblem] = useState('')
+  const sample = async () => {
+    const got = await fetch('sample-jobs.csv').catch(() => null)
+    if (!got?.ok) return setProblem('The sample log did not load.')
+    setProblem('')
+    setFile(new File([await got.blob()], 'sample-jobs.csv'))
+    setGpus(8)
+  }
   const base = EXAMPLE.workload as Extract<Scenario['workload'], { kind: 'synthetic' }>
   const create = async () => {
     setMaking(true)
@@ -135,6 +158,8 @@ export function NewPool({ store }: { store: Pools }) {
               <span className="unit">{file?.name ?? 'No file chosen'}</span>
             </span>
             <small>The file is stored in this browser with the pool. It is not uploaded.</small>
+            <p className="no-data">No log at hand: <button type="button" className="link" onClick={() => void sample()}>use a made-up one</button> or <a href="sample-jobs.csv" download>download it</a> to see the format.</p>
+            {problem && <p className="problem" role="alert">{problem}</p>}
           </div>
         ) : <>
           <NumberField label="Share of the time the GPUs are busy" unit="%" value={load} min={1} max={300} onChange={setLoad} help="Above 100 means more work arrives than the pool can do." />
@@ -146,6 +171,7 @@ export function NewPool({ store }: { store: Pools }) {
           <button className="main" disabled={making || (own && !file)}>Create and run</button>
           <a href="#">Cancel</a>
         </div>
+        <TryExamples />
         <p className="note">Prices and options start from the example. You can change them in the pool's inputs.</p>
       </form>
       <PugOnRack gpus={gpus} load={own ? null : load / 100} />

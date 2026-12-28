@@ -7,6 +7,8 @@ import type { Saved } from './pools'
 import type { FromWorker, LogInfo, Scenario, ToWorker, View } from './types'
 
 export const EXAMPLE = example.scenario as unknown as Scenario
+/** Which build of the engine this is. Saved simulations from another build are not reused. */
+export const ENGINE = wheel
 export const EXAMPLE_VIEW = example.view as unknown as View
 
 export interface Engine {
@@ -28,6 +30,11 @@ export interface Engine {
   readingLog: boolean
   readLog(file: File): void
   report(format: 'html' | 'md'): void
+  /** Number of the last inputs the engine accepted, 0 before any. */
+  valid: number
+  /** One week of jobs under each named option, as JSON. */
+  askReplay(options: string[]): void
+  replay: string | null
 }
 
 /** finished is called with the results after each batch, and once more with final when a run ends. */
@@ -42,6 +49,8 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
   const [invalid, setInvalid] = useState('')
   const [log, setLog] = useState<LogInfo | null>(null)
   const [readingLog, setReadingLog] = useState(false)
+  const [valid, setValid] = useState(0)
+  const [replay, setReplay] = useState<string | null>(null)
   const worker = useRef<Worker | null>(null)
   const latest = useRef(0)
   const lastLog = useRef(0)
@@ -59,10 +68,12 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
       if (data.type === 'log' && data.id !== lastLog.current) return
       if (data.type === 'log') { setLog(data.info); return setReadingLog(false) }
       if (data.id !== latest.current) return
+      if (data.type === 'replay') return setReplay(data.text)
       if (data.type === 'invalid') { setInvalid(data.message); setRunning(false) }
       if (data.type === 'progress') { setRunning(data.running); setFraction(data.fraction) }
       if (data.type === 'view') {
         setInvalid('')
+        setValid(data.id)
         const { settled, reliability, quality, advice, limits } = data.view
         setStale(!settled)
         // The grade is known before any simulation, so it never lags behind the inputs.
@@ -87,7 +98,7 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
   const open = useCallback((shown: View | null) => {
     latest.current += 1
     lastLog.current += 1
-    setView(shown); setChecked(shown); setStale(false); setRunning(false); setFraction(0); setInvalid(''); setLog(null); setReadingLog(false)
+    setView(shown); setChecked(shown); setStale(false); setRunning(false); setFraction(0); setInvalid(''); setLog(null); setReadingLog(false); setValid(0); setReplay(null)
     worker.current?.postMessage({ type: 'close' } satisfies ToWorker)
   }, [])
   const send = useCallback((pool: string, scenario: Scenario, marginal: number | null, saved: Saved | null) => {
@@ -103,8 +114,11 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
     setReadingLog(true)
     worker.current?.postMessage({ type: 'log', id: lastLog.current, file } satisfies ToWorker)
   }, [])
+  const askReplay = useCallback((options: string[]) => {
+    worker.current?.postMessage({ type: 'replay', id: latest.current, options } satisfies ToWorker)
+  }, [])
   const report = useCallback((format: 'html' | 'md') => {
     worker.current?.postMessage({ type: 'report', format } satisfies ToWorker)
   }, [])
-  return { status, failure, view, checked, stale, running, fraction, invalid, open, send, log, readingLog, readLog, report }
+  return { status, failure, view, checked, stale, running, fraction, invalid, open, send, log, readingLog, readLog, report, valid, askReplay, replay }
 }

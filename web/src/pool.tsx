@@ -7,15 +7,16 @@ import { BacktestView, DecisionMap, MarginalView, Outcomes } from './results'
 import type { Scenario, View } from './types'
 import { EXAMPLE, type Engine } from './useEngine'
 import { Verdict } from './verdict'
+import { Watch } from './watch'
 
-export const TABS = [['overview', 'Overview'], ['compare', 'Compare'], ['history', 'History'], ['receipts', 'Receipts'], ['report', 'Report']] as const
+export const TABS = [['overview', 'Overview'], ['watch', 'Watch'], ['compare', 'Compare'], ['history', 'History'], ['receipts', 'Receipts'], ['report', 'Report']] as const
 export type Tab = (typeof TABS)[number][0]
 interface Session { open: boolean; chooseLog(file: File): void; reuseLog(): void }
 
-export function PoolPage({ pool, tab, store, engine, session, demand, setDemand }: {
-  pool: Pool; tab: Tab; store: Pools; engine: Engine; session: Session; demand: string; setDemand: (d: string) => void
+export function PoolPage({ pool, story, tab, store, engine, session, demand, setDemand }: {
+  pool: Pool; story: { story: string; watch: string } | null; tab: Tab; store: Pools; engine: Engine; session: Session; demand: string; setDemand: (d: string) => void
 }) {
-  const [inputs, setInputs] = useState(() => innerWidth >= 1200)
+  const [inputs, setInputs] = useState(() => innerWidth >= 1200 && tab !== 'watch')
   const [explore, setExplore] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [fileProblem, setFileProblem] = useState('')
@@ -60,6 +61,7 @@ export function PoolPage({ pool, tab, store, engine, session, demand, setDemand 
         <nav className="tabs" aria-label="Pool">
           {TABS.map(([id, name]) => <a key={id} href={`#pool/${pool.id}/${id}`} aria-current={tab === id ? 'page' : undefined}>{name}{id === 'history' && runs.length > 0 && <small>{runs.length}</small>}</a>)}
         </nav>
+        {story && (tab === 'watch' || tab === 'overview') && <p className="story">{story.story} {tab === 'watch' && story.watch} <small>Made-up data.</small></p>}
         {lost && <div className="empty">
           <p>This pool uses a job log that is not in this browser. Backups leave logs out, so choose the file again to run it.</p>
           <label className="button">Choose job log<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) session.chooseLog(f) }} /></label>
@@ -121,6 +123,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
   const { scenario } = pool
   const k = gridIndex(view, scenario.v)
   const s = view.scenarios.find((x) => x.name === demand) ?? view.scenarios.find((x) => x.multiplier === 1) ?? view.scenarios[0]
+  const today = view.scenarios.find((x) => x.multiplier === 1)
   const colorsBefore = useRef<Record<string, number>>({})
   const colors = useMemo(() => (colorsBefore.current = assignColors(colorsBefore.current, view.options)), [view.options])
   const dollars = view.advice !== 'none' || explore
@@ -158,6 +161,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
           </section>
         </>}
       </>}
+      {tab === 'watch' && <Watch engine={engine} view={view} best={today?.cells[k].best ?? null} />}
       {tab === 'compare' && (dollars ? <>
         <div className="field at">
           <label htmlFor="at">Future demand</label>

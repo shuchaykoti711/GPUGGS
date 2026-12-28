@@ -66,5 +66,12 @@ Readings chosen where the spec left room, newest section last.
 - The raw log is stored with its pool, since the app must read it again after a reload. User names in it are only hashed in memory. It is deleted with the pool and left out of backups.
 - Simulations are saved after every batch of 10 replicates, so leaving a pool early loses little. They are reused only by the engine build that made them.
 
+## Examples and replay
+- The owner asked for examples a person without data or GPU knowledge can watch. Inputs are in `web/examples.json`, results are made by `web/scripts/precompute.py`, and a test compares them with the engine.
+- The replay shows replicate 0 at today's demand, in the scored week whose average wait is closest to the average of all weeks. A pool asked for 100% or more has no such week, so it is shown from empty.
+- Which GPU a job gets is chosen by the app, lowest free one first. GPUs are identical in the engine.
+- The replay leaves out induced demand.
+- The link "Don't have any data?" is the one question in the interface, at the owner's request.
+
 ## Repository
 - There is no README, at the owner's request. Usage is in docs/usage.md.

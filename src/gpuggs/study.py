@@ -14,7 +14,7 @@ from typing import NamedTuple
 
 from .demand import HOUR, WEEK, bootstrap_weeks, layered, scale, speed_up
 from .economics import MONTH_HOURS, Option, best_by_net_benefit, carries, max_regret, net_benefit
-from .engine import Overflow, simulate
+from .engine import Overflow, Result, simulate
 from .job import Job
 from .metrics import percentile
 from .scenario import Scenario
@@ -140,16 +140,18 @@ class Study:
             self._scaled = ((r, demand, faster), jobs)
         return self._scaled[1]
 
+    def play(self, physics: tuple, jobs: list[Job]) -> Result:
+        """Run jobs through the pool as the option changes it."""
+        s = self.scenario
+        return simulate(jobs, s.gpus + (physics[1] if physics[0] == "buy" else 0), "easy" if physics[0] == "reschedule" else s.policy,
+                        Overflow(physics[1] * HOUR, s.cloud.provision) if physics[0] == "rent" else None)
+
     def outcome(self, physics: tuple, demand: float, r: int) -> Outcome:
         """Totals for one replicate, simulated once and remembered."""
         demand = round(demand, 6)
         key = (physics, demand, r)
         if key not in self.outcomes:
-            s = self.scenario
-            result = simulate(self._jobs(physics, demand, r), s.gpus + (physics[1] if physics[0] == "buy" else 0),
-                              "easy" if physics[0] == "reschedule" else s.policy,
-                              Overflow(physics[1] * HOUR, s.cloud.provision) if physics[0] == "rent" else None)
-            self.outcomes[key] = self._total(result)
+            self.outcomes[key] = self._total(self.play(physics, self._jobs(physics, demand, r)))
             self.simulations += 1
         return self.outcomes[key]
 

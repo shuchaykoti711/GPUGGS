@@ -1,0 +1,54 @@
+[
+  {
+    "id": "example-quiet",
+    "story": "Five researchers share 8 GPUs that sit idle most of the week. Somebody wants to buy more.",
+    "watch": "Most blocks stay dark and almost nobody lines up, so another GPU would sit idle too.",
+    "scenario": {
+      "name": "Quiet lab",
+      "workload": {"load": 0.35, "median_runtime_h": 1.5, "sigma": 1.2, "max_runtime_h": 48, "users": 5},
+      "options": [{"kind": "keep"}, {"kind": "buy", "add_gpus": 1}, {"kind": "buy", "add_gpus": 2}, {"kind": "rent", "max_wait_h": 4}]
+    }
+  },
+  {
+    "id": "example-class",
+    "story": "Forty students run short homework jobs on 4 GPUs. Each job needs one GPU, and the class sends in work all day.",
+    "watch": "The line comes in bursts. One extra GPU is enough to clear most of it.",
+    "scenario": {
+      "name": "University class",
+      "workload": {"load": 0.9, "median_runtime_h": 0.75, "sigma": 0.8, "max_runtime_h": 8, "users": 40, "gpu_mix": [[1, 1]]},
+      "pool": {"gpus": 4, "policy": "easy"},
+      "options": [{"kind": "keep"}, {"kind": "buy", "add_gpus": 1}, {"kind": "buy", "add_gpus": 2}, {"kind": "rent", "max_wait_h": 4}]
+    }
+  },
+  {
+    "id": "example-jam",
+    "story": "A team shares 16 GPUs and runs jobs strictly in the order they arrive. One in twenty needs all 16 at once.",
+    "watch": "GPUs sit free while small jobs are stuck behind a big one. On the other side, small jobs slip into the gaps.",
+    "scenario": {
+      "name": "Traffic jam",
+      "workload": {"load": 0.45, "median_runtime_h": 3, "sigma": 1, "max_runtime_h": 24, "users": 12, "gpu_mix": [[1, 0.75], [4, 0.2], [16, 0.05]]},
+      "pool": {"gpus": 16, "policy": "fcfs"},
+      "options": [{"kind": "keep"}, {"kind": "reschedule"}, {"kind": "buy", "add_gpus": 2}, {"kind": "buy", "add_gpus": 4}, {"kind": "rent", "max_wait_h": 24}]
+    }
+  },
+  {
+    "id": "example-startup",
+    "story": "A growing startup sends its 8 GPUs more work than they can finish.",
+    "watch": "The line starts empty and keeps growing. No amount of patience fixes it.",
+    "scenario": {
+      "name": "Overloaded startup",
+      "workload": {"load": 1.15, "median_runtime_h": 2, "sigma": 1.5, "users": 9}
+    }
+  },
+  {
+    "id": "example-studio",
+    "story": "An animation studio renders film scenes on 24 GPUs. An artist who waits is expensive, so an hour is worth $5.",
+    "watch": "Many jobs take 4 GPUs. Faster rendering code empties the line without a single new GPU.",
+    "scenario": {
+      "name": "Animation studio",
+      "workload": {"load": 0.85, "median_runtime_h": 3, "sigma": 0.6, "max_runtime_h": 12, "users": 25, "gpu_mix": [[1, 0.4], [4, 0.6]]},
+      "pool": {"gpus": 24, "policy": "easy"},
+      "v": 5
+    }
+  }
+]

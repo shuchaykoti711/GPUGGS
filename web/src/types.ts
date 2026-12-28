@@ -79,11 +79,16 @@ export interface View {
   policy_information: string; first_batch: number; simulations: number
 }
 
+/** src/gpuggs/replay.py: number, submitted, left the queue, started, ended, GPUs, in cloud. Null is after the week. */
+export interface ReplayPool { id: string; gpus: number; jobs: [number, number | null, number | null, number | null, number | null, number, number][] }
+export interface Replay { hours: number; crowded: boolean; pools: ReplayPool[] }
+
 export type ToWorker =
   | { type: 'init'; base: string; wheel: string; outcomes: string; example: string }
   | { type: 'scenario'; id: number; scenario: string; marginal: number | null; saved: { scenario: string; results: string } | null }
   | { type: 'log'; id: number; file: File }
   | { type: 'close' }
+  | { type: 'replay'; id: number; options: string[] }
   | { type: 'report'; format: 'html' | 'md' }
 
 export type FromWorker =
@@ -91,6 +96,7 @@ export type FromWorker =
   | { type: 'failed'; message: string }
   | { type: 'log'; id: number; info: LogInfo }
   | { type: 'report'; format: 'html' | 'md'; text: string }
+  | { type: 'replay'; id: number; text: string }
   | { type: 'invalid'; id: number; message: string }
   | { type: 'view'; id: number; view: View }
   | { type: 'progress'; id: number; fraction: number; running: boolean }

@@ -93,6 +93,10 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     if (session) post({ type: 'report', format: data.format, text: session.report(data.format) })
     return
   }
+  if (data.type === 'replay') {
+    if (session && current === data.id) post({ type: 'replay', id: data.id, text: session.replay(JSON.stringify(data.options)) })
+    return
+  }
   if (data.type === 'close') {
     current = lastLog = -1
     await ready.catch(() => {})

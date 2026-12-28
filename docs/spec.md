@@ -93,11 +93,15 @@ Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the 
 
 The app is a workspace of saved GPU pools. A sidebar lists them on every page (phones use the list on the opening page). Interface text is short. The page is in the address, so Back and reload work.
 
-**Pools (opening page).** Every pool with its best option, monthly gain and date, then recent results, and the data section with backup and restore. Until the first pool is added it also shows the pug, what the app is for, and a short How it works that links to the full method.
+**Pools (opening page).** Every pool with its best option, monthly gain and date, then recent results, and the data section with backup and restore. Until the person adds a pool of their own it also shows the pug, what the app is for, what to do in three steps, the examples, and a short How it works that links to the full method.
 
 **New pool.** An ordinary form: name, GPUs, jobs (described, or a log file), value of an hour. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load.
 
-**One pool.** Editable name, Duplicate, Delete (two steps), and inputs in a panel on the right (a drawer on small screens). Tabs: Overview (1, 2 and what would change it), Compare (3 and 4), History, Receipts (5 and limits) and Report.
+**One pool.** Editable name, Duplicate, Delete (two steps), and inputs in a panel on the right (a drawer on small screens). Tabs: Overview (1, 2 and what would change it), Watch, Compare (3 and 4), History, Receipts (5 and limits) and Report.
+
+**Watch.** One simulated week played back, the current pool beside one option with the same jobs. Each block is a GPU. It shows who is waiting and the hours spent waiting so far. Play, pause, speed and a slider. The jobs and starts come from the engine (`src/gpuggs/replay.py`).
+
+**Examples.** Six made-up pools with a plain story, reachable from the opening page and the new pool form. They open on Watch with finished results. A made-up job log can be loaded to try the import.
 
 **History.** Each finished result with the inputs that changed, a note, and a button to go back to those inputs. Trying several values of an hour in a row makes one entry.
 

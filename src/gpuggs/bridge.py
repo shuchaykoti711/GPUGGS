@@ -10,6 +10,7 @@ from typing import NamedTuple
 from .demand import MIN_WEEKS
 from .importer import ImportProblem, RawLog, prepare, read_log
 from .reliability import EXAMPLE, grade
+from .replay import replay
 from .report import render
 from .scenario import DEFAULT, Scenario, ScenarioError, parse
 from .study import FIRST_BATCH, Log, Outcome, Study
@@ -121,6 +122,10 @@ class Session:
 
     def view(self) -> str:
         return json.dumps(view(self.study, self.checked), allow_nan=False)
+
+    def replay(self, ids: str) -> str:
+        """One week of jobs under each named option."""
+        return json.dumps(replay(self.study, json.loads(ids)))
 
     def report(self, form: str) -> str:
         """The results so far as html or md."""
