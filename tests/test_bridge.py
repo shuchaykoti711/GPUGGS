@@ -165,7 +165,19 @@ def test_induced_demand_shows_nothing_until_it_is_solved():
     assert v["replicates"] == 2 and any(r["response"] > 1 for r in v["scenarios"][1]["options"])
 
 
-@pytest.mark.parametrize("old,new", [("[1, 0.7]", "[Infinity, 0.7]"), ("[1, 0.7]", "[1, NaN]"), ('"seed"', '"note": 1e400, "seed"')])
-def test_numbers_that_are_not_finite_are_refused(old, new):
+@pytest.mark.parametrize("old,new,words", [("[1, 0.7]", "[Infinity, 0.7]", "workload"), ('"gpus": 8', '"gpus": NaN', "pool.gpus"),
+                                           ('"seed"', '"note": 1e400, "seed"', "finite")])
+def test_numbers_that_are_not_finite_are_refused(old, new, words):
     raw = json.dumps(DEFAULT).replace(old, new)
-    assert "finite" in json.loads(Session().set_scenario(raw))["error"]
+    assert words in json.loads(Session().set_scenario(raw))["error"]
+
+
+def test_results_are_settled_only_when_nothing_is_still_to_come():
+    s = Session()
+    raw = json.loads(tiny()) | {"demand": [{"name": "x3", "multiplier": 3}]}
+    s.set_scenario(json.dumps(raw))                       # only renting can carry this, and it is not simulated yet
+    assert not json.loads(s.view())["settled"]
+    finish(s, 1)
+    assert json.loads(s.view())["settled"]
+    s.set_scenario(json.dumps(raw | {"options": raw["options"][:2]}))
+    assert json.loads(s.view())["settled"]                # nothing to simulate at all

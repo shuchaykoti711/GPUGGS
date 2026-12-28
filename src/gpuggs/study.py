@@ -344,7 +344,8 @@ class Study:
                               "margin": value[best][0] - value[second][0] if second else None})
             scenarios.append({"name": d.name, "multiplier": d.multiplier, "overloaded": overloaded, "options": rows, "cells": cells})
         return {"options": [{"id": i, "kind": o.kind} for i, o in zip(ids, s.options)], "v_grid": list(s.v_grid), "v": s.v,
-                "replicates": ready, "replicates_planned": s.replicates, "gpu_month": s.gpu_month,
+                "replicates": ready, "settled": ready > 0 or not self._cells(None),
+                "replicates_planned": s.replicates, "gpu_month": s.gpu_month,
                 "scenarios": scenarios, "safest": self._safest(scenarios, ids),
                 "answer": [answer_line(scenarios, k) for k in range(len(s.v_grid))],
                 "changes": [what_would_change(s, scenarios, k) for k in range(len(s.v_grid))],

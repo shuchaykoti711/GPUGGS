@@ -49,9 +49,8 @@ export function useEngine(): Engine {
       if (data.type === 'progress') { setRunning(data.running); setFraction(data.fraction) }
       if (data.type === 'view') {
         setInvalid('')
-        const settled = data.view.replicates > 0 || data.view.scenarios.every((s) => s.options.every((o) => !o.carries))
+        const { settled, reliability, quality, advice, limits } = data.view
         setStale(!settled)
-        const { reliability, quality, advice, limits } = data.view
         // The grade is known before any simulation, so it never lags behind the inputs.
         setView((old) => (settled ? data.view : { ...old, reliability, quality, advice, limits }))
       }

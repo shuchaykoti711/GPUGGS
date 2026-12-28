@@ -128,7 +128,7 @@ def _guard(where, build):
         return build()
     except ScenarioError:
         raise
-    except (TypeError, ValueError) as error:
+    except (TypeError, ValueError, OverflowError) as error:
         raise ScenarioError(f"{where}: {error}") from None
 
 
@@ -162,10 +162,6 @@ def _option(f: _Fields) -> Option:
 
 
 def parse(data: dict) -> Scenario:
-    try:
-        json.dumps(data, allow_nan=False)
-    except ValueError:
-        raise ScenarioError("every number must be finite") from None
     f = _Fields(data, "")
     version = f.number("schema_version", 0, 1e9)
     if version != SCHEMA_VERSION:
@@ -200,6 +196,10 @@ def parse(data: dict) -> Scenario:
     work = f.part("workload")
     workload = _workload(work, gpus)
     partition = work.text("partition") if workload is None and work.data.get("partition") is not None else None
+    try:
+        json.dumps(data, allow_nan=False)
+    except ValueError:
+        raise ScenarioError("every number must be finite") from None
     return Scenario(
         name=f.text("name"), seed=f.number("seed", 0, 1e9, whole=True), replicates=f.number("replicates", 1, 200, whole=True),
         workload=workload, partition=partition, gpus=gpus, policy=policy, gpu_month=gpu_month, rate=rate, years=years,

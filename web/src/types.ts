@@ -67,7 +67,7 @@ export type LogInfo =
 
 export interface View {
   options: { id: string; kind: OptionInput['kind'] }[]
-  v_grid: number[]; v: number; replicates: number; replicates_planned: number; gpu_month: number
+  v_grid: number[]; v: number; replicates: number; replicates_planned: number; settled: boolean; gpu_month: number
   scenarios: DemandView[]
   safest: { v: number; id: string | null; max_regret: number | null; regrets: Record<string, number> }[]
   answer: string[]; changes: string[][]
