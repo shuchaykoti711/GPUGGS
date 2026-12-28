@@ -5,6 +5,7 @@ import pytest
 from logs import csv_text, history, slurm
 
 from gpuggs.bridge import SYNTHETIC, Session, default_scenario, dump, undump, view
+from gpuggs.modelchoice import EXAMPLE
 from gpuggs.scenario import DEFAULT, parse
 from gpuggs.study import Study
 
@@ -204,3 +205,15 @@ def test_a_forgotten_log_is_not_used_by_the_next_pool():
     assert json.loads(s.set_scenario(imported))["error"] is None
     s.forget_log()
     assert "import a job log first" in json.loads(s.set_scenario(imported))["error"]
+
+
+def test_the_shipped_model_comparison_is_current():
+    shipped = json.loads((SHIPPED / "models.json").read_text())
+    assert shipped["inputs"] == json.loads(json.dumps(EXAMPLE))
+    assert json.loads(Session().choose(json.dumps(EXAMPLE))) == {"error": None, "result": shipped["result"]}
+
+
+def test_model_comparison_problems_come_back_as_text():
+    assert "Enter 1 to 6 models" in json.loads(Session().choose(json.dumps(EXAMPLE | {"models": []})))["error"]
+    got = json.loads(Session().summaries(json.dumps([{"name": "a.json", "text": "x"}])))
+    assert got["problems"] == [{"file": "a.json", "message": "This file is not valid JSON."}]

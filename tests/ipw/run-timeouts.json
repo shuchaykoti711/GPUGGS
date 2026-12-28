@@ -1,0 +1,365 @@
+{
+  "generated_at": 1798496322.8492858,
+  "config": {
+    "agent": "react",
+    "model": "slow-model",
+    "dataset": "hle",
+    "max_queries": null,
+    "concurrency": 1
+  },
+  "totals": {
+    "queries": 40,
+    "completed": 32,
+    "resolved": 24,
+    "unresolved": 8,
+    "unscorable": 8,
+    "turns": 40,
+    "tool_calls": 0,
+    "input_tokens": 36000,
+    "output_tokens": 16000,
+    "total_tokens": 52000,
+    "wall_clock_s": 12000.0,
+    "gpu_energy_joules": 1600000.0,
+    "judge_gpu_energy_joules": null,
+    "total_task_gpu_energy_joules": 1600000.0,
+    "cpu_energy_joules": 160000.0,
+    "judge_cpu_energy_joules": null,
+    "cost_usd": 2.8000000000000003,
+    "accuracy": 0.75
+  },
+  "efficiency": {
+    "accuracy": 0.75,
+    "total_gpu_energy_joules": 1600000.0,
+    "total_cpu_energy_joules": 160000.0,
+    "avg_gpu_power_watts": null,
+    "avg_cpu_power_watts": null,
+    "ipj": 4.6875e-07,
+    "ipw": null
+  },
+  "averages": {
+    "turns_per_query": 1.0,
+    "wall_clock_per_query_s": 300.0,
+    "gpu_energy_per_query_joules": 40000.0
+  },
+  "statistics": {
+    "wall_clock_s": {
+      "avg": 300.0,
+      "median": 300.0,
+      "min": 300.0,
+      "max": 300.0,
+      "std": 0.0
+    },
+    "gpu_energy_joules": {
+      "avg": 40000.0,
+      "median": 40000.0,
+      "min": 40000.0,
+      "max": 40000.0,
+      "std": 0.0
+    },
+    "judge_gpu_energy_joules": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "total_task_gpu_energy_joules": {
+      "avg": 40000.0,
+      "median": 40000.0,
+      "min": 40000.0,
+      "max": 40000.0,
+      "std": 0.0
+    },
+    "cpu_energy_joules": {
+      "avg": 4000.0,
+      "median": 4000.0,
+      "min": 4000.0,
+      "max": 4000.0,
+      "std": 0.0
+    },
+    "judge_cpu_energy_joules": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "total_task_cpu_energy_joules": {
+      "avg": 4000.0,
+      "median": 4000.0,
+      "min": 4000.0,
+      "max": 4000.0,
+      "std": 0.0
+    },
+    "gpu_power_watts": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "judge_gpu_power_watts": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "cpu_power_watts": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "judge_cpu_power_watts": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "judge_wall_clock_s": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "input_tokens": {
+      "avg": 900.0,
+      "median": 900.0,
+      "min": 900.0,
+      "max": 900.0,
+      "std": 0.0
+    },
+    "output_tokens": {
+      "avg": 400.0,
+      "median": 400.0,
+      "min": 400.0,
+      "max": 400.0,
+      "std": 0.0
+    },
+    "total_tokens": {
+      "avg": 1300.0,
+      "median": 1300.0,
+      "min": 1300.0,
+      "max": 1300.0,
+      "std": 0.0
+    },
+    "throughput_tokens_per_sec": {
+      "avg": 1.3333333333333333,
+      "median": 1.3333333333333333,
+      "min": 1.3333333333333333,
+      "max": 1.3333333333333333,
+      "std": 0.0
+    },
+    "energy_per_token_joules": {
+      "avg": 100.0,
+      "median": 100.0,
+      "min": 100.0,
+      "max": 100.0,
+      "std": 0.0
+    },
+    "cost_usd": {
+      "avg": 0.07,
+      "median": 0.07,
+      "min": 0.07,
+      "max": 0.07,
+      "std": 0.0
+    },
+    "turns": {
+      "avg": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "max": 1.0,
+      "std": 0.0
+    },
+    "tool_calls": {
+      "avg": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "std": 0.0
+    },
+    "mbu_avg_pct": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    }
+  },
+  "normalized_statistics": {
+    "wall_clock_s": {
+      "avg": 300.0,
+      "median": 300.0,
+      "min": 300.0,
+      "max": 300.0,
+      "std": 0.0
+    },
+    "gpu_energy_joules": {
+      "avg": 40000.0,
+      "median": 40000.0,
+      "min": 40000.0,
+      "max": 40000.0,
+      "std": 0.0
+    },
+    "judge_gpu_energy_joules": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "total_task_gpu_energy_joules": {
+      "avg": 40000.0,
+      "median": 40000.0,
+      "min": 40000.0,
+      "max": 40000.0,
+      "std": 0.0
+    },
+    "cpu_energy_joules": {
+      "avg": 4000.0,
+      "median": 4000.0,
+      "min": 4000.0,
+      "max": 4000.0,
+      "std": 0.0
+    },
+    "judge_cpu_energy_joules": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "total_task_cpu_energy_joules": {
+      "avg": 4000.0,
+      "median": 4000.0,
+      "min": 4000.0,
+      "max": 4000.0,
+      "std": 0.0
+    },
+    "gpu_power_watts": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "judge_gpu_power_watts": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "cpu_power_watts": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "judge_cpu_power_watts": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "judge_wall_clock_s": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "input_tokens": {
+      "avg": 900.0,
+      "median": 900.0,
+      "min": 900.0,
+      "max": 900.0,
+      "std": 0.0
+    },
+    "output_tokens": {
+      "avg": 400.0,
+      "median": 400.0,
+      "min": 400.0,
+      "max": 400.0,
+      "std": 0.0
+    },
+    "total_tokens": {
+      "avg": 1300.0,
+      "median": 1300.0,
+      "min": 1300.0,
+      "max": 1300.0,
+      "std": 0.0
+    },
+    "throughput_tokens_per_sec": {
+      "avg": 1.3333333333333333,
+      "median": 1.3333333333333333,
+      "min": 1.3333333333333333,
+      "max": 1.3333333333333333,
+      "std": 0.0
+    },
+    "energy_per_token_joules": {
+      "avg": 100.0,
+      "median": 100.0,
+      "min": 100.0,
+      "max": 100.0,
+      "std": 0.0
+    },
+    "cost_usd": {
+      "avg": 0.07,
+      "median": 0.07,
+      "min": 0.07,
+      "max": 0.07,
+      "std": 0.0
+    },
+    "turns": {
+      "avg": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "max": 1.0,
+      "std": 0.0
+    },
+    "tool_calls": {
+      "avg": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "std": 0.0
+    },
+    "mbu_avg_pct": {
+      "avg": null,
+      "median": null,
+      "min": null,
+      "max": null,
+      "std": null
+    },
+    "_description": "Statistics recomputed after removing the top 5% and bottom 5% of queries by wall_clock_s",
+    "_outliers_removed": {
+      "top_pct": 5,
+      "bottom_pct": 5,
+      "queries_before": 40,
+      "queries_after": 36
+    }
+  },
+  "normalized_efficiency": {
+    "accuracy": 0.7333333333333333,
+    "total_gpu_energy_joules": 1440000.0,
+    "total_cpu_energy_joules": 144000.0,
+    "avg_gpu_power_watts": null,
+    "avg_cpu_power_watts": null,
+    "ipj": 5.092592592592593e-07,
+    "ipw": null,
+    "_description": "Efficiency recomputed on the trimmed query set",
+    "_outliers_removed": {
+      "top_pct": 5,
+      "bottom_pct": 5,
+      "queries_before": 40,
+      "queries_after": 36
+    }
+  }
+}

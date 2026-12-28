@@ -1,0 +1,19 @@
+{
+  "model": "small-model",
+  "profiler_config": {
+    "model": "small-model",
+    "dataset_id": "ipw",
+    "max_concurrency": 1
+  },
+  "dataset": "ipw",
+  "dataset_name": "IPW",
+  "hardware_label": "H100",
+  "generated_at": 1798496322.8,
+  "total_queries": 120,
+  "system_info": null,
+  "gpu_info": null,
+  "output_dir": "runs/profile",
+  "versions": {},
+  "client_info": null,
+  "telemetry_coverage": {}
+}

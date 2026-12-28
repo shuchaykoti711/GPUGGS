@@ -9,6 +9,8 @@ from typing import NamedTuple
 
 from .demand import MIN_WEEKS
 from .importer import ImportProblem, RawLog, prepare, read_log
+from .ipw import read_summaries
+from .modelchoice import ChoiceError, analyze
 from .reliability import EXAMPLE, grade
 from .replay import replay
 from .report import render
@@ -127,9 +129,23 @@ class Session:
         """One week of jobs under each named option."""
         return json.dumps(replay(self.study, json.loads(ids)))
 
+    def choose(self, text: str) -> str:
+        return choose(text)
+
+    def summaries(self, text: str) -> str:
+        return json.dumps(read_summaries(json.loads(text)))
+
     def report(self, form: str) -> str:
         """The results so far as html or md."""
         return render(self.study.scenario, view(self.study, self.checked), form)
+
+
+def choose(text: str) -> str:
+    """Which model to use, for the page that compares models."""
+    try:
+        return json.dumps({"error": None, "result": analyze(json.loads(text))})
+    except ChoiceError as error:
+        return json.dumps({"error": str(error)})
 
 
 def advice(reliability: dict, weeks: int | None) -> str:
