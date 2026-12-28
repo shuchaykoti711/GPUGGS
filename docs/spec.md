@@ -107,7 +107,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 
 **Storage.** Pools, results, history and job logs are saved in the browser's own database (IndexedDB) as they change. Nothing is sent anywhere, and a content security policy stops the page from connecting to other sites. A saved pool opens with its results and does not simulate again. Deleting a pool deletes everything stored for it. A backup file holds pools and history, never job logs.
 
-1. **Answer line.** One sentence, such as "At today's demand, speeding up code pays best. At +25%, renting after a 4 hour wait takes over." Built from results, with the reliability badge beside it.
+1. **Answer line.** One sentence, such as "At today's demand, speeding up code pays best. At +25%, renting after a 4 hour wait takes over." Built from results, with the reliability badge beside it. When faster code is best today, the headline states the hours and speedup it assumes, links to the input, and names the best option that needs no speedup. The report does the same.
 2. **Decision map.** Demand on one axis, v on the other, cells labeled and colored by best option. Neighboring cells with the same answer join into one region, named once. Demand the current pool cannot carry is marked "pool full". Clicking a cell selects it for the views below. The safest option is stated under the map.
 3. **Outcomes** for the selected cell: every option with cash, wait, expected net benefit, chance it pays off, 10th percentile. A chart shows the spread across replicates.
 4. **Marginal GPUs.** Net benefit of each added GPU over the previous one, 1 to 8.

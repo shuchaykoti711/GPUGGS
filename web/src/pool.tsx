@@ -39,6 +39,17 @@ export function PoolPage({ pool, story, tab, store, engine, session, demand, set
     if (!file) return
     try { change({ ...complete(readScenario(await file.text()), EXAMPLE), name: scenario.name }); setFileProblem('') } catch (e) { setFileProblem((e as Error).message) }
   }
+  /** Open the inputs at the options, where the assumed speedup is. */
+  const editOptions = () => {
+    setInputs(true)
+    setTimeout(() => {
+      const group = document.querySelector<HTMLDetailsElement>('#options')
+      if (!group) return
+      group.open = true
+      group.scrollIntoView({ block: 'start' })
+      ;(group.querySelector<HTMLElement>('[data-kind="optimize"] input') ?? group.querySelector('summary'))?.focus()
+    })
+  }
   const copy = async () => { location.hash = `#pool/${await store.duplicate(pool.id)}` }
 
   return (
@@ -71,7 +82,7 @@ export function PoolPage({ pool, story, tab, store, engine, session, demand, set
         {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so nothing new can be simulated. Saved results still open. Reload the page to try again. ({engine.failure})</p>}
         {tab === 'history' ? <History runs={runs} current={scenario} store={store} restore={(s) => change({ ...s, name: scenario.name })} />
           : !session.open ? null
-            : view ? <Results tab={tab} pool={pool} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} />
+            : view ? <Results tab={tab} pool={pool} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} editOptions={editOptions} />
               : !lost && !engine.invalid && status !== 'failed' && <FirstRun engine={engine} />}
       </main>
 
@@ -116,9 +127,9 @@ function FirstRun({ engine: e }: { engine: Engine }) {
   )
 }
 
-function Results({ tab, pool, view, engine, explore, setExplore, demand, setDemand, change }: {
+function Results({ tab, pool, view, engine, explore, setExplore, demand, setDemand, change, editOptions }: {
   tab: Tab; pool: Pool; view: View; engine: Engine; explore: boolean; setExplore: (x: boolean) => void
-  demand: string; setDemand: (d: string) => void; change: (s: Scenario) => void
+  demand: string; setDemand: (d: string) => void; change: (s: Scenario) => void; editOptions: () => void
 }) {
   const { scenario } = pool
   const k = gridIndex(view, scenario.v)
@@ -133,7 +144,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
     <div className={old ? 'results stale' : 'results'} aria-busy={old}>
       {tab === 'overview' && <>
         <div className="answer">
-          {view.advice === 'full' ? <Verdict view={view} k={k} />
+          {view.advice === 'full' ? <Verdict view={view} k={k} edit={editOptions} />
             : <h1>{view.advice === 'results' ? 'Rough match only' : 'No dollar advice for this log'}</h1>}
           <p className="line">
             {view.advice === 'full' ? view.answer[k]
@@ -214,6 +225,7 @@ function History({ runs, current, store, restore }: { runs: Run[]; current: Scen
             <time dateTime={new Date(r.at).toISOString()}>{when(r.at)}</time>
             <div>
               <h2>{headline(x)}</h2>
+              {x.advice === 'full' && x.assumes && <p className="note">{x.assumes}</p>}
               {x.advice === 'full' && x.move && <p>
                 {x.overloaded ? `Adds ${money(x.cash!)} a month in cost, with a ${hours(x.wait!)} average wait.`
                   : x.net ? `${money(x.net)} a month better off. The wait goes from ${hours(x.waitNow!)} to ${hours(x.wait!)}.` : `The average wait stays at ${hours(x.waitNow!)}.`}

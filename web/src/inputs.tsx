@@ -37,8 +37,8 @@ export function NumberField({ label, unit, value, min, max, step = 'any', whole,
   )
 }
 
-function Group({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
-  return <details className="group" open={open}><summary>{title}</summary><div className="fields">{children}</div></details>
+function Group({ title, open, id, children }: { title: string; open?: boolean; id?: string; children: ReactNode }) {
+  return <details className="group" id={id} open={open}><summary>{title}</summary><div className="fields">{children}</div></details>
 }
 
 const ADD: { label: string; make: OptionInput }[] = [
@@ -107,10 +107,10 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
         <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={s.v} min={0} max={1e6} onChange={(v) => change({ ...s, v })} />
       </Group>
 
-      <Group title="Options to compare">
+      <Group title="Options to compare" id="options">
         <ul className="options">
           {s.options.map((o, i) => o.kind === 'keep' ? null : (
-            <li key={i}>
+            <li key={i} data-kind={o.kind}>
               <div className="fields">
                 {o.kind === 'buy' && <NumberField label="Buy" unit="GPUs" value={o.add_gpus} min={1} max={512} whole onChange={(x) => setOption(i, { add_gpus: x })} />}
                 {o.kind === 'rent' && <NumberField label="Rent cloud after waiting" unit="hours" value={o.max_wait_h} min={0} max={10000} onChange={(x) => setOption(i, { max_wait_h: x })} />}

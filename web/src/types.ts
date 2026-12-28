@@ -71,6 +71,8 @@ export interface View {
   scenarios: DemandView[]
   safest: { v: number; id: string | null; max_regret: number | null; regrets: Record<string, number> }[]
   answer: string[]; changes: string[][]
+  /** What the best option today takes for granted, when it is faster code. */
+  speedup: ({ if: string; without: string } | null)[]
   marginal: Record<string, Marginal[]>
   reliability: Reliability; quality: Quality | null
   /** full: headline. results: dollars, no headline. none: no dollars unless the person asks to explore. */

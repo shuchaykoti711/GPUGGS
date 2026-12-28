@@ -55,6 +55,15 @@ def test_both_formats_have_everything(example):
             assert part in text, part
 
 
+def test_a_speedup_is_named_as_an_assumption(example):
+    s, view, html, md = example
+    note = view["speedup"][view["v_grid"].index(1)]
+    assert note["if"] == "Only if 80 hours of work makes every job 1.2x faster."
+    assert note["without"].startswith("Without a speedup, ") and "1.2x" not in note["without"]
+    for text in (html, md):
+        assert text.index(note["if"]) < text.index("Reliability") and note["without"].split(",")[0] in text
+
+
 def test_html_is_self_contained(example):
     tags = Tags(example[2])
     assert example[2].startswith("<!doctype html>") and "script" not in tags.tags and not tags.links

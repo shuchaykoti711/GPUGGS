@@ -2,15 +2,17 @@ import { hours, money, move } from './format'
 import type { View } from './types'
 
 /** The best option at today's demand, with what it gains, costs and does to the wait. */
-export function Verdict({ view, k }: { view: View; k: number }) {
+export function Verdict({ view, k, edit }: { view: View; k: number; edit: () => void }) {
   const today = view.scenarios.find((s) => s.multiplier === 1)
   if (!today) return null
   const keep = today.options[0]
   const best = today.options.find((o) => o.id === today.cells[k].best)
   if (!best) return <h1>Nothing here handles today's load</h1>
+  const note = view.speedup?.[k]
   return (
     <>
       <h1>{move(best)}</h1>
+      {note && <p className="assumes">{note.if} <button className="link" onClick={edit}>Edit this assumption</button></p>}
       {best.kind !== 'keep' && (
         <p className="sum">
           {today.overloaded
@@ -18,6 +20,7 @@ export function Verdict({ view, k }: { view: View; k: number }) {
             : <><b>{money(best.by_v[k].net!)}</b> a month better off, after <b>{money(best.cash!)}</b> in added cost. The average wait goes from <b>{hours(keep.wait_h!)}</b> to <b>{hours(best.wait_h!)}</b>.</>}
         </p>
       )}
+      {note && <p className="without">{note.without}</p>}
     </>
   )
 }

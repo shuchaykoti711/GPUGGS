@@ -63,7 +63,7 @@ export function Home({ store }: { store: Pools }) {
                 <li key={p.id}>
                   <a href={`#pool/${p.id}`}>
                     <span className="who"><b>{p.scenario.name}</b><small>{p.scenario.pool.gpus} GPUs, {w.kind === 'synthetic' ? `${percent(w.load)} busy` : p.logName ?? 'job log'}</small></span>
-                    <span className="does">{headline(x)}</span>
+                    <span className="does">{headline(x)}{x?.advice === 'full' && x.assumes && <small>{x.assumes}</small>}</span>
                     <span className="gain">{x?.advice === 'full' && x.net !== null && x.net > 0 ? <>{money(x.net)}<small>gain a month</small></> : x?.advice === 'full' && x.overloaded && x.cash !== null ? <>{money(x.cash)}<small>added cost a month</small></> : null}</span>
                     <small className="at-time">{p.updated ? when(p.updated) : 'Example'}</small>
                   </a>

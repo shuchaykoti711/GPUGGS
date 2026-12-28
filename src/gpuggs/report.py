@@ -72,7 +72,9 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
     answer = {"full": view["answer"][k],
               "results": "The engine reproduces this pool only roughly, so there is no headline recommendation.",
               "none": "This log does not support dollar advice."}[view["advice"]]
-    out = [("h1", f"G-PUGGs report: {s.name}"), ("p", PURPOSE), ("answer", answer),
+    note = view["speedup"][k] if view["advice"] == "full" else None
+    assumed = [("p", f"{note['if']} That speedup is an input, not something G-PUGGs measured. {note['without']}")] if note else []
+    out = [("h1", f"G-PUGGs report: {s.name}"), ("p", PURPOSE), ("answer", answer), *assumed,
            ("h2", "Reliability"), ("p", f"{grade['label']}. {grade['reason']}"), ("p", grade["note"])]
     if q:
         dropped = ", ".join(f"{name}: {n:,}" for name, n in q["dropped"].items()) or "none"

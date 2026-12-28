@@ -9,6 +9,7 @@ import { ENGINE, EXAMPLE, EXAMPLE_VIEW } from './useEngine'
 export interface Summary {
   advice: View['advice']; overloaded: boolean; move: string | null
   net: number | null; cash: number | null; wait: number | null; waitNow: number | null
+  assumes?: string | null
 }
 export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null }
 export interface Run { id: string; pool: string; at: number; scenario: Scenario; summary: Summary; changes: string[]; note: string; logName: string | null }
@@ -25,6 +26,7 @@ export function summarize(view: View, v: number): Summary {
     advice: view.advice, overloaded: today.overloaded, move: best ? move(best) : null,
     net: best && !today.overloaded ? best.by_v[k].net : null, cash: best?.cash ?? null,
     wait: best?.wait_h ?? null, waitNow: today.overloaded ? null : now.wait_h,
+    assumes: view.speedup?.[k]?.if ?? null,
   }
 }
 

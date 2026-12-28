@@ -98,6 +98,21 @@ def test_safest_option_carries_every_scenario_and_has_the_smallest_regret():
             assert next(r for r in s["options"] if r["id"] == safe["id"])["carries"]
 
 
+def test_the_best_option_without_a_speedup():
+    options = [{"kind": "keep"}, {"kind": "buy", "add_gpus": 1}, {"kind": "rent", "max_wait_h": 4},
+               {"kind": "optimize", "speedup": 1.2, "share": .5, "hours": 1, "wage": 1}]
+    got = Study(small(options=options, demand=[{"name": "same", "multiplier": 1}])).run().price()
+    rows, cells = got["scenarios"][0]["options"], got["scenarios"][0]["cells"]
+    for k, note in enumerate(got["speedup"]):
+        if not cells[k]["best"].startswith("Optimize"):
+            assert note is None
+            continue
+        top = max(rows[:3], key=lambda r: r["by_v"][k]["net"])
+        assert "makes 50% of jobs 1.2x faster" in note["if"]
+        assert ("keeping" if top["kind"] == "keep" else top["id"].split(" ", 1)[1].split(" h")[0]) in note["without"]
+    assert any(got["speedup"])
+
+
 def test_marginal_gpus_add_up_to_buying_them_together():
     study = Study(small()).run(marginal=1)
     p = study.price()

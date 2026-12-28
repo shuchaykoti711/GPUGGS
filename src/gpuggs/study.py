@@ -350,6 +350,7 @@ class Study:
                 "replicates_planned": s.replicates, "gpu_month": s.gpu_month,
                 "scenarios": scenarios, "safest": self._safest(scenarios, ids),
                 "answer": [answer_line(scenarios, k) for k in range(len(s.v_grid))],
+                "speedup": [speedup_note(s.options, scenarios, k) for k in range(len(s.v_grid))],
                 "changes": [what_would_change(s, scenarios, k) for k in range(len(s.v_grid))],
                 "policy_information": self._information()}
 
@@ -459,6 +460,27 @@ def answer_line(scenarios: list[dict], k: int) -> str:
         else:
             out.append(f"At {where}, {words} takes over.")
     return " ".join(out)
+
+
+def speedup_note(options: Sequence[Option], scenarios: list[dict], k: int) -> dict | None:
+    """When faster code is today's best option: what that takes for granted, and the best option without it."""
+    today = next((s for s in scenarios if s["multiplier"] == 1), None)
+    best = today and next((o for o in options if o.label == today["cells"][k]["best"]), None)
+    if not best or best.kind != "optimize":
+        return None
+    jobs = "every job" if best.share == 1 else f"{best.share:.0%} of jobs"
+    rows = {r["id"]: r for r in today["options"] if r["kind"] != "optimize" and r["by_v"]}
+    other = best_by_net_benefit({i: (r["by_v"][k]["value"], r["load"]) for i, r in rows.items()})
+    if other is None:
+        words = "no listed option stays below 95% busy"
+    elif rows[other]["kind"] == "keep":
+        words = "nothing listed beats keeping the current pool"
+    elif today["overloaded"]:
+        words = f"{phrase(rows[other]['kind'], other)} costs least, adding ${rows[other]['cash']:,.0f} a month"
+    else:
+        words = f"{phrase(rows[other]['kind'], other)} is best, ${rows[other]['by_v'][k]['net']:,.0f} a month better off"
+    return {"if": f"Only if {best.hours:g} hours of work makes {jobs} {best.speedup:g}x faster.",
+            "without": f"Without a speedup, {words}."}
 
 
 def what_would_change(scenario: Scenario, scenarios: list[dict], k: int) -> list[str]:

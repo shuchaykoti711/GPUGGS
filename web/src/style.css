@@ -224,6 +224,8 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
 
 /* Results */
 .answer { padding-top: 32px; }
+.assumes, .without { margin-top: 10px; max-width: 62ch; }
+.does small { font: 400 13px/1.35 'Sofia Sans Variable', sans-serif; }
 .answer > button { margin-top: 12px; }
 .answer h1 { font-size: 64px; line-height: 1; font-weight: 700; }
 .sum { font-size: 20px; line-height: 1.45; margin-top: 12px; max-width: 48ch; }
