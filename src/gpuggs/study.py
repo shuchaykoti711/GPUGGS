@@ -450,8 +450,9 @@ def answer_line(scenarios: list[dict], k: int) -> str:
         opening = f"At {where}, "
         if s["level"] != said:
             said = s["level"]
-            out.append(opening + ("demand exceeds capacity and the queue keeps growing." if said == "over" else
-                                  "the current pool has very long waits and little headroom."))
+            subject = where if where.endswith("demand") else f"demand at {where}"
+            out.append(sentence("", f"{subject} exceeds capacity, so the queue keeps growing.") if said == "over" else
+                       f"{opening}the current pool has very long waits and little headroom.")
             opening = ""
         if best == last:
             continue
