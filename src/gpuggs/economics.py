@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 MONTH_HOURS = 730
-OVERLOADED = .95   # at or above this load an option cannot carry the demand
+MARGIN = .95   # chosen safety margin: an option this busy or more is never recommended
 
 
 def monthly_payment(present_cost: float, rate: float, years: int) -> float:
@@ -107,7 +107,18 @@ def net_benefit(v: float, tau_now: float, tau_option: float, jobs_now: float, jo
 
 
 def carries(load: float) -> bool:
-    return load < OVERLOADED
+    return load < MARGIN
+
+
+def level(load: float) -> str:
+    """normal below 95% busy. tight up to 100%: very long waits, little headroom. over: the queue keeps growing."""
+    return "normal" if load < MARGIN else "tight" if load < 1 else "over"
+
+
+def busy(load: float) -> str:
+    """A load in percent that never rounds up into the next level."""
+    edge = next((x for x in (MARGIN, 1) if x - .005 <= load < x), None)
+    return f"just under {edge:.0%}" if edge else f"{load:.0%}"
 
 
 def best_by_net_benefit(options: Mapping[str, tuple[float, float]]) -> str | None:

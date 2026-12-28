@@ -40,13 +40,15 @@ export interface Priced {
 }
 
 export interface Row {
-  id: string; kind: OptionInput['kind']; load: number; carries: boolean; response: number; response_capped: boolean
+  id: string; kind: OptionInput['kind']; load: number; carries: boolean; level: Level; response: number; response_capped: boolean
   jobs: number | null; wait_h: number | null; turnaround_h: number | null; cash: number | null
   cloud_gpu_hours: number | null; cloud_jobs: number | null; user_queue_hours: number | null; by_v: Priced[]
 }
 
 export interface Cell { v: number; best: string | null; runner_up: string | null; margin: number | null }
-export interface DemandView { name: string; multiplier: number; overloaded: boolean; options: Row[]; cells: Cell[] }
+/** normal: below 95% busy. tight: up to 100%. over: 100% or more. overloaded covers the last two. */
+export type Level = 'normal' | 'tight' | 'over'
+export interface DemandView { name: string; multiplier: number; overloaded: boolean; level: Level; options: Row[]; cells: Cell[] }
 export interface Marginal { gpu: number; load: number; carries: boolean; net_by_v: number[] | null }
 
 export interface Reliability {

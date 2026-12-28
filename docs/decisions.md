@@ -66,6 +66,10 @@ Readings chosen where the spec left room, newest section last.
 - The raw log is stored with its pool, since the app must read it again after a reload. User names in it are only hashed in memory. It is deleted with the pool and left out of backups.
 - Simulations are saved after every batch of 10 replicates, so leaving a pool early loses little. They are reused only by the engine build that made them.
 
+## Overload wording
+- The spec said a queue keeps growing from 95% load. That is wrong: below 100% it settles, though slowly and at very long waits. A reviewer ran the default workload on 8 GPUs and got average waits of 62 h over 1 year and 65 h over 8 years at 95%, and 125 h and 369 h at 100%. There are now three levels, and 95% is described as a safety margin.
+- A load that would round up to 95% or 100% is written as under 95% or under 100%, so rounding never shows the wrong level.
+
 ## Assumed speedup
 - The default optimize option (80 hours for 1.2x on every job) is a guess nobody entered, and it often wins. A reviewer called that the biggest risk to trust. The headline, the pool list, history and the report now say what it assumes.
 

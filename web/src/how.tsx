@@ -117,10 +117,18 @@ export const How = () => (
 
     <h2>Picking a winner</h2>
     <p>
-      The best option has the highest average net benefit. An option that leaves the GPUs 95% busy or more is ruled out, since its
-      queue would keep growing. If your current pool is already past 95%, there is no stable wait to compare with, and options
-      are ranked by total cost.
+      The best option has the highest average net benefit. An option that leaves the GPUs 95% busy or more is
+      never recommended. That cutoff is a chosen safety margin. If your current pool is past it, options are ranked by total
+      cost, because its own wait is no steady baseline.
     </p>
+    <table className="levels">
+      <thead><tr><th scope="col">GPUs busy</th><th scope="col">What it means</th></tr></thead>
+      <tbody>
+        <tr><td>Below 95%</td><td>Normal</td></tr>
+        <tr><td>95% to under 100%</td><td>Very long waits, little headroom</td></tr>
+        <tr><td>100% or more</td><td>Demand exceeds capacity, the queue keeps growing</td></tr>
+      </tbody>
+    </table>
     <p>
       The safest option is chosen by regret. For each demand level, regret is the gap to the best option there. The safest one
       has the smallest worst gap.

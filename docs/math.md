@@ -1,7 +1,7 @@
 # Mathematics
 
 ## Queue
-Offered load = sum(gpus x runtime) / (pool GPUs x period). At 1 or above the queue never settles and averages depend on how long you simulate.
+Offered load = sum(gpus x runtime) / (pool GPUs x period). Below 1 the queue settles, but close to 1 it does so slowly and the waits are very long. The app never recommends an option at .95 or above, a chosen safety margin. At 1 or above the queue never settles and averages depend on how long you simulate.
 
 Theory checks for the engine are in `src/gpuggs/theory.py` and `tests/test_theory.py`.
 

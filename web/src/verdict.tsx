@@ -7,7 +7,7 @@ export function Verdict({ view, k, edit }: { view: View; k: number; edit: () => 
   if (!today) return null
   const keep = today.options[0]
   const best = today.options.find((o) => o.id === today.cells[k].best)
-  if (!best) return <h1>Nothing here handles today's load</h1>
+  if (!best) return <h1>No option stays below 95% busy</h1>
   const note = view.speedup?.[k]
   return (
     <>

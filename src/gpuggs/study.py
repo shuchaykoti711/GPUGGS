@@ -13,7 +13,7 @@ from random import Random
 from typing import NamedTuple
 
 from .demand import HOUR, WEEK, bootstrap_weeks, layered, scale, speed_up
-from .economics import MONTH_HOURS, Option, best_by_net_benefit, carries, max_regret, net_benefit
+from .economics import MONTH_HOURS, Option, best_by_net_benefit, carries, level, max_regret, net_benefit
 from .engine import Overflow, Result, simulate
 from .job import Job
 from .metrics import percentile
@@ -330,7 +330,8 @@ class Study:
         scenarios, ready = [], self.ready()
         for d in s.demand:
             keep = self._stored(("keep",), d.multiplier)[:ready]
-            overloaded = not carries(self._load(("keep",), d.multiplier, keep))
+            now = self._load(("keep",), d.multiplier, keep)
+            overloaded = not carries(now)
             rows = []
             for option in s.options:
                 response, capped = self._known_response(option.physics, d.multiplier)
@@ -344,7 +345,8 @@ class Study:
                 second = best_by_net_benefit(rest) if best else None
                 cells.append({"v": v, "best": best, "runner_up": second,
                               "margin": value[best][0] - value[second][0] if second else None})
-            scenarios.append({"name": d.name, "multiplier": d.multiplier, "overloaded": overloaded, "options": rows, "cells": cells})
+            scenarios.append({"name": d.name, "multiplier": d.multiplier, "overloaded": overloaded, "level": level(now),
+                              "options": rows, "cells": cells})
         return {"options": [{"id": i, "kind": o.kind} for i, o in zip(ids, s.options)], "v_grid": list(s.v_grid), "v": s.v,
                 "replicates": ready, "settled": ready > 0 or not self._cells(None),
                 "replicates_planned": s.replicates, "gpu_month": s.gpu_month,
@@ -360,8 +362,8 @@ class Study:
     def _row(self, option, d, keep, got, overloaded, response, capped) -> dict:
         s = self.scenario
         load = self._load(option.physics, d.multiplier * response, got)
-        row = {"id": option.label, "kind": option.kind, "load": load, "carries": carries(load), "response": response,
-               "response_capped": capped, "by_v": []}
+        row = {"id": option.label, "kind": option.kind, "load": load, "carries": carries(load), "level": level(load),
+               "response": response, "response_capped": capped, "by_v": []}
         n = len(got)
         if not n:
             return {**row, "jobs": None, "wait_h": None, "turnaround_h": None, "cash": None, "cloud_gpu_hours": None,
@@ -374,7 +376,7 @@ class Study:
                 "cloud_gpu_hours": mean([o.cloud_gpu_hours for o in got]), "cloud_jobs": mean([o.cloud_jobs for o in got]),
                 "user_queue_hours": mean([o.user_wait for o in got])}
         for v in s.v_grid:
-            if overloaded:   # no settled baseline: rank by total cost, and show no net benefit
+            if overloaded:   # no steady baseline: rank by total cost, and show no net benefit
                 total = mean([c + v * o.turnaround for c, o in zip(cash, got)])
                 row["by_v"].append({"value": -total, "total_cost": total, "net": None, "share_positive": None, "p10": None,
                                     "worst_tenth": None, "nets": None})
@@ -438,17 +440,18 @@ def answer_line(scenarios: list[dict], k: int) -> str:
     """The headline for one value of an hour: today's best option, then each change as demand grows."""
     kinds = {r["id"]: r["kind"] for s in scenarios for r in s["options"]}
     start = next((i for i, s in enumerate(scenarios) if s["multiplier"] == 1), 0)
-    out, last, was_overloaded = [], object(), False
+    out, last, said = [], object(), "normal"
     for i, s in enumerate(scenarios[start:]):
         best, where = s["cells"][k]["best"], demand_words(s["name"], s["multiplier"])
-        if s["overloaded"] and not was_overloaded:
-            out.append(f"At {where} the current pool cannot keep up.")
-            was_overloaded = True
+        if s["level"] != said:
+            said = s["level"]
+            out.append(f"At {where}, " + ("demand exceeds capacity and the queue keeps growing." if said == "over" else
+                                          "the current pool has very long waits and little headroom."))
         if best == last:
             continue
         last = best
         if best is None:
-            out.append(f"At {where} no listed option can carry the load.")
+            out.append(f"At {where}, no listed option stays below 95% busy.")
             continue
         words = phrase(kinds[best], best)
         if i == 0 and kinds[best] == "keep":

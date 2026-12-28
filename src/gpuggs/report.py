@@ -5,6 +5,7 @@ import re
 from html import escape
 
 from . import __version__
+from .economics import busy
 from .scenario import Scenario
 from .study import demand_words
 
@@ -45,6 +46,13 @@ def _inputs(s: Scenario, view: dict) -> list[list[str]]:
             ["Induced demand", f"on, elasticity {s.elasticity:g} (experimental)" if s.elasticity else "off"]]
 
 
+def too_busy(row: dict) -> str:
+    """Why an option is not recommended."""
+    if row["level"] == "over":
+        return "Demand exceeds capacity, the queue keeps growing"
+    return "Little headroom" if row["kind"] == "rent" else "Very long waits, little headroom"
+
+
 def _table(d: dict, k: int, dollars: bool) -> tuple:
     over = d["overloaded"]
     head = ["Option", *([] if not dollars else ["Total cost / month"] if over else ["Net benefit / month"]),
@@ -54,7 +62,7 @@ def _table(d: dict, k: int, dollars: bool) -> tuple:
     for r in d["options"]:
         name = r["id"] + (" (best)" if dollars and r["id"] == d["cells"][k]["best"] else "")
         if not (r["carries"] and r["by_v"]):
-            rows.append([name, "Cannot carry this demand", *[""] * (len(head) - 3), f"{r['load']:.0%}"])
+            rows.append([name, too_busy(r), *[""] * (len(head) - 3), busy(r["load"])])
             continue
         p = r["by_v"][k]
         first = [money(p["total_cost"] if over else p["net"]), money(r["cash"])] if dollars else []
@@ -88,15 +96,18 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
         out.append(("h3", words[0].upper() + words[1:]))
         if d["overloaded"]:
             load = d["options"][0]["load"]
-            out.append(("p", f"The current pool is asked for {load:.0%} of its GPU-hours, so its queue would keep growing."
+            why = (f"The current pool is asked for {busy(load)} of its GPU-hours. Demand exceeds capacity, so the queue keeps growing."
+                   if d["level"] == "over" else
+                   f"The current pool would be {busy(load)} busy, with very long waits and little headroom.")
+            out.append(("p", why
                         + (" Options are ranked by total cost: cash plus the value of all turnaround hours." if dollars else "")))
         out.append(_table(d, k, dollars))
     if dollars:
         safe = view["safest"][k]
-        words = "No listed option carries every scenario."
+        words = "No listed option stays below 95% busy in every scenario."
         if safe["id"]:
-            words = (f"{safe['id']}. It carries every scenario and is never more than {money(safe['max_regret'])} a month "
-                     "behind the best option.")
+            words = (f"{safe['id']}. It stays below 95% busy in every scenario and is never more than "
+                     f"{money(safe['max_regret'])} a month behind the best option.")
         out += [("h2", "Safest option"), ("p", words), ("h2", "What would change the answer"), ("ul", view["changes"][k])]
     out += [("h2", "Limits"), ("ul", view["limits"]), ("h2", "Reproduce"),
             ("table", ["Item", "Value"], [["G-PUGGs version", __version__], ["Seed", str(s.seed)], ["Input hash", s.input_hash],

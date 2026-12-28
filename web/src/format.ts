@@ -6,6 +6,11 @@ export const rate = (x: number) => `$${x.toLocaleString('en-US', { maximumFracti
 export const hours = (x: number) => `${x < 10 ? x.toFixed(2) : x < 100 ? x.toFixed(1) : whole.format(x)} h`
 export const count = (x: number) => whole.format(x)
 export const percent = (x: number) => `${Math.round(x * 100)}%`
+/** GPU load. Never rounds up into the next level. */
+export const busy = (x: number) => (x >= 0.945 && x < 0.95 ? 'under 95%' : x >= 0.995 && x < 1 ? 'under 100%' : percent(x))
+/** Why an option is not recommended. */
+export const tooBusy = ({ level, kind }: Pick<Row, 'level' | 'kind'>) =>
+  level === 'over' ? 'Demand exceeds capacity, the queue keeps growing' : kind === 'rent' ? 'Little headroom' : 'Very long waits, little headroom'
 
 /** Compact option name for map cells. */
 export function short(id: string, kind: OptionInput['kind']) {

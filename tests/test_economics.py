@@ -8,8 +8,10 @@ from gpuggs.economics import (
     Cloud,
     Option,
     best_by_net_benefit,
+    busy,
     carries,
     engineering_cost,
+    level,
     max_regret,
     net_benefit,
     own_gpu,
@@ -58,6 +60,12 @@ def test_regret_does_not_depend_on_the_baseline():
 
 def test_overload_starts_at_95_percent():
     assert carries(.949) and not carries(.95) and not carries(1.2)
+
+
+def test_the_three_levels_of_load():
+    assert [level(x) for x in (.5, .949, .95, .999, 1, 1.4)] == ["normal", "normal", "tight", "tight", "over", "over"]
+    assert [busy(x) for x in (.9, .947, .95, .994, .996, 1, 1.4)] == [
+        "90%", "just under 95%", "95%", "99%", "just under 100%", "100%", "140%"]
 
 
 def test_an_option_that_cannot_carry_demand_is_never_best():

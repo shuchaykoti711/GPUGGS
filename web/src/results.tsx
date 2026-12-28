@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BacktestChart, MarginalBars, Spread } from './charts'
-import { colorOf, count, demandTitle, hours, money, percent, rate, short } from './format'
+import { busy, colorOf, count, demandTitle, hours, money, percent, rate, short, tooBusy } from './format'
 import type { DemandView, View } from './types'
 
 type Colors = Record<string, number>
@@ -20,7 +20,7 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
           <tr>
             <th scope="col"><span className="hidden">Value of an hour</span></th>
             {view.scenarios.map((s) => (
-              <th scope="col" key={s.name}>{s.name === 'same' ? 'Today' : s.name}{s.overloaded && <small>pool full</small>}</th>
+              <th scope="col" key={s.name}>{s.name === 'same' ? 'Today' : s.name}{s.overloaded && <small>{s.level === 'over' ? 'over capacity' : 'little headroom'}</small>}</th>
             ))}
           </tr>
         </thead>
@@ -40,7 +40,7 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
                     <button
                       className={`cell${left ? '' : ' edge-left'}${above ? '' : ' edge-top'}${best ? '' : ' none'}`} aria-pressed={on} onClick={() => onSelect(s.name, v)}
                       style={{ ['--c' as string]: best ? colorOf(colors, best) : 'transparent' }}
-                      aria-label={`${demandTitle(s.name)}, ${rate(v)} per hour: ${best ?? 'no option carries the demand'}${s.overloaded ? ', current pool overloaded' : ''}`}
+                      aria-label={`${demandTitle(s.name)}, ${rate(v)} per hour: ${best ?? 'no option below 95% busy'}${s.overloaded ? `, current pool ${s.level === 'over' ? 'over capacity' : 'has little headroom'}` : ''}`}
                     >{(on || (!left && !above)) && name}</button>
                   </td>
                 )
@@ -51,8 +51,8 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
       </table>
       <p className="safest">
         {safe.id
-          ? <><b>Safest at {rate(view.v_grid[k])} an hour: {safe.id}.</b> Handles every scenario. Never more than {money(safe.max_regret!)} a month behind the best.</>
-          : <><b>No safest option.</b> None of the listed options carries the demand in every scenario.</>}
+          ? <><b>Safest at {rate(view.v_grid[k])} an hour: {safe.id}.</b> Below 95% busy at every demand level shown. Never more than {money(safe.max_regret!)} a month behind the best.</>
+          : <><b>No safest option.</b> No listed option stays below 95% busy at every demand level.</>}
       </p>
     </section>
   )
@@ -69,11 +69,13 @@ export function Outcomes({ view, s, k, colors }: { view: View; s: DemandView; k:
       <h2 id="outcomes-title">Outcomes at {demandTitle(s.name)}, {rate(view.v_grid[k])} per hour</h2>
       {over && (
         <p className="notice">
-          The current pool is asked for {percent(keep.load)} of its GPU-hours, so its queue would keep growing and its wait has no settled value.
-          Net benefit is hidden. Options that carry the demand are ranked by total cost: cash plus the value of all turnaround hours.
+          {s.level === 'over'
+            ? `The current pool is asked for ${busy(keep.load)} of its GPU-hours. Demand exceeds capacity, so the queue keeps growing.`
+            : `The current pool would be ${busy(keep.load)} busy, with very long waits and little headroom.`}{' '}
+          That leaves no steady wait to compare with, so options are ranked by total cost: cash plus the value of all turnaround hours.
         </p>
       )}
-      {best === null && <p className="notice">No listed option carries this demand. Add a larger purchase or a rent option.</p>}
+      {best === null && <p className="notice">No listed option stays below 95% busy, the safety margin used here. Add a larger purchase or a rent option.</p>}
       {best === keep.id && <p className="notice">Nothing beats keeping the current pool here. Every other option costs more than the time it saves.</p>}
       <div className="scroll" tabIndex={0} role="region" aria-label="Outcomes table">
         <table className="data">
@@ -94,12 +96,12 @@ export function Outcomes({ view, s, k, colors }: { view: View; s: DemandView; k:
                 <tr key={r.id} className={r.id === best ? 'best' : undefined}>
                   <th scope="row"><Swatch color={colorOf(colors, r.id)} />{r.id}{r.id === best && <span className="tag">, best</span>}</th>
                   {!r.carries || !p
-                    ? <td colSpan={over ? 3 : 5} className="cannot">Cannot carry this demand</td>
+                    ? <td colSpan={over ? 3 : 5} className="cannot">{tooBusy(r)}</td>
                     : <>
                       <td>{over ? money(p.total_cost) : money(p.net!)}</td><td>{money(r.cash!)}</td><td>{hours(r.wait_h!)}</td>
                       {!over && (r.kind === 'keep' ? <><td>-</td><td>-</td></> : <><td>{percent(p.share_positive!)}</td><td>{money(p.p10!)}</td></>)}
                     </>}
-                  <td>{percent(r.load)}</td>
+                  <td>{busy(r.load)}</td>
                   {more && (r.carries && p
                     ? <>{!over && <td>{r.kind === 'keep' ? '-' : money(p.worst_tenth!)}</td>}<td>{hours(r.turnaround_h!)}</td><td>{count(r.cloud_gpu_hours!)}</td><td>{count(r.user_queue_hours!)}</td>{induced && <td>{r.response_capped ? 'over ' : '+'}{percent(r.response - 1)}</td>}</>
                     : <td colSpan={(over ? 3 : 4) + (induced ? 1 : 0)} />)}
@@ -133,15 +135,15 @@ export function MarginalView({ view, s, k }: { view: View; s: DemandView; k: num
       <p className="note">Net benefit per month of each owned GPU over the one before, at {demandTitle(s.name)} and {rate(view.v_grid[k])} per hour.</p>
       {!rows && <p className="notice">Simulating pools with 1 to 8 more GPUs.</p>}
       {rows && s.overloaded && (firstUsable
-        ? <p className="notice">The pool needs {firstUsable} more GPU{firstUsable > 1 ? 's' : ''} to carry this demand. Values start with the GPU after that.</p>
-        : <p className="notice">Even 8 more GPUs do not carry this demand.</p>)}
+        ? <p className="notice">The pool needs {firstUsable} more GPU{firstUsable > 1 ? 's' : ''} to get below 95% busy. Values start with the GPU after that.</p>
+        : <p className="notice">Even with 8 more GPUs the pool is 95% busy or more.</p>)}
       {rows && <MarginalBars rows={rows} k={k} />}
       {rows?.some((r) => r.net_by_v) && (
         <details>
           <summary>Show as table</summary>
           <table className="data narrow">
             <thead><tr><th scope="col">Added GPU</th><th scope="col">Net benefit / mo</th><th scope="col">Load</th></tr></thead>
-            <tbody>{rows.map((r) => <tr key={r.gpu}><th scope="row">{r.gpu}</th><td>{r.net_by_v ? money(r.net_by_v[k]) : '-'}</td><td>{percent(r.load)}</td></tr>)}</tbody>
+            <tbody>{rows.map((r) => <tr key={r.gpu}><th scope="row">{r.gpu}</th><td>{r.net_by_v ? money(r.net_by_v[k]) : '-'}</td><td>{busy(r.load)}</td></tr>)}</tbody>
           </table>
         </details>
       )}

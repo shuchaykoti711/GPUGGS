@@ -160,8 +160,8 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
           <DecisionMap view={view} k={k} demand={s.name} colors={colors} onSelect={(d, v) => { setDemand(d); if (v !== scenario.v) change({ ...scenario, v }) }} />
           <p className="picked">
             <b>Selected: {demandTitle(s.name)} at {rate(view.v_grid[k])} an hour.</b>{' '}
-            {!best ? 'No listed option carries this demand.'
-              : s.overloaded ? `${best.id} costs least. The current pool cannot keep up.`
+            {!best ? 'No listed option stays below 95% busy.'
+              : s.overloaded ? `${best.id} costs least. ${s.level === 'over' ? 'Demand exceeds what the current pool can do.' : 'The current pool has little headroom.'}`
                 : best.kind === 'keep' ? 'Nothing beats keeping the current pool.'
                   : `${best.id} is best, worth about ${money(best.by_v[k].net!)} a month more than changing nothing.`}{' '}
             <a href={`#pool/${pool.id}/compare`}>Compare all options</a>
