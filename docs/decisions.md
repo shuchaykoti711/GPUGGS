@@ -89,7 +89,7 @@ Readings chosen where the spec left room, newest section last.
 ## AI model comparison
 - The owner approved this second mode on 28 December 2026. The specification is in bigger-model.md.
 - Every value, cost, energy and range in the built-in example was compared with Table 23 of the PDF of arXiv 2610.30858v2, revised 2 November 2026. All matched. The paper gives energy in MJ rounded to 1 kJ.
-- The solver uses exact fractions in place of the tolerances in the reference code. The owner found a case where the reference returns $10.50 and calls it the best, because a tolerance of 1e-9 of a 20,000,000 limit lets a model through that is one unit too big. The right answer is $10.98. It is a required test.
+- The solver uses exact fractions in place of the tolerances in the reference code. The owner found a case where the reference returns $10.50 and calls it the best, because it takes 0.99999995 of a task for a whole one and stops searching. The right answer is $10.98. It is a required test.
 - Numbers typed as decimals are read as those decimals, so 0.1 is one tenth.
 - "The answer" is the set of models that get tasks. A mix that shifts from 60/40 to 50/50 is the same answer.
 - The answer line names the nearest limit that changes it. A limit with room to spare matters when it shrinks, a used-up one when it grows.
