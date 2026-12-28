@@ -29,6 +29,12 @@ export function Home({ store }: { store: Pools }) {
       setMessage({ text: n ? `Restored ${n} pool${n > 1 ? 's' : ''}.` : 'Everything in this backup is already here.' })
     } catch (e) { setMessage({ text: (e as Error).message, bad: true }) }
   }
+  const models = (
+    <section aria-labelledby="models-title">
+      <h2 id="models-title"><a href="#models">Is the bigger model worth it?</a></h2>
+      <p className="note">Compare AI models by what you run out of first: tasks, energy, money or machine time. Opens on published results.</p>
+    </section>
+  )
   return (
     <main className="home">
       {first && (
@@ -45,6 +51,7 @@ export function Home({ store }: { store: Pools }) {
           <PugOnRack gpus={8} load={0.7} />
         </div>
       )}
+      {first && models}
       {first && <section aria-labelledby="do-title">
         <h2 id="do-title">What to do</h2>
         <ol className="steps">
@@ -81,10 +88,7 @@ export function Home({ store }: { store: Pools }) {
         )}
         <TryExamples />
       </section>}
-      <section aria-labelledby="models-title">
-        <h2 id="models-title"><a href="#models">Is the bigger model worth it?</a></h2>
-        <p className="note">Compare AI models by what you run out of first: tasks, energy, money or machine time. Opens on published results.</p>
-      </section>
+      {!first && models}
       {latest.length > 0 && !first && (
         <section aria-labelledby="recent-title">
           <h2 id="recent-title">Recent results</h2>
