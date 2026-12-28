@@ -86,5 +86,20 @@ Readings chosen where the spec left room, newest section last.
 - A new pool of 16 GPUs took 7.2 s to show a result on a 10-core laptop, because the first batch was 10 replicates. The app now shows 2 replicates first, labeled as rough, and does not save them.
 - The tab called Receipts is now Accuracy.
 
+## AI model comparison
+- The owner approved this second mode on 28 December 2026. The specification is in bigger-model.md.
+- Every value, cost, energy and range in the built-in example was compared with Table 23 of the PDF of arXiv 2610.30858v2, revised 2 November 2026. All matched. The paper gives energy in MJ rounded to 1 kJ.
+- The solver uses exact fractions in place of the tolerances in the reference code. The owner found a case where the reference returns $10.50 and calls it the best, because a tolerance of 1e-9 of a 20,000,000 limit lets a model through that is one unit too big. The right answer is $10.98. It is a required test.
+- Numbers typed as decimals are read as those decimals, so 0.1 is one tenth.
+- "The answer" is the set of models that get tasks. A mix that shifts from 60/40 to 50/50 is the same answer.
+- The answer line names the nearest limit that changes it. A limit with room to spare matters when it shrinks, a used-up one when it grows.
+- IPW's exporter adds up energy and cost over the tasks that have them, so a total can cover only some tasks. Dividing the total by the average it also writes gives the count. When tasks are missing, the field is left blank with a note.
+- IPW measures each task's energy as the whole device's meter between the task's start and end. When tasks overlap, energy is counted more than once, as time is. The importer says the figure is likely too high. `ipw bench` totals for the whole run do not have this problem.
+- When a file has GPU energy but no CPU energy, energy is left blank, and the GPU figure is given in the note.
+- The files in `tests/ipw` came from IPW's own exporter at commit 4f2a441. Its package loads every client, so `make.py` loads only the two files it needs. `profile.json` was typed from the keys in their source.
+- The $50 an hour for typed-in models is a placeholder, and the page says to replace it.
+- With six rival models and four limits the browser takes about 2 seconds for an update. Two or three models take under 0.2.
+- The page title is a question, as bigger-model.md asks. It is the second exception to having none.
+
 ## Repository
 - The README was left out at first and added before launch, at the owner's request. Details are in docs/usage.md.

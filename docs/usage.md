@@ -64,12 +64,33 @@ This tests the queue model, not forecasting: real future arrivals are unknown wh
 - Demand above today's in an imported log repeats recorded jobs within 12 hours, so those waits lean high.
 - G-PUGGs compares options under demand you choose. It does not predict purchase returns, find the optimal purchase, or claim to be validated for capacity changes.
 
+## Comparing AI models
+
+The AI models page answers "Is the bigger model worth it?" for tasks like coding or office work done by AI models. It opens on published results from [Joules to GDP](https://arxiv.org/abs/2610.30858v2), Table 23.
+
+1. Enter what you have in a day: tasks, energy, budget, machine-hours. Leave a limit blank if you never reach it.
+2. The first line says what runs out and which model to use, or how to split the work.
+3. The map shows the best model for other numbers of tasks and energy limits. The tables show what more of each limit is worth and what would change the answer.
+
+For your own models, type in a success rate, cost, energy and time per task, or load `summary.json` files from [Intelligence Per Watt](https://github.com/HazyResearch/intelligence-per-watt), one per model. Files from `ipw run` and `ipw bench` work. Files from `ipw profile` have no results in them.
+
+| Field | From summary.json |
+| --- | --- |
+| Success rate | `resolved / queries`. Tasks that could not be scored count as failures |
+| Energy | GPU + CPU energy, without grading. Memory is left out |
+| Cost | `cost_usd`, or time and a price you enter |
+| Machine time | `wall_clock_s`, only when `concurrency` is 1 |
+
+Missing values stay blank, with a note saying why. Copy link puts every input in the address after `#`, which browsers do not send to the server.
+
+Dollar values are expert hours times wage on benchmark tasks. They are not income, profit or measured productivity. The paper covers 220 tasks, one AI judge and one agent setup.
+
 ## Publishing the site
 
 `.github/workflows/pages.yml` tests, builds and publishes to GitHub Pages after every push to `main`. If a test fails, the site stays as it was.
 
 ## More
 
-[Specification](spec.md), [formulas](math.md), [engine](engine.md), [decisions](decisions.md), [worked schedules](test-cases.md).
+[Specification](spec.md), [AI model comparison](bigger-model.md), [formulas](math.md), [engine](engine.md), [decisions](decisions.md), [worked schedules](test-cases.md).
 
 Helios data: Hu et al., SC 2021, CC BY 4.0. Code: Apache-2.0.

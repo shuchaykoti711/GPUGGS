@@ -14,6 +14,12 @@ It runs in your browser. There is no server and no account. Your pools, results 
 
 If you have no data, open Examples. There are six made-up teams, and you can watch a week of each queue play out.
 
+## Is the bigger model worth it?
+
+The AI models page compares AI models by what you run out of first: tasks, energy, money or machine time. It opens on published results from [Joules to GDP](https://arxiv.org/abs/2610.30858v2). You can type in your own numbers or load results from [Intelligence Per Watt](https://github.com/HazyResearch/intelligence-per-watt). G-PUGGs is not connected to either project.
+
+The dollar values are estimated from benchmark tasks. They are not income or profit.
+
 ## Run it
 
 You need Python 3.10 or newer and Node 22 or newer.

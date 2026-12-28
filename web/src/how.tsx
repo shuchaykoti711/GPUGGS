@@ -147,6 +147,14 @@ export const How = () => (
       history, the typical miss was 1.29x, and 68% of windows were within 2x. The worst window was off by 328x.
     </p>
 
+    <h2>Comparing AI models</h2>
+    <p>
+      The <a href="#models">AI models page</a> does not simulate a queue. Each model has a net value per task: the value of the work
+      minus running, review and failure costs. The best mix under your limits is always at a corner, where as many limits are met
+      exactly as models are used. The solver checks every corner with exact fractions, then searches for the best split in whole
+      tasks.
+    </p>
+
     <h2>Left out</h2>
     <p>
       The model has one pool of identical GPUs. It ignores priorities, node placement, preemption and GPU sharing. Cloud GPUs are

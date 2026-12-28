@@ -2,7 +2,7 @@
 
 G-PUGGs answers: **under what future demand does buying, renting, rescheduling or optimizing GPUs become worthwhile?** For one shared pool of identical GPUs, roughly 8 to 64.
 
-Out of scope: MFU, runtime prediction, networking models, spot, MIG, mixed GPU types, priorities, multi-cloud, LLM inference planning, accounts, any backend, live price scraping.
+Out of scope: MFU, runtime prediction, networking models, spot, MIG, mixed GPU types, priorities, multi-cloud, LLM inference planning beyond section 10, accounts, any backend, live price scraping.
 
 ## 1. Engine: cloud overflow
 Extend `simulate` with an optional overflow rule. Everything else in the engine stays as it is.
@@ -142,6 +142,9 @@ Use argparse. File access lives only in cli.py. The scenario JSON is the same ob
 - The example lab shows results before Pyodide loads, and changing v never triggers a simulation.
 - A Slurm export and a CSV both import, and a broken file explains what is wrong.
 - docs/usage.md lets a new user run the app, the CLI and the Helios study.
+
+## 10. AI model comparison
+A second mode, approved on 28 December 2026: which AI model to use when tasks, energy, money or machine time run out. The full specification is [bigger-model.md](bigger-model.md). It shares the app shell and the browser engine with the pools. It does not touch the queue simulation.
 
 ## Claims the product must not make
 That it predicts purchase returns, finds the optimal purchase, or is validated for capacity changes. Public data had only 9 clean capacity changes, too few to test that.

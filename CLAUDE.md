@@ -3,6 +3,7 @@
 Open-source GPU economics simulator. Python engine plus a static web app that runs the same engine in the browser through Pyodide. Thin CLI.
 
 - @docs/spec.md is the source of truth. If code and spec disagree, the spec wins; if the spec is wrong, fix it and note why in docs/decisions.md.
+- docs/bigger-model.md is the source of truth for the AI model comparison: `modelchoice.py`, `ipw.py` and the AI models page.
 - docs/math.md has every formula and hand-checked values.
 - docs/test-cases.md has worked queue schedules.
 - `reference/` holds an earlier, separate implementation and its results. Use it to check answers. Never import it.
@@ -19,7 +20,7 @@ Open-source GPU economics simulator. Python engine plus a static web app that ru
 - Never show an invented number. Example data in the UI is labeled as an example.
 - User logs never leave the machine. No analytics, no backend, no accounts.
 - Plain, short code. No em dashes in code, docs or UI text. No emojis.
-- Scope is frozen to docs/spec.md. Put other ideas in docs/later.md.
+- Scope is frozen to docs/spec.md and docs/bigger-model.md (the AI model comparison, approved on 28 December 2026). Put other ideas in docs/later.md.
 
 ## Repository
 - README.md is short and plain. Details go in docs/usage.md.
@@ -27,6 +28,6 @@ Open-source GPU economics simulator. Python engine plus a static web app that ru
 ## Commands
 - Python: `pip install -e '.[dev]'`, `pytest -q` (`-n auto` runs it in parallel), `ruff check .`
 - Web: `cd web && npm install && npm run dev`, `npm run build`, `npm test`
-- After changing the engine, study, bridge or default scenario: `python web/scripts/precompute.py` (`--words` when only prices or text changed)
+- After changing the engine, study, bridge, default scenario or `modelchoice.py`: `python web/scripts/precompute.py` (`--words` when only prices or text changed)
 - CLI: `gpuggs check | run | report`
 - Backtest: `python studies/helios/run.py`

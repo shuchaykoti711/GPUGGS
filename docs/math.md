@@ -50,6 +50,33 @@ For each scenario, regret of an option = best option's net benefit - its own. Ra
 ## Quick ownership rule
 With no waiting allowed and instant cloud, own the n-th GPU only if P(demand >= n GPUs) > owned hourly cost / cloud hourly price. Use it as a sanity check in tests, not in the UI.
 
+## AI model comparison
+Per task and model: value V, cost C, energy E, machine-hours H, success rate s.
+
+    V = s x expert hours x wage x value setting        (published rows give V directly)
+    C = given cost, or machine price x time, + electricity price x E / 3.6 on your own machine
+    net = V - C - review - (1 - s) x cost of a missed failure        (published rows skip the last term)
+
+    maximize sum(x net)  with  sum(x) <= tasks, sum(x E) <= energy, sum(x C) <= budget, sum(x H) <= hours, x >= 0
+
+The best mix is at a corner: k models used with k limits met exactly. Every corner is solved with exact fractions, so nothing depends on a tolerance. Whole tasks use branch and bound on the same solver, at most 50 steps, and report the gap to the upper bound.
+
+**Value of a little more** of a limit is the change in net value per unit when it rises by one part in a billion. **Actual gain** solves again in whole tasks at the higher limit.
+
+**Switching point.** At the best corner, the amounts, the limits left over, the worth of each limit and the shortfall of each unused model, all times the determinant, are polynomials of degree 2 or less in any one input. The nearest root ahead is where that corner stops being best. If the same models still get tasks past it, the search goes on from there.
+
+**Success rate range**, for fewer than 100 tasks, is the 90% Wilson interval with z 1.6449.
+
+**Check values**, from Table 23 of arXiv 2610.30858v2:
+
+| Case | Result |
+| --- | --- |
+| 1,000 tasks, 200 MJ | 309.3 GLM and 690.7 Gemma, $50,341 a day |
+| The same in whole tasks | 309 and 691, 199.897 MJ, $50,330.75 |
+| One more MJ at 200 MJ | $95.35 at the margin, $95.25 in whole tasks |
+| net 7, 5.5; energy 6, 5; 1,000 tasks, 10 MJ | two of the second, $11.00 |
+| net 11, 5.49, 10.5; use 1, 1, 1 and 20000001, 10000000, 20000000; limits 2 and 20000000 | two of the second, $10.98 |
+
 ## Error factor
     exp(|ln((1 + simulated minutes) / (1 + recorded minutes))|)
 
