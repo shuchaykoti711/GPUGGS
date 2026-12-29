@@ -41,9 +41,11 @@ Use Export inputs in the app to get a `scenario.json`. `--jobs` is needed only w
 From Slurm, with your dates. Four weeks is the minimum; 16 are needed for a full grade, or 20 if jobs have no time limits.
 
     sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \
-      --format=JobIDRaw,User,Partition,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES > jobs.txt
+      --format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES,AdminComment > jobs.txt
 
-Or a CSV with columns `submit`, `runtime_s` and `gpus`, and optionally `job_id`, `start`, `user`, `estimate_s`, `state`. Times are ISO 8601 or Unix seconds. Without `start`, past waits cannot be checked and no dollar advice is given.
+AdminComment is where [Jobstats](https://github.com/PrincetonUniversity/jobstats) keeps each job's GPU use. Leave it out if your site does not run it. Account and QOS are not used yet.
+
+Or a CSV with columns `submit`, `runtime_s` and `gpus`, and optionally `job_id`, `start`, `user`, `estimate_s`, `state`, `gpu_util`, `gpu_mem`. The last two are average percent used. Times are ISO 8601 or Unix seconds. Without `start`, past waits cannot be checked and no dollar advice is given.
 
 | Grade | Rule | What you see |
 | --- | --- | --- |
@@ -52,6 +54,24 @@ Or a CSV with columns `submit`, `runtime_s` and `gpus`, and optionally `job_id`,
 | Not supported | Anything else | No dollars unless you choose to explore |
 
 The grade checks past queues. It does not prove a purchase will help.
+
+### Why jobs waited, and which fix would help
+
+A pool with a log that has start times opens on **Why we wait**. It splits past waiting into time when too few GPUs were free and time when enough were. **Which fix** replays your jobs with one change at a time and ranks the results.
+
+    gpuggs diagnose jobs.csv --gpus 64
+    gpuggs diagnose jobs.csv --gpus 64 -o report.html
+
+| Setting | Meaning |
+| --- | --- |
+| `--policy fcfs` | Jobs start strictly in order. The default is backfill |
+| `--partition NAME` | Which Slurm partition is the pool |
+| `--before 2026-05-10=56` | The pool had 56 GPUs before that date. Can be repeated |
+| `--won-back 0.03` | GPU time held by idle jobs, when the log has no GPU use |
+| `--share 0.5` | One-GPU jobs that would share a GPU |
+| `--slower 1.2` | How much longer a shared job runs |
+
+If the log shows more GPUs in use than you entered, it stops and asks for the right size. If the replay is off by more than 2x, it still explains the waits but shows no savings.
 
 ## How well does the engine reproduce real waits?
 
@@ -79,7 +99,7 @@ On a Mac with Google Chrome, this records the Traffic jam replay as a 12 second 
 
 ## Research page
 
-`#research` lists finished studies. Each is a `studies/NAME/research.json` with `title`, `date`, `question`, `answer`, `method`, `limits` (a list) and `code` (a link). Until there is one the address opens the home page. Add the link to the sidebar with the first study.
+`#research` lists finished studies. Each is a `studies/NAME/research.json` with `title`, `date`, `question`, `answer`, `method`, `limits` (a list) and `code` (a link). The menu links to it.
 
 ## Limits
 
