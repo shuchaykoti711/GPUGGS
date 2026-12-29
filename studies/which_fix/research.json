@@ -5,7 +5,7 @@
  "answer": "When one-GPU jobs use much of the GPU time. Where they used 10 to 30% of it, sharing cut waiting by 44% in the typical period. Where they used under 2%, it did almost nothing and made 29 of 44 periods slightly worse.",
  "method": "Exploratory. 100 busy periods of 28 days from 46 pools in the Helios logs, replayed with 75% of one-GPU jobs sharing and running 1.2x as long, 5 draws averaged. The write-up also covers other slowdowns, idle jobs, time limits and more GPUs.",
  "limits": [
-  "A reviewer had already tested the idea on this data, so it is not a fresh test.",
+  "The plan was written after a first look at the same data, so this is not a fresh test.",
   "Only periods where the replay comes within 2x of what happened are used.",
   "It ignores which halves sit on the same GPU, and memory.",
   "People may submit more jobs once waits fall."

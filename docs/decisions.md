@@ -67,11 +67,11 @@ Readings chosen where the spec left room, newest section last.
 - Simulations are saved after every batch of 10 replicates, so leaving a pool early loses little. They are reused only by the engine build that made them.
 
 ## Overload wording
-- The spec said a queue keeps growing from 95% load. That is wrong: below 100% it settles, though slowly and at very long waits. A reviewer ran the default workload on 8 GPUs and got average waits of 62 h over 1 year and 65 h over 8 years at 95%, and 125 h and 369 h at 100%. There are now three levels, and 95% is described as a safety margin.
+- The spec said a queue keeps growing from 95% load. That is wrong: below 100% it settles, though slowly and at very long waits. Runs of the default workload on 8 GPUs gave average waits of 62 h over 1 year and 65 h over 8 years at 95%, and 125 h and 369 h at 100%. There are now three levels, and 95% is described as a safety margin.
 - A load that would round up to 95% or 100% is written as under 95% or under 100%, so rounding never shows the wrong level.
 
 ## Assumed speedup
-- The default optimize option (80 hours for 1.2x on every job) is a guess nobody entered, and it often wins. A reviewer called that the biggest risk to trust. The headline, the pool list, history and the report now say what it assumes.
+- The default optimize option (80 hours for 1.2x on every job) is a guess nobody entered, and it often wins. That is the biggest risk to trust. The headline, the pool list, history and the report now say what it assumes.
 
 ## Examples and replay
 - The owner asked for examples a person without data or GPU knowledge can watch. Inputs are in `web/examples.json`, results are made by `web/scripts/precompute.py`, and a test compares them with the engine.

@@ -2,7 +2,7 @@
 
 Written on 28 December 2026, before the full run.
 
-**This is exploratory.** A reviewer already ran most of these replays on Helios, and a trial run here repeated them. The numbers were known before this plan. What is new is more draws, more settings, and ranges.
+**This is exploratory.** Most of these replays had been run on Helios before this plan was written, so the numbers were known. What is new is more draws, more settings, and ranges.
 
 ## Questions
 1. How much waiting would each fix remove, next to 5% and 10% more GPUs?

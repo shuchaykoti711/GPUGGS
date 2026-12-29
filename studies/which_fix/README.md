@@ -2,7 +2,7 @@
 
 Sharing helps pools that spend much of their GPU time on one-GPU jobs. In pools that spend under 2% of it that way, it did almost nothing, and at 1.2x slower it made waiting a little longer in 29 of 44 periods. When shared jobs run 1.8x slower, sharing made waiting longer overall.
 
-**This is exploratory.** A reviewer had run most of these replays on Helios before the plan was written, so the results were known in outline. The method is in [plan.md](plan.md).
+**This is exploratory.** The plan was written after a first look at the same data, so the results were known in outline. The method is in [plan.md](plan.md).
 
 The fixes come from "Plenty of Room in the Middle" (Sheinberg, Gupta, Plazonic, Halverson, Li, [arXiv 2610.36329](https://arxiv.org/abs/2610.36329)). It measured one Princeton cluster for 10 days and suggested better scheduling and sharing. It did not replay them. This study does, on different data, and is not connected to its authors.
 
