@@ -60,6 +60,9 @@ export const Sources = () => (
 )
 const Apart = () => <p className="note">G-PUGGs is a separate project. None of these authors made, reviewed or endorsed it.</p>
 
+/** A plain link. Nothing is loaded from GitHub. */
+export const Star = () => <p className="star">If you like this, <Out to={SOURCE}>star it on GitHub</Out>.</p>
+
 /** The short version, under the opening sentence. */
 export const HowShort = () => (
   <section className="how" aria-labelledby="how-title">
@@ -218,6 +221,7 @@ export const How = () => (
     <p>
       The code, tests and the Helios study are open. <a href={SOURCE} target="_blank" rel="noreferrer">Source on GitHub</a>
     </p>
+    <Star />
     <p><a href="#">All pools</a></p>
   </main>
 )

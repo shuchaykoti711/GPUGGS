@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { download, hours, money, percent, smallEnough, when } from './format'
 import { ExampleList } from './examples'
-import { HowShort } from './how'
+import { HowShort, Star } from './how'
 import { NOT_MODELED } from './importer'
 import { HOUR_HELP, NumberField } from './inputs'
 import { headline, type Pools } from './pools'
@@ -138,6 +138,7 @@ export function Home({ store }: { store: Pools }) {
         {message && <p className={message.bad ? 'problem' : ''} role={message.bad ? 'alert' : 'status'}>{message.text}</p>}
       </section>
       {!first && <HowShort />}
+      <Star />
     </main>
   )
 }

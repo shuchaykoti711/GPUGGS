@@ -119,7 +119,7 @@ export function App() {
         <a className="nav last" href="#examples" aria-current={place.page === 'examples' ? 'page' : undefined}>Examples</a>
         <a className="nav" href="#models" aria-current={place.page === 'models' ? 'page' : undefined}>AI models</a>
         <a className="nav" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
-        <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Source on GitHub</a>
+        <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Star on GitHub</a>
       </nav>
       <div className="page">
         {moved && <p className="notice moved">

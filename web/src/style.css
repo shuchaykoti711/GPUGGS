@@ -230,6 +230,9 @@ a.button { display: inline-block; text-decoration: none; }
 .total b { font: 700 28px/1 var(--display); }
 
 /* How it works */
+.star { font-size: 19px; font-weight: 600; }
+.star a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.home > .star { margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--line); }
 .how { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 72px; align-items: start; margin: 48px 0 0; border-top: 1px solid var(--line); padding-top: 40px; }
 .how h2 { font-size: 36px; }
 .how p { margin-top: 14px; max-width: 62ch; }
