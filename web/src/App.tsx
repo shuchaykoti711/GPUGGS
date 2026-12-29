@@ -4,6 +4,7 @@ import { movedTo } from './format'
 import { Home, NewPool } from './home'
 import { How, SOURCE } from './how'
 import { ModelsPage } from './models'
+import { PickPage } from './pick-page'
 import { PoolPage, TABS, type Tab } from './pool'
 import { entries, FILES, Research } from './research'
 import { usePools, type Pools, type Saved } from './pools'
@@ -11,11 +12,11 @@ import { PugHead } from './pug'
 import { useEngine, type Engine } from './useEngine'
 
 const STUDIES = entries(FILES)
-interface Place { page: 'home' | 'new' | 'how' | 'examples' | 'models' | 'research' | 'pool'; pool: string | null; tab: Tab }
+interface Place { page: 'home' | 'new' | 'how' | 'examples' | 'models' | 'pick' | 'research' | 'pool'; pool: string | null; tab: Tab }
 function here(): Place {
   const [page, pool, tab] = location.hash.slice(1).split('/')
   if (page === 'pool' && pool) return { page, pool, tab: TABS.find(([id]) => id === tab)?.[0] ?? 'overview' }
-  return { page: page === 'new' || page === 'how' || page === 'examples' || page === 'models' || (page === 'research' && STUDIES.length > 0) ? page : 'home', pool: null, tab: 'overview' }
+  return { page: page === 'new' || page === 'how' || page === 'examples' || page === 'models' || page === 'pick' || (page === 'research' && STUDIES.length > 0) ? page : 'home', pool: null, tab: 'overview' }
 }
 
 /** The page is in the address, so Back and reload work. */
@@ -118,19 +119,21 @@ export function App() {
           ))}
         </ul>
         <a className="button" href="#new">New pool</a>
-        <a className="nav last" href="#examples" aria-current={place.page === 'examples' ? 'page' : undefined}>Examples</a>
+        <a className="nav last" href="#pick" aria-current={place.page === 'pick' ? 'page' : undefined}>Pick a model</a>
+        <a className="nav" href="#examples" aria-current={place.page === 'examples' ? 'page' : undefined}>Examples</a>
         <a className="nav" href="#models" aria-current={place.page === 'models' ? 'page' : undefined}>AI models</a>
         <a className="nav" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
         <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Star on GitHub</a>
       </nav>
       <div className="page">
         {moved && <p className="notice moved">
-          G-PUGGs has a new address: <a href={`${moved}${location.hash.startsWith('#models/') ? location.hash : ''}`}>{new URL(moved).host}</a>. Your pools are saved
+          G-PUGGs has a new address: <a href={`${moved}${/^#(models|pick)\//.test(location.hash) ? location.hash : ''}`}>{new URL(moved).host}</a>. Your pools are saved
           at this address and do not move by themselves. Use Back up on <a href="#">All pools</a>, then Restore there.
         </p>}
         {store.trouble && <p className="notice bad trouble" role="alert">{store.trouble}</p>}
         {place.page === 'how' && <How />}
         {place.page === 'research' && <Research list={STUDIES} />}
+        {place.page === 'pick' && <PickPage engine={engine} />}
         {place.page === 'models' && <ModelsPage engine={engine} />}
         {place.page === 'examples' && store.ready && <ExamplesPage store={store} />}
         {place.page === 'new' && store.ready && <NewPool store={store} />}

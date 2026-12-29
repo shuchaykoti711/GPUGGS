@@ -13,7 +13,7 @@ const LIMITS: { key: Limit; label: string; unit: string }[] = [
   { key: 'budget', label: 'Budget a day', unit: '$' }, { key: 'hours', label: 'Machine-hours a day', unit: 'hours' },
 ]
 const color = (j: number) => `var(--series-${j + 1})`
-const plain = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: x >= 100 ? 0 : x >= 1 ? 2 : 4 })
+export const plain = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: x >= 100 ? 0 : x >= 1 ? 2 : 4 })
 const exactly = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 3 })
 const dollars = (x: number) => `${x < 0 ? '-' : ''}$${Math.abs(x).toLocaleString('en-US', Math.abs(x) < 1000 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`
 const energy = (mj: number) => `${plain(mj / KWH)} kWh (${plain(mj)} MJ)`
@@ -35,7 +35,7 @@ function read(): { inputs: ChoiceInputs; damaged: boolean; visiting: boolean } {
 }
 
 /** A number that may be left out. */
-function Optional({ label, unit, value, max = 1e9, scale = 1, round, help, onChange }: {
+export function Optional({ label, unit, value, max = 1e9, scale = 1, round, help, onChange }: {
   label: string; unit?: string; value: number | null | undefined; max?: number; scale?: number; round?: boolean; help?: string; onChange: (x: number | null) => void
 }) {
   const id = useId()

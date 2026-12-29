@@ -169,6 +169,7 @@ a.button { display: inline-block; text-decoration: none; }
 .paths .ask { font-size: 19px; font-weight: 600; margin: 4px 0 10px; }
 .paths .go { margin-top: auto; padding-top: 20px; }
 .advanced { margin-top: 18px; }
+.tools { margin: 20px 0 10px; }
 .advanced > summary { cursor: pointer; font-weight: 600; }
 .rough { color: var(--accent); margin-bottom: 8px; }
 .go { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
@@ -318,6 +319,21 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
 .model .quiet { justify-self: start; align-self: end; }
 .imported { margin-top: 12px; }
 .model:first-of-type { margin-top: 24px; }
+
+/* Which model should you run */
+.models .fact { margin-top: 10px; max-width: 64ch; }
+.models .next { margin-top: 14px; max-width: 64ch; font-weight: 600; }
+.warn { margin-top: 14px; max-width: 72ch; }
+.warn li { margin-top: 4px; color: var(--accent); }
+.plan-bar { display: flex; gap: 2px; height: 34px; margin-top: 14px; }
+.plan-bar i { min-width: 2px; }
+.spans { display: grid; gap: 14px; margin-top: 14px; max-width: 720px; }
+.spans p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.track { position: relative; height: 8px; margin-top: 8px; background: var(--bay); }
+.track i { position: absolute; top: 0; height: 8px; }
+.track b { position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--ink); }
+.cases td, .cases th { white-space: normal; }
+.cases tr > * { text-align: left; vertical-align: top; }
 
 @media (max-width: 1199px) {
   .workspace.with-inputs { display: block; }
