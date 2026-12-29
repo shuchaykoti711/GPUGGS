@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { download, hours, money, percent, when } from './format'
+import { download, hours, money, percent, smallEnough, when } from './format'
 import { ExampleList } from './examples'
 import { HowShort } from './how'
 import { NOT_MODELED } from './importer'
@@ -25,8 +25,14 @@ export function Home({ store }: { store: Pools }) {
   const restore = async (file?: File) => {
     if (!file) return
     try {
-      const n = store.restore(await file.text())
-      setMessage({ text: n ? `Restored ${n} pool${n > 1 ? 's' : ''}.` : 'Everything in this backup is already here.' })
+      smallEnough(file)
+      const { pools: n, models } = store.restore(await file.text())
+      const said = [
+        n ? `Restored ${n} pool${n > 1 ? 's' : ''}.` : models ? '' : 'Everything in this backup is already here.',
+        models === 'restored' ? 'Restored your AI model comparison.' : models === 'blocked' ? 'This browser refused to store the model comparison.'
+          : models === 'kept' ? 'You already have an AI model comparison here, so it was kept. To use the one in the backup, import this file on the AI models page.' : '',
+      ]
+      setMessage({ text: said.filter(Boolean).join(' ') })
     } catch (e) { setMessage({ text: (e as Error).message, bad: true }) }
   }
   const paths = (
@@ -117,12 +123,13 @@ export function Home({ store }: { store: Pools }) {
       <section aria-labelledby="data-title">
         <h2 id="data-title">Your data</h2>
         <p className="note">
-          Your pools, results and job logs are saved in this browser, on this computer. G-PUGGs has no server, accounts or
+          Your pools, results, job logs and model comparison are saved in this browser, on this computer. G-PUGGs has no server, accounts or
           tracking, so nobody else can see them, including whoever made the app. Deleting a pool erases its results, history and
           job log.
         </p>
         <p className="note">Clearing this browser's site data also erases everything, so keep a backup file. Backups leave out job logs.
         </p>
+        <p className="note">Saved work belongs to this web address, {location.host}. It does not follow to another address, browser or computer. Back up here and restore there.</p>
         <div className="row">
           <button onClick={() => download(`gpuggs-backup-${new Date().toISOString().slice(0, 10)}.json`, 'application/json', store.backup())}>Back up</button>
           <label className="button">Restore a backup<input type="file" accept=".json,application/json" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = '' }} /></label>

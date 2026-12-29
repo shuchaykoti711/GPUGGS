@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import shipped from '../examples.json'
+import { checked, save, saved, type ChoiceInputs } from './choice'
 import * as db from './db'
 import { complete, CUTOFF, cutoffOf, exact, gridIndex, hours, money, move, rate } from './format'
 import type { Scenario, View } from './types'
@@ -94,18 +95,38 @@ export function record(before: Run[], run: Omit<Run, 'changes' | 'note'>): Run |
   return { ...run, changes: now, note: '' }
 }
 
-interface Backup { format: 'gpuggs-backup'; version: 1; pools: Pool[]; runs: Run[] }
+/** Version 1 had no model comparison. Job logs and simulations are never in a backup. */
+interface Backup { format: 'gpuggs-backup'; version: 1 | 2; pools: Pool[]; runs: Run[]; models?: ChoiceInputs | null }
+/** Checks every field that the pages draw, and drops the ones it does not know. */
 export function readBackup(text: string): Backup {
   let data: Backup
   try { data = JSON.parse(text) as Backup } catch { throw new Error('This file is not valid JSON.') }
   if (data?.format !== 'gpuggs-backup' || !Array.isArray(data.pools) || !Array.isArray(data.runs)) throw new Error('This file is not a G-PUGGs backup.')
-  const ok = (x: { id: unknown }) => typeof x?.id === 'string'
-  if (!data.pools.every(ok) || !data.runs.every((r) => ok(r) && r.summary && Array.isArray(r.changes))) throw new Error('This backup is damaged.')
-  return {
-    ...data,
-    pools: data.pools.map((p) => ({ ...p, scenario: complete(p.scenario, EXAMPLE) })),
-    runs: data.runs.map((r) => ({ ...r, scenario: complete(r.scenario, EXAMPLE) })),
-  }
+  if (typeof data.version === 'number' && data.version > 2) throw new Error('This backup comes from a newer version of G-PUGGs.')
+  const damaged = (): never => { throw new Error('This backup is damaged.') }
+  const word = (x: unknown, most = 200) => (typeof x === 'string' && x.length <= most ? x : damaged())
+  const words = (x: unknown, most = 200) => (x === null || x === undefined ? null : word(x, most))
+  const time = (x: unknown) => (typeof x === 'number' && x >= 0 && x < 1e14 ? x : damaged())
+  const amount = (x: unknown) => (x === null || (typeof x === 'number' && Number.isFinite(x)) ? x as number | null : damaged())
+  const id = (x: unknown) => (/^[\w-]{1,40}$/.test(word(x)) ? x as string : damaged())
+  const scenario = (x: unknown) => { const s = complete(x, EXAMPLE); word(s.name); return s }
+  const summary = (x: Summary): Summary => ({
+    advice: ['full', 'results', 'none'].includes(x?.advice) ? x.advice : damaged(), overloaded: x.overloaded === true, move: words(x.move),
+    net: amount(x.net), cash: amount(x.cash), wait: amount(x.wait), waitNow: amount(x.waitNow), assumes: words(x.assumes, 500), ...(typeof x.cutoff === 'number' && { cutoff: x.cutoff }),
+  })
+  if (data.pools.length > 1000 || data.runs.length > 20_000) damaged()
+  const pools = data.pools.map((p): Pool => ({
+    id: id(p?.id), scenario: scenario(p.scenario), created: time(p.created), updated: time(p.updated), summary: p.summary ? summary(p.summary) : null,
+    logName: words(p.logName), ...(p.base !== undefined && { base: id(p.base) }),
+  }))
+  const runs = data.runs.map((r): Run => ({
+    id: id(r?.id), pool: id(r.pool), at: time(r.at), scenario: scenario(r.scenario), summary: summary(r.summary), note: word(r.note ?? '', 5000), logName: words(r.logName),
+    changes: Array.isArray(r.changes) ? r.changes.map((c) => word(c, 5000)) : damaged(),
+  }))
+  if (new Set(pools.map((p) => p.id)).size < pools.length || new Set(runs.map((r) => r.id)).size < runs.length) damaged()
+  let models = null
+  if (data.models) try { models = checked(data.models) } catch { damaged() }
+  return { format: 'gpuggs-backup', version: 2, pools, runs, models }
 }
 
 /** The scenario a pool started from, to tell the numbers someone typed from the ones that came with it. */
@@ -231,21 +252,23 @@ export function usePools() {
         show({ runs: now.current.runs.map((r) => (r.id === id ? { ...r, note } : r)) })
         void write(() => db.put('runs', { ...run, note }))
       },
-      backup: () => JSON.stringify({ format: 'gpuggs-backup', version: 1, ...now.current } satisfies Backup),
-      /** Adds what is missing. A pool that exists here is replaced only by a newer copy. Returns how many pools changed. */
+      backup: () => JSON.stringify({ format: 'gpuggs-backup', version: 2, pools: now.current.pools, runs: now.current.runs, models: saved() } satisfies Backup),
+      /** Adds what is missing. A pool that exists here is replaced only by a newer copy. Says what happened to the model comparison. */
       restore(text: string) {
         const data = readBackup(text)
         const newer = data.pools.filter((p) => !(find(p.id) && find(p.id)!.updated >= p.updated))
           .map((p) => ({ ...p, logName: find(p.id)?.logName ?? null }))      // the log itself is not in a backup
         const known = new Set(now.current.runs.map((r) => r.id))
-        const added = data.runs.filter((r) => !known.has(r.id))
         const ids = new Set(newer.map((p) => p.id))
+        const added = data.runs.filter((r) => !known.has(r.id) && (ids.has(r.pool) || find(r.pool)))
+        const mine = saved(), same = JSON.stringify(mine) === JSON.stringify(data.models)
+        const models = !data.models || same ? null : mine ? 'kept' as const : save(data.models) ? 'restored' as const : 'blocked' as const
         show({
           pools: [...now.current.pools.filter((p) => !ids.has(p.id)), ...newer].sort((a, b) => a.created - b.created),
           runs: [...now.current.runs, ...added].sort((a, b) => b.at - a.at),
         })
         void write(...newer.map((p) => () => db.put('pools', p)), ...added.map((r) => () => db.put('runs', r)))
-        return newer.length
+        return { pools: newer.length, models }
       },
       pools, runs, ready, trouble, saving: writing > 0,
     }

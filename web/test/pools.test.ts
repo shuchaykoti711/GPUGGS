@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { complete, when } from '../src/format'
+import { PAPER } from '../src/choice'
 import { baseOf, changes, headline, readBackup, record, summarize, type Run } from '../src/pools'
 import { EXAMPLE, EXAMPLE_VIEW } from '../src/useEngine'
 
@@ -46,7 +47,8 @@ test('backups are checked before they are used', () => {
   expect(() => readBackup('{"format":"gpuggs-backup","pools":[{}],"runs":[]}')).toThrow('damaged')
   const pool = { id: 'p', scenario: EXAMPLE, created: 1, updated: 1, summary: null, logName: null }
   const text = JSON.stringify({ format: 'gpuggs-backup', version: 1, pools: [pool], runs: [record([], run())] })
-  expect(readBackup(text).pools[0]).toEqual(pool)
+  expect(readBackup(text).pools[0]).toEqual(pool)       // files from version 1 still open
+  expect(readBackup(text).models).toBeNull()
 })
 
 test('dates read naturally', () => {
@@ -74,4 +76,19 @@ test('a copy of an example is still compared with that example', () => {
   expect(baseOf({ id: 'example' })).toBe(EXAMPLE)
   expect(baseOf({ id: 'x', base: 'example-jam' }).pool).toEqual({ gpus: 16, policy: 'fcfs' })
   expect(baseOf({ id: 'mine' })).toBe(EXAMPLE)
+})
+
+test('a backup carries the model comparison, and nothing it does not know', () => {
+  const pool = { id: 'p', scenario: EXAMPLE, created: 1, updated: 1, summary: null, logName: 'jobs.csv', log: 'secret' }
+  const file = (part: object) => JSON.stringify({ format: 'gpuggs-backup', version: 2, pools: [pool], runs: [], models: { ...PAPER, percent: 30 }, ...part })
+  const got = readBackup(file({}))
+  expect(got.models).toEqual({ ...PAPER, percent: 30 })
+  expect(JSON.stringify(got)).not.toContain('secret')
+  expect(() => readBackup(file({ version: 3 }))).toThrow('newer version')
+  const run = record([], { id: 'r', pool: 'p', at: 1, scenario: EXAMPLE, summary: summarize(EXAMPLE_VIEW, 1), logName: null })!
+  for (const bad of [{ models: { ...PAPER, limits: 5 } }, { pools: [pool, pool] }, { pools: [{ ...pool, id: '../x' }] }, { pools: [{ ...pool, updated: 'now' }] },
+    { pools: [{ ...pool, summary: { advice: 'full', net: '<b>' } }] }, { runs: [{ ...run, changes: [{}] }] }, { runs: [{ ...run, note: 5 }] }]) {
+    expect(() => readBackup(file(bad))).toThrow('damaged')
+  }
+  expect(readBackup(file({ runs: [run] })).runs).toEqual([run])
 })
