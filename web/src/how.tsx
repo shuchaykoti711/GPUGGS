@@ -72,7 +72,13 @@ export const HowShort = () => (
   <section className="how" aria-labelledby="how-title">
     <div>
       <h2 id="how-title">How it works</h2>
-      <h3>GPU Planning</h3>
+      <h3>Why jobs waited, and which fix</h3>
+      <p>
+        From your log, each wait is split into the time when too few GPUs were free and the time when enough were. Then the same
+        jobs are replayed with one thing changed at a time. If the plain replay is more than 2x off what happened, no savings are
+        shown.
+      </p>
+      <h3>Fix, rent or buy</h3>
       <p>
         This is a discrete-event simulator. Its clock jumps from one job arrival or finish to the next. At each stop, finished
         jobs give back their GPUs, new jobs join the queue, and the scheduler starts what fits. A job takes all its GPUs at once
@@ -193,7 +199,8 @@ export const How = () => (
     <p>
       A log with start times shows how many GPUs were free at every moment. Each job's wait is split into the time when too few were
       free for it and the time when enough were. That uses recorded times only. To rank the fixes, your jobs are replayed with one
-      thing changed at a time. No savings are shown when the plain replay is more than 2x off the real waits.
+      thing changed at a time. No savings are shown when the plain replay is more than 2x off the real waits. On Helios, with
+      estimated run times, 68% of the windows were within 2x, so it would show no savings for about a third of them.
     </p>
     <p><a href="#research">Research</a> has what this showed on real logs.</p>
 
@@ -223,7 +230,7 @@ export const How = () => (
 
     <h2 id="checked">How this was checked</h2>
     <p>
-      710 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
+      725 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
       check that your browser gives the same numbers as Python.
     </p>
     <p>
@@ -242,7 +249,9 @@ export const How = () => (
       </table>
     </div>
     <p>
-      The worst window with estimated run times was off by 328x. This checks past queues. It does not check a forecast or a purchase.
+      The worst window with estimated run times was off by 328x. That pool was 98% busy. Jobs that asked for a quarter of it or more
+      had room about 0.4% of the time, yet 99% of them started within a minute. People may have waited before they submitted, or the
+      record may show submission late. This checks past queues. It does not check a forecast or a purchase.
     </p>
     <p>
       The engine was also compared with separate code. A slower simulator that shares no code with it must give every job the same start time on
@@ -253,8 +262,8 @@ export const How = () => (
 
     <h2>Left out</h2>
     <p>
-      The model has one pool of identical GPUs. It ignores priorities, node placement, preemption and GPU sharing. It does
-      not forecast demand, and matching past queues does not prove that a purchase will pay off.
+      The model has one pool of identical GPUs. It ignores priorities, fairshare, user limits, node placement and preemption. GPU
+      sharing is modeled only in Which fix, in a simple, optimistic way that ignores memory. It does not forecast demand, and matching past queues does not prove that a purchase will pay off.
     </p>
 
     <h2>Sources</h2>
