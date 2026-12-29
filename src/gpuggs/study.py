@@ -373,6 +373,7 @@ class Study:
                 "replicates_planned": s.replicates, "gpu_month": s.gpu_month,
                 "scenarios": scenarios, "safest": self._safest(scenarios, ids),
                 "answer": [answer_line(scenarios, k, s.margin) for k in each],
+                "action": [action(s.options, scenarios, k, s.v_grid, s.margin) for k in each],
                 "speedup": [speedup_note(s.options, scenarios, k, s.margin) for k in each],
                 "changes": [what_would_change(s, scenarios, k) for k in each],
                 "prices": [price_check(s, scenarios, k) for k in each],
@@ -534,6 +535,32 @@ def speedup_note(options: Sequence[Option], scenarios: list[dict], k: int, margi
                    f"{best.speedup:g}x{spread}. It takes {work}.")
     return {"if": premise,
             "without": f"Without a speedup, {words}."}
+
+
+def action(options: Sequence[Option], scenarios: list[dict], k: int, grid: Sequence[float], margin: float = MARGIN) -> dict | None:
+    """What to do at today's demand, and what that takes for granted."""
+    today = next((s for s in scenarios if s["multiplier"] == 1), None)
+    if not today:
+        return None
+    best = next((o for o in options if o.label == today["cells"][k]["best"]), None)
+    if not best:
+        return {"do": f"No listed option works. None stays below {percent(margin)} busy.", "if": "Assumes today's demand."}
+    cash = f"${next(r['cash'] for r in today['options'] if r['id'] == best.label):,.0f} a month"
+    wait = f"{best.max_wait_h:g} hour{'' if best.max_wait_h == 1 else 's'}"
+    do = {"keep": "Change nothing. No listed option is worth its cost.",
+          "buy": f"Buy {best.add_gpus} more GPU{'s' if best.add_gpus > 1 else ''}. That costs about {cash}.",
+          "rent": f"Rent cloud GPUs for jobs that have waited {wait}. That costs about {cash}.",
+          "reschedule": "Switch to backfill. It costs nothing.",
+          "optimize": f"Speed up the code{'' if best.share == 1 else f' for {best.share:.0%} of jobs'}. "
+                      f"The work costs about {cash}."}[best.kind]
+    if best.kind == "optimize":
+        note = speedup_note(options, scenarios, k, margin)["if"]
+        return {"do": do, "if": note if best.measured else f"{note} The {best.speedup:g}x is a guess, not a measurement."}
+    if len({c["best"] for c in today["cells"]}) == 1 and len(grid) > 1:
+        return {"do": do, "if": "Assumes today's demand. The answer is the same at every value of an hour tried, "
+                                f"${min(grid):,g} to ${max(grid):,g}."}
+    return {"do": do, "if": f"Assumes today's demand, and that a result one hour sooner is worth ${grid[k]:,g}. "
+                            "That value is a guess you can change."}
 
 
 PRICE_STEPS = (.5, .75, 1, 1.25, 2)    # used when the scenario gives no low and high price

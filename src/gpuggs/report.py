@@ -103,11 +103,14 @@ def _turn(ends: dict, places: int) -> str:
 def blocks(s: Scenario, view: dict) -> list[tuple]:
     k = min(range(len(s.v_grid)), key=lambda i: abs(s.v_grid[i] - s.v))
     grade, q, dollars = view["reliability"], view["quality"], view["advice"] != "none"
-    answer = {"full": view["answer"][k],
+    act = view["action"][k] if view["advice"] == "full" else None
+    answer = {"full": act["do"] if act else view["answer"][k],
               "results": "The engine reproduces this pool only roughly, so there is no headline recommendation.",
               "none": "This log does not support dollar advice."}[view["advice"]]
     note = view["speedup"][k] if view["advice"] == "full" else None
-    assumed = [("p", f"{note['if']} G-PUGGs did not measure this speedup itself. {note['without']}")] if note else []
+    assumed = [("p", act["if"]), ("p", view["answer"][k])] if act else []
+    if note:
+        assumed.append(("p", f"G-PUGGs did not measure this speedup itself. {note['without']}"))
     out = [("h1", f"G-PUGGs report: {s.name}"), ("p", PURPOSE), ("answer", answer), *assumed,
            ("h2", "Reliability"), ("p", f"{grade['label']}. {grade['reason']}"), ("p", grade["note"])]
     if q:

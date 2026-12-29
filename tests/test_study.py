@@ -113,6 +113,29 @@ def test_the_answer_names_the_right_level():
         assert ("keeps growing" in " ".join(got["answer"])) == (load > 1)
 
 
+def test_the_action_says_what_to_do_and_what_it_assumes():
+    same = [{"name": "same", "multiplier": 1}]
+    at = lambda one, v=2: Study(small(options=[{"kind": "keep"}, one], demand=same, v=v)).run().price()["action"]
+    code = {"kind": "optimize", "speedup": 1.2, "share": 1, "hours": 1, "wage": 1}
+    assert at(code)[-1]["do"].startswith("Speed up the code. The work costs about $")
+    assert at(code)[-1]["if"].endswith("makes every job 1.2x faster. The 1.2x is a guess, not a measurement.")
+    assert "guess" not in at(code | {"measured": [[1.2, 1]]})[-1]["if"]
+    rent = at({"kind": "rent", "max_wait_h": 4}, v=10_000)
+    assert rent[-1]["do"].startswith("Rent cloud GPUs for jobs that have waited 4 hours. That costs about $")
+    assert rent[-1]["if"] == ("Assumes today's demand, and that a result one hour sooner is worth $10,000. "
+                              "That value is a guess you can change.")
+    assert at({"kind": "buy", "add_gpus": 1}, v=0)[0]["do"] == "Change nothing. No listed option is worth its cost."
+
+
+def test_switching_to_backfill_costs_nothing():
+    s = small(pool={"gpus": 8, "policy": "fcfs"}, options=[{"kind": "keep"}, {"kind": "reschedule"}], v_grid=[1, 5],
+              demand=[{"name": "same", "multiplier": 1}])
+    got = Study(s).run().price()
+    assert got["action"][0] == {"do": "Switch to backfill. It costs nothing.",
+                                "if": "Assumes today's demand. The answer is the same at every value of an hour tried, "
+                                      f"${s.v_grid[0]:g} to $5."}
+
+
 def test_no_option_can_carry():
     s = small(options=[{"kind": "keep"}, {"kind": "buy", "add_gpus": 1}], demand=[{"name": "huge", "multiplier": 3}])
     p = Study(s).run().price()
