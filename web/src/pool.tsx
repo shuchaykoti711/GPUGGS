@@ -49,18 +49,30 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
     try { smallEnough(file); change({ ...complete(readScenario(await file.text()), EXAMPLE), name: scenario.name }); setFileProblem('') } catch (e) { setFileProblem((e as Error).message) }
   }
   /** Open the inputs at what the answer assumes: the speedup, or the value of an hour. */
+  const wanted = useRef<Element | null>(null)      // what had the focus when a locked field was asked for
   const editOptions = () => {
     setInputs(true)
-    setTimeout(() => {
-      const hour = document.querySelector<HTMLInputElement>('#hour input')
-      if (hour && view && !view.speedup?.[gridIndex(view, scenario.v)]) return hour.focus()
-      const group = document.querySelector('#options'), top = group?.querySelector('button')
-      if (!group || !top) return
-      if (top.ariaExpanded === 'false') flushSync(() => top.click())
-      group.scrollIntoView({ block: 'start' })
-      ;(group.querySelector<HTMLElement>('[data-kind="optimize"] input') ?? top).focus()
-    })
+    setTimeout(toField)
   }
+  const toField = () => {
+    const hour = document.querySelector<HTMLInputElement>('#hour input')
+    if (hour && view && !view.speedup?.[gridIndex(view, scenario.v)]) return land(hour)
+    const group = document.querySelector('#options'), top = group?.querySelector('button')
+    if (!group || !top) return
+    if (top.ariaExpanded === 'false') flushSync(() => top.click())
+    group.scrollIntoView({ block: 'start' })
+    land(group.querySelector<HTMLElement>('[data-kind="optimize"] input') ?? top)
+  }
+  const land = (field: HTMLElement) => {
+    if (field.matches(':disabled')) { wanted.current = document.activeElement; field.scrollIntoView({ block: 'center' }) } else field.focus()
+  }
+  // The fields unlock when the engine is ready. Go there then, unless the person has moved on.
+  useEffect(() => {
+    if (waiting || !wanted.current) return
+    const still = wanted.current === document.activeElement
+    wanted.current = null
+    if (still) toField()
+  }, [waiting])
   const copy = async () => { location.hash = `#pool/${await store.duplicate(pool.id)}` }
 
   return (
