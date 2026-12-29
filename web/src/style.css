@@ -134,7 +134,7 @@ a.button { display: inline-block; text-decoration: none; }
 .main.small { font-size: 15px; padding: 7px 14px; }
 .danger, .danger:hover:not(:disabled) { background: var(--bad); color: #2a0d0d; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.home > .welcome { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 56px; align-items: center; margin-bottom: 56px; }
+.home > .welcome { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 56px; align-items: center; margin-bottom: 40px; }
 .welcome h1 { font-size: 52px; line-height: 1.02; font-weight: 700; text-wrap: balance; }
 .welcome p { font-size: 18px; margin: 16px 0 24px; max-width: 54ch; }
 .home > section:first-child { margin-top: 0; }
@@ -159,6 +159,14 @@ a.button { display: inline-block; text-decoration: none; }
 .source legend { padding: 0; margin-bottom: 4px; font-size: 14px; }
 .big { font-size: 17px; padding: 11px 20px; }
 .welcome .go { margin-top: 24px; }
+.paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 40px; border-block: 1px solid var(--line); }
+.paths section { margin: 0; padding: 26px 40px 30px 0; display: flex; flex-direction: column; }
+.paths section + section { border-left: 1px solid var(--line); padding: 26px 0 30px 40px; }
+.paths h2 { font-size: 36px; }
+.paths .ask { font-size: 19px; font-weight: 600; margin: 4px 0 10px; }
+.paths .go { margin-top: auto; padding-top: 20px; }
+.advanced { margin-top: 18px; }
+.advanced > summary { cursor: pointer; font-weight: 600; }
 .rough { color: var(--accent); margin-bottom: 8px; }
 .go { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
 .rack { display: block; width: 100%; height: auto; }
@@ -219,7 +227,7 @@ a.button { display: inline-block; text-decoration: none; }
 .total b { font: 700 28px/1 var(--display); }
 
 /* How it works */
-.how { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 72px; align-items: start; margin: 0; border-top: 1px solid var(--line); padding-top: 40px; }
+.how { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 72px; align-items: start; margin: 48px 0 0; border-top: 1px solid var(--line); padding-top: 40px; }
 .how h2 { font-size: 36px; }
 .how p { margin-top: 14px; max-width: 62ch; }
 .how a, .method a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
@@ -303,11 +311,14 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
   .nav.last { margin: 0; }
   main { padding: 16px 16px 48px; }
   .home > .welcome, .new, .how { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .paths { grid-template-columns: minmax(0, 1fr); }
+  .paths section { padding: 22px 0 26px; }
+  .paths section + section { border-left: 0; border-top: 1px solid var(--line); padding: 22px 0 26px; }
   .welcome .rack { order: -1; max-height: 200px; }
   .welcome h1 { font-size: 40px; }
   .new .rack { display: none; }
   .examples li { grid-template-columns: minmax(0, 1fr); }
-  .examples button { justify-self: start; }
+  .examples button, .examples .button { justify-self: start; }
   .pair { grid-template-columns: minmax(0, 1fr); }
   .queue { min-height: 0; }
   .pools a { grid-template-columns: minmax(0, 1fr) auto; }

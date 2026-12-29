@@ -29,41 +29,54 @@ export function Home({ store }: { store: Pools }) {
       setMessage({ text: n ? `Restored ${n} pool${n > 1 ? 's' : ''}.` : 'Everything in this backup is already here.' })
     } catch (e) { setMessage({ text: (e as Error).message, bad: true }) }
   }
-  const models = (
-    <section aria-labelledby="models-title">
-      <h2 id="models-title"><a href="#models">Is the bigger model worth it?</a></h2>
-      <p className="note">Compare AI models by what you run out of first: tasks, energy, money or machine time. Opens on published results.</p>
-    </section>
+  const paths = (
+    <div className="paths">
+      <section aria-labelledby="gpu-title">
+        <h2 id="gpu-title">GPU Planning</h2>
+        <p className="ask">Should you buy more GPUs?</p>
+        <p>Buy, rent cloud or fix the queue. Simulates the GPUs your team shares and prices each option.</p>
+        <div className="go">
+          <button className="main" onClick={() => void watch()}>Watch an example</button>
+          <a className="button big" href="#new">Add your GPUs</a>
+        </div>
+      </section>
+      <section aria-labelledby="models-title">
+        <h2 id="models-title">AI Model Economics</h2>
+        <p className="ask">Is the bigger model worth it?</p>
+        <p>Depends on what you run out of first: tasks, energy, money or machine time. Opens on published results.</p>
+        <div className="go">
+          <a className="button main" href="#models/energy">See an example</a>
+          <a className="button big" href="#models">Compare models</a>
+        </div>
+      </section>
+    </div>
   )
   return (
     <main className="home">
-      {first && (
+      {first && <>
         <div className="welcome">
           <div>
-            <h1>Buy GPUs, rent cloud, or fix the queue</h1>
-            <p>G-PUGGs simulates the GPUs your team shares and works out which one pays off. No account, and nothing is uploaded.</p>
-            <div className="go">
-              <button className="main" onClick={() => void watch()}>Watch an example</button>
-              <a className="button big" href="#new">Add your GPUs</a>
-            </div>
-            <TryExamples />
+            <h1>Get more out of your compute budget.</h1>
+            <p>Two free calculators for people who pay for GPUs or AI models. No account, and nothing is uploaded.</p>
           </div>
           <PugOnRack gpus={8} load={0.7} />
         </div>
-      )}
-      {first && models}
-      {first && <section aria-labelledby="do-title">
-        <h2 id="do-title">What to do</h2>
-        <ol className="steps">
-          <li>Enter how many GPUs you share and how busy they are. If you have a Slurm or CSV job log, load that and skip the guessing.</li>
-          <li>Wait a few seconds. The simulator runs your queue under each option, then keeps refining up to 60 simulated years.</li>
-          <li>Read the best move, what it costs and what it assumes. Change any number and it runs again.</li>
-        </ol>
-      </section>}
-      {first && <section aria-labelledby="examples-title">
-        <h2 id="examples-title">Examples to watch</h2>
-        <ExampleList store={store} />
-      </section>}
+        {paths}
+        <section aria-labelledby="examples-title">
+          <h2 id="examples-title">Start with an example</h2>
+          <ExampleList store={store} only="example-jam" />
+          <p className="no-data"><a href="#examples">All examples</a></p>
+        </section>
+        <section aria-labelledby="do-title">
+          <h2 id="do-title">With your own GPUs</h2>
+          <ol className="steps">
+            <li>Enter how many GPUs you share and how busy they are. If you have a Slurm or CSV job log, load that and skip the guessing.</li>
+            <li>Wait a few seconds. The simulator runs your queue under each option, then keeps refining up to 60 simulated years.</li>
+            <li>Read the best move, what it costs and what it assumes. Change any number and it runs again.</li>
+          </ol>
+          <TryExamples />
+        </section>
+      </>}
       {(!first || mine.length > 0) && <section aria-labelledby="pools-title">
         <div className="bar">
           {first ? <h2 id="pools-title">Pools</h2> : <h1 id="pools-title">Pools</h1>}
@@ -86,9 +99,8 @@ export function Home({ store }: { store: Pools }) {
             })}
           </ul>
         )}
-        <TryExamples />
       </section>}
-      {!first && models}
+      {!first && paths}
       {latest.length > 0 && !first && (
         <section aria-labelledby="recent-title">
           <h2 id="recent-title">Recent results</h2>
