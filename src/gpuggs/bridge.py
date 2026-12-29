@@ -8,10 +8,12 @@ import json
 from hashlib import sha256
 from typing import NamedTuple
 
+from . import modelpick
 from .demand import MIN_WEEKS
 from .diagnose import Diagnosis, start
 from .diagnose import report as waiting_report
 from .economics import MARGIN, percent
+from .export import export
 from .importer import ImportProblem, RawLog, prepare, read_log
 from .ipw import read_summaries
 from .metrics import rounded
@@ -148,7 +150,7 @@ class Session:
         return json.dumps(self._diagnosis.view(), allow_nan=False)
 
     def why_report(self, text: str) -> str:
-        """A finished diagnosis as html or md. text holds view, name and form."""
+        """A finished diagnosis as html, md, json or csv. text holds view, name and form."""
         ask = json.loads(text)
         return waiting_report(ask["view"], ask["name"], ask["form"])
 
@@ -169,8 +171,16 @@ class Session:
         return results(text)
 
     def report(self, form: str) -> str:
-        """The results so far as html or md."""
-        return render(self.study.scenario, view(self.study, self.checked), form)
+        """The results so far as html, md, json or csv."""
+        s, shown = self.study.scenario, view(self.study, self.checked)
+        return export("GPU Planning", shown, s.raw, s.seed, form) if form in ("json", "csv") else render(s, shown, form)
+
+    def export(self, text: str) -> str:
+        """A model page's result as json or csv. text holds tool, inputs and form."""
+        ask = json.loads(text)
+        tools = {"pick": ("Which model should you run", modelpick.analyze), "choose": ("AI Model Economics", analyze)}
+        name, work = tools[ask["tool"]]
+        return export(name, work(ask["inputs"]), ask["inputs"], None, ask["form"])
 
 
 def text_hash(text: str) -> str:
@@ -205,7 +215,8 @@ def cloud_words(scenario: Scenario) -> str:
 
 def limits(scenario: Scenario) -> list[str]:
     """What every result assumes."""
-    out = ["One pool of identical GPUs. No priorities, node placement, preemption or GPU sharing.",
+    out = ["One pool of identical GPUs. No priorities, fairshare, node placement or preemption. "
+           "GPU sharing is modeled only in Which fix, in a simple, optimistic way.",
            cloud_words(scenario),
            f"Options that leave the GPUs {percent(scenario.margin)} busy or more are not recommended. "
            "That cutoff is a chosen safety margin"

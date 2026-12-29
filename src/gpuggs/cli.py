@@ -90,7 +90,7 @@ def diagnose(args) -> None:
         print(file=sys.stderr)
     view, name = d.view(), Path(args.log).stem
     if out:
-        _write(out, waiting_report(view, name, "md" if out.suffix.lower() == ".md" else "html"))
+        _write(out, waiting_report(view, name, _form(out)))
         return
     why, match, fixes = view["why"], view["match"], view["fixes"]
     print(f"{why['answer']}\n{fixes['answer'] if fixes else ''}".rstrip())
@@ -120,13 +120,17 @@ def run(args) -> None:
 
 def report(args) -> None:
     out = _output(args.output)
-    _write(out, _simulate(args).report("md" if out.suffix.lower() == ".md" else "html"))
+    _write(out, _simulate(args).report(_form(out)))
 
 
 def _output(path: str) -> Path:
-    if Path(path).suffix.lower() not in (".html", ".htm", ".md"):
-        raise Problem("The report file must end in .html or .md")
+    if Path(path).suffix.lower() not in (".html", ".htm", ".md", ".json", ".csv"):
+        raise Problem("The report file must end in .html, .md, .json or .csv")
     return Path(path)
+
+
+def _form(out: Path) -> str:
+    return {".md": "md", ".json": "json", ".csv": "csv"}.get(out.suffix.lower(), "html")
 
 
 def _write(out: Path, text: str) -> None:
@@ -164,15 +168,15 @@ def main(argv: list[str] | None = None) -> int:
                    help="one-GPU jobs that would share a GPU (default: 0.5)")
     d.add_argument("--slower", type=float, default=1.2, metavar="TIMES",
                    help="how much longer a job runs when it shares (default: 1.2)")
-    d.add_argument("-o", "--output", metavar="FILE", help="save the report as report.html or report.md")
+    d.add_argument("-o", "--output", metavar="FILE", help="save as .html, .md, .json or .csv")
     d.set_defaults(go=diagnose)
     for name, go, words in (("run", run, "simulate a scenario and print results as JSON"),
-                            ("report", report, "write an HTML or Markdown report")):
+                            ("report", report, "write the results as HTML, Markdown, JSON or CSV")):
         p = commands.add_parser(name, help=words)
         p.add_argument("scenario", help="scenario JSON, as saved by the app")
         p.add_argument("--jobs", metavar="FILE", help="job log for a scenario with an imported workload")
         if name == "report":
-            p.add_argument("-o", "--output", required=True, metavar="FILE", help="report.html or report.md")
+            p.add_argument("-o", "--output", required=True, metavar="FILE", help="a file ending in .html, .md, .json or .csv")
         p.set_defaults(go=go)
     args = parser.parse_args(argv)
     try:

@@ -268,7 +268,8 @@ def read_log(text: str, *, max_chars: int = MAX_CHARS, max_rows: int = MAX_ROWS)
         missing.append("Submit")
     if missing:
         raise ImportProblem(f"The header has no column named {', '.join(missing)}. "
-                            + ("Use the sacct command shown." if slurm else "Needed: submit, gpus, and either runtime_s or both start and end."))
+                            + ("Use the sacct command shown." if slurm else
+                               "Needed: submit, gpus, and either runtime_s or both start and end."))
     log, convert = RawLog("slurm" if slurm else "csv"), _slurm if slurm else _csv
     while True:
         try:

@@ -9,13 +9,14 @@ from __future__ import annotations
 import json
 from bisect import bisect_right
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from math import inf, isfinite
 
 from . import __version__
 from .backtest import Record
 from .engine import POLICIES
+from .export import export
 from .fixes import GROWTH, IDLE_AFTER, SMALL, Fixes, Settings, growth, window
 from .importer import ImportProblem, RawLog, prepare
 from .job import Job
@@ -445,6 +446,9 @@ class Diagnosis:
             "limits": list(LIMITS),
             "credit": CREDIT,
             "finished": finished,
+            "seed": self.fixes.seed,
+            "settings": {"gpus": self.ask.gpus, "policy": self.ask.policy, "partition": self.ask.partition,
+                         "before": [[day(t), n] for t, n in self.ask.before], **asdict(self.ask.settings)},
         }
         return rounded(view)
 
@@ -533,6 +537,10 @@ def blocks(v: dict, name: str) -> list[tuple]:
 
 
 def report(v: dict, name: str, form: str) -> str:
+    """form is html, md, json or csv."""
+    if form in ("json", "csv"):
+        return export("Why jobs wait", {k: x for k, x in v.items() if k not in ("settings", "seed", "version", "error")},
+                      {"name": name, "log": v["log"], **v["settings"]}, v["seed"], form)
     return draw(blocks(v, name), f"Why jobs wait: {name}", form)
 
 
