@@ -4,6 +4,7 @@ import { ExampleList, FIRST } from './examples'
 import { HowShort, Star } from './how'
 import { NOT_MODELED } from './importer'
 import { HOUR_HELP, NumberField } from './inputs'
+import { PICKS } from './pick'
 import { headline, type Pools } from './pools'
 import { PugOnRack } from './pug'
 import type { Scenario } from './types'
@@ -25,17 +26,27 @@ export function Home({ store }: { store: Pools }) {
     if (!file) return
     try {
       smallEnough(file)
-      const { pools: n, models } = store.restore(await file.text())
+      const { pools: n, models, pick } = store.restore(await file.text())
       const said = [
-        n ? `Restored ${n} pool${n > 1 ? 's' : ''}.` : models ? '' : 'Everything in this backup is already here.',
+        n ? `Restored ${n} pool${n > 1 ? 's' : ''}.` : models || pick ? '' : 'Everything in this backup is already here.',
         models === 'restored' ? 'Restored your AI model comparison.' : models === 'blocked' ? 'This browser refused to store the model comparison.'
           : models === 'kept' ? 'You already have an AI model comparison here, so it was kept. To use the one in the backup, import this file on the AI models page.' : '',
+        pick === 'restored' ? 'Restored your model test.' : pick === 'blocked' ? 'This browser refused to store the model test.'
+          : pick === 'kept' ? 'You already have a model test here, so it was kept.' : '',
       ]
       setMessage({ text: said.filter(Boolean).join(' ') })
     } catch (e) { setMessage({ text: (e as Error).message, bad: true }) }
   }
   const paths = (
     <div className="paths">
+      <section className="first" aria-labelledby="pick-title">
+        <h2 id="pick-title">Which model should you run?</h2>
+        <p>See if you know enough to choose, or need to test more.</p>
+        <div className="go">
+          <a className="button main" href={`#pick/${PICKS[0].id}`}>See an example</a>
+          <a className="button big" href="#pick">Enter your results</a>
+        </div>
+      </section>
       <section aria-labelledby="gpu-title">
         <h2 id="gpu-title">GPU Planning</h2>
         <p className="ask">Should you buy more GPUs?</p>
@@ -62,7 +73,7 @@ export function Home({ store }: { store: Pools }) {
         <div className="welcome">
           <div>
             <h1>Get more out of your compute budget.</h1>
-            <p>Two free calculators for people who pay for GPUs or AI models. No account, and nothing is uploaded.</p>
+            <p>Three free calculators for people who pay for GPUs or AI models. No account, and nothing is uploaded.</p>
           </div>
           <PugOnRack gpus={8} load={0.7} />
         </div>
@@ -123,7 +134,7 @@ export function Home({ store }: { store: Pools }) {
       <section aria-labelledby="data-title">
         <h2 id="data-title">Your data</h2>
         <p className="note">
-          Your pools, results, job logs and model comparison are saved in this browser, on this computer. G-PUGGs has no server, accounts or
+          Your pools, results, job logs, model comparison and model test are saved in this browser, on this computer. G-PUGGs has no server, accounts or
           tracking, so nobody else can see them, including whoever made the app. Deleting a pool erases its results, history and
           job log.
         </p>

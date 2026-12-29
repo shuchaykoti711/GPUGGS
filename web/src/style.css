@@ -165,7 +165,10 @@ a.button { display: inline-block; text-decoration: none; }
 .paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 40px; border-block: 1px solid var(--line); }
 .paths section { margin: 0; padding: 26px 40px 30px 0; display: flex; flex-direction: column; }
 .paths section + section { border-left: 1px solid var(--line); padding: 26px 0 30px 40px; }
+.paths .first { grid-column: 1 / -1; padding-right: 0; border-bottom: 1px solid var(--line); }
+.paths .first + section { border-left: 0; padding: 26px 40px 30px 0; }
 .paths h2 { font-size: 36px; }
+.paths .first p { font-size: 19px; margin-top: 4px; }
 .paths .ask { font-size: 19px; font-weight: 600; margin: 4px 0 10px; }
 .paths .go { margin-top: auto; padding-top: 20px; }
 .advanced { margin-top: 18px; }
@@ -312,6 +315,7 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
 .models .data { font-size: 15px; }
 .models .data td input { width: 76px; }
 .models .data .swatch { margin-right: 8px; }
+.models .changes th, .models .changes td { white-space: normal; vertical-align: top; }
 .changes td small { white-space: normal; max-width: 26ch; margin-left: auto; }
 .model { border: 0; border-top: 1px solid var(--line); margin: 20px 0 0; padding: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px 24px; align-items: start; }
 .model legend { float: left; grid-column: 1 / -1; width: 100%; padding: 0; font-weight: 600; }
@@ -357,6 +361,7 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
   .paths { grid-template-columns: minmax(0, 1fr); }
   .paths section { padding: 22px 0 26px; }
   .paths section + section { border-left: 0; border-top: 1px solid var(--line); padding: 22px 0 26px; }
+  .paths .first { border-bottom: 0; }
   .welcome .rack { order: -1; max-height: 200px; }
   .welcome h1 { font-size: 40px; }
   .new .rack { display: none; }
