@@ -134,7 +134,7 @@ export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pool
   const most = Math.max(...rows.map((r) => Math.abs(r.cut)), 1e-9)
   const working = !!view && !problem && engine.status === 'ready' && (old || !done)
   const save = async (form: 'html' | 'md') => {
-    const text = await engine.ask('why_report', JSON.stringify({ view, name: pool.scenario.name, form }))
+    const text = await engine.ask('why_report', JSON.stringify({ view, name: `${pool.scenario.name}${(pool.base ?? pool.id).startsWith('example') ? ' (made-up data)' : ''}`, form }))
     if (text) download(`why-jobs-wait.${form}`, form === 'html' ? 'text/html' : 'text/markdown', text)
   }
   return (
