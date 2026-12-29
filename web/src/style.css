@@ -252,8 +252,10 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
 
 /* AI models */
 .models h1 { font-size: 40px; }
-.choice { transition: opacity .15s; }
-.choice.working { opacity: .6; }
+.choice { position: relative; }
+.choice.working > :not(.calculating) { opacity: .45; }
+.choice .calculating { position: absolute; top: -20px; margin: 0; color: var(--accent); font-size: 15px; }
+.theory { color: var(--ink-2); }
 .pick { font: 700 34px/1.12 var(--display); margin-top: 20px; max-width: 34ch; text-wrap: balance; }
 .models .sum { max-width: 64ch; }
 .models .sum + .note { margin-top: 10px; }

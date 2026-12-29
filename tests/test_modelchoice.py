@@ -78,7 +78,85 @@ def test_electricity_would_need_to_cost_343_a_kwh_more():
     assert then == {GEMMA}
 
 
+# At, just above and just below the points where the mix changes
+
+@pytest.mark.parametrize("energy, spent, glm, gemma, start", [
+    (430.001, ["tasks"], 1000, 0, "You run out of tasks before energy, so use GLM 5.2"),
+    (430, ["tasks", "energy"], 1000, 0, "You run out of tasks and energy, so use GLM 5.2"),
+    (429.999, ["tasks", "energy"], 999, 1, "You run out of tasks and energy, so split the work: 999 tasks to GLM 5.2"),
+    (97.333, ["tasks", "energy"], 1, 999, "You run out of tasks and energy, so split the work: 999 tasks to Gemma"),
+    (97.332, ["tasks", "energy"], 0, 1000, "You run out of tasks and energy, so use Gemma"),
+    (97, ["tasks", "energy"], 0, 1000, "You run out of tasks and energy, so use Gemma"),
+    (96.999, ["energy"], 0, 999, "You run out of energy before tasks, so give 999 tasks to Gemma"),
+])
+def test_both_sides_of_each_switching_point(energy, spent, glm, gemma, start):
+    got = analyze(example(limits={"energy": energy}))
+    assert got["spent"] == spent == [x["limit"] for x in got["limits"] if x["full"]]
+    assert got["whole"]["counts"] == [glm, 0, gemma, 0, 0] and got["whole"]["proved"]
+    assert got["answer"][0].startswith(start)
+
+
+def test_every_limit_that_runs_out_is_named():
+    got = analyze(example(limits={"energy": 430, "budget": 1920}))
+    assert got["spent"] == ["tasks", "energy", "budget"]
+    assert got["answer"][0] == "You run out of tasks, energy and money, so use GLM 5.2 on 8x H200."
+    # At exactly 430 MJ, more energy alone is worth nothing and less of it costs something.
+    assert next(x for x in got["limits"] if x["limit"] == "energy")["worth"] == 0
+
+
+def test_a_switching_point_that_is_the_limit_itself_is_mentioned():
+    assert analyze(example(limits={"energy": 97}))["answer"][1] == "Above 26.9 kWh a day, start moving tasks to GLM 5.2 on 8x H200."
+    assert analyze(example(limits={"energy": 430}))["answer"][1].startswith("Below 119 kWh a day, start moving tasks to Gemma")
+
+
 # Whole tasks
+
+def test_one_dollar_buys_one_gemma_task():
+    got = analyze(example(limits={"budget": 1}))
+    assert [m["whole"] for m in got["models"]] == [0, 0, 1, 0, 0]
+    assert got["whole"]["worth"] == pytest.approx(40.52) and got["whole"]["words"] == "Best possible"
+    assert got["answer"][0] == ("You run out of money before tasks and energy, so give 1 task to Gemma 4 31B on 8x H100, "
+                                "and leave 999 of 1,000 tasks undone.")
+    assert got["models"][GEMMA]["tasks"] == pytest.approx(1 / .86) and got["total"] == pytest.approx(40.52 / .86)
+    assert next(x for x in got["limits"] if x["limit"] == "budget")["whole_used"] == pytest.approx(.86)
+
+
+def test_limits_too_small_for_one_task_recommend_nothing():
+    got = analyze(example(limits={"budget": .5}))
+    assert got["answer"] == ["Leave the tasks undone. The limits are too small for one task."]
+    assert got["whole"]["worth"] == 0 < got["total"]
+
+
+def test_nothing_is_called_best_without_proof(monkeypatch):
+    raw = example(limits={"energy": 200, "budget": 1177.5})
+    sure = analyze(raw)
+    monkeypatch.setattr(modelchoice, "STEPS", 1)
+    monkeypatch.setattr(modelchoice, "whole_tasks", lambda *a: whole_tasks(*a, steps=1))
+    got = analyze(raw)
+    assert sure["whole"]["proved"] and not got["whole"]["proved"] and got["whole"]["gap"] > 0
+    assert got["whole"]["words"].startswith("Not proved best. Within ")
+    assert got["whole"]["worth"] <= sure["whole"]["worth"] <= got["whole"]["bound"]
+    for rough, true in zip(got["limits"], sure["limits"]):
+        assert rough["gain_exact"] or rough["gain_low"] <= true["gain"] <= rough["gain_high"] + 1e-9
+        assert rough["gain"] >= 0
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_whole_and_split_results_agree_with_each_other(seed):
+    rng = random.Random(seed)
+    for _ in range(25):
+        rows = [{"success": rng.randint(30, 95) / 100, "cost": rng.randint(5, 400) / 100, "energy_kj": rng.randint(20, 600)}
+                for _ in range(rng.randint(1, 5))]
+        got = analyze(typed(*rows, limits={"tasks": rng.choice([3, 40, 1000]), "energy": rng.choice([None, .3, 90]),
+                                           "budget": rng.choice([None, 2, 700])}))
+        whole = got["whole"]
+        assert [m["whole"] for m in got["models"]] == whole["counts"]
+        assert whole["worth"] == pytest.approx(sum(m["whole"] * m["per"]["task"] for m in got["models"]))
+        assert whole["worth"] <= whole["bound"] + 1e-9 <= got["total"] + 2e-9
+        assert all(x["whole_used"] <= x["cap"] + 1e-9 for x in got["limits"])
+        for m in got["models"]:
+            assert (m["label"] in got["answer"][0]) == bool(m["whole"])
+
 
 def test_two_small_ones_beat_one_big_one():
     got = whole_tasks([7, 5.5], [[1, 1], [6, 5]], [1000, 10])

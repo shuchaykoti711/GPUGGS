@@ -17,7 +17,7 @@ SCHEMA_VERSION = 1
 MJ_PER_KWH = Fraction(18, 5)
 LIMITS = ("tasks", "energy", "budget", "hours")      # per day: count, MJ, dollars, machine-hours
 MOST_MODELS = 6
-STEPS = 50                    # searches for whole tasks stop after this many corner-point problems
+STEPS = 200                   # searches for whole tasks stop after this many corner-point problems
 MAP_SIZE = (24, 16)           # cells: tasks across, energy down
 FEW_TASKS = 100               # below this the success rate gets a range
 Z90 = 1.6448536269514722      # normal quantile for a 90% interval
@@ -514,30 +514,39 @@ def _names(c: Choice, which) -> str:
     return _join([c.models[j].label for j in sorted(which)])
 
 
-def _answer(c: Choice, x: list[Fraction], worth: dict, switches: dict) -> list[str]:
-    """The headline: what runs out, what to use, and the nearest limit that changes it."""
+def _tasks(n: int) -> str:
+    return f"{n:,} task{'' if n == 1 else 's'}"
+
+
+def _answer(c: Choice, x: list[Fraction], whole: Whole, spent: list[str], switches: dict) -> list[str]:
+    """The headline, in whole tasks: what runs out, what to use, and the nearest limit that changes the mix."""
     names = {"tasks": "tasks", "energy": "energy", "budget": "money", "hours": "machine time"}
-    done, used = sum(x), frozenset(j for j, a in enumerate(x) if a)
-    if not used:
-        useless = all(n <= 0 for n in c.problem()[0])
-        why = "No model here is worth more than it costs." if useless else "A limit is zero, so nothing can run."
+    counts, used = whole.counts, frozenset(j for j, a in enumerate(x) if a)
+    if not any(counts):
+        why = ("No model here is worth more than it costs." if all(n <= 0 for n in c.problem()[0])
+               else "A limit is zero, so nothing can run." if not all(c.limits.values()) else "The limits are too small for one task.")
         return [f"Leave the tasks undone. {why}"]
-    short = [k for k in c.limits if worth[k] > 0]
-    rest = [names[k] for k in c.limits if k not in short]
-    first = f"You run out of {_join([names[k] for k in short])}{' before ' + _join(rest) if rest else ''}, so " if short else "Here, "
-    if len(used) == 1:
-        first += f"use {_names(c, used)}"
+    rest = [names[k] for k in c.limits if k not in spent]
+    first = f"You run out of {_join([names[k] for k in spent])}{' before ' + _join(rest) if rest else ''}, so " if spent else "Here, "
+    picked, left = sorted((j for j, n in enumerate(counts) if n), key=lambda j: -counts[j]), 0
+    if "tasks" in c.limits:
+        left = floor(c.limits["tasks"]) - sum(counts)
+    if len(picked) > 1:
+        first += "split the work: " + _join([f"{_tasks(counts[j])} to {c.models[j].label}" for j in picked])
+    elif left:
+        first += f"give {_tasks(counts[picked[0]])} to {c.models[picked[0]].label}"
     else:
-        most_first = sorted(used, key=lambda j: -x[j])
-        first += "split the work: " + _join([f"{float(x[j] / done):.0%} of tasks to {c.models[j].label}" for j in most_first])
-    left = c.limits["tasks"] - done if "tasks" in c.limits else 0
-    first += f", and leave {float(left):,.0f} of {float(c.limits['tasks']):,.0f} tasks undone." if left >= 1 else "."
-    # A limit with room to spare matters when it shrinks. One that is used up matters when it grows.
+        first += f"use {c.models[picked[0]].label}"
+    first += f", and leave {left:,} of {floor(c.limits['tasks']):,} tasks undone." if left else "."
+    # A limit with room to spare matters when it shrinks, and a used-up one when it grows. One that sits exactly on a
+    # switching point matters on both sides.
     near = []
     for k, cap in c.limits.items():
-        got = switches[f"limit:{k}"][k in short]
-        if cap and got and k != "tasks":
-            near.append((abs(got[0] / cap - 1), k, k in short, *got))
+        if cap and k != "tasks":
+            for up in (False, True):
+                got = switches[f"limit:{k}"][up]
+                if got and (up == (k in spent) or got[0] == cap):
+                    near.append((abs(got[0] / cap - 1), k, up, *got))
     if not near:
         return [first]
     _, k, up, at, then = min(near, key=lambda n: n[0])
@@ -546,7 +555,8 @@ def _answer(c: Choice, x: list[Fraction], worth: dict, switches: dict) -> list[s
     if not then:
         return [first, start + "leave the tasks undone."]
     if new and used <= then:
-        return [first, start + f"start moving tasks to {_names(c, new)}."]
+        verb = "move more" if new & set(picked) else "start moving"
+        return [first, start + f"{verb} tasks to {_names(c, new)}."]
     return [first, start + f"use {'only ' if then < used else ''}{_names(c, then)}."]
 
 
@@ -602,7 +612,8 @@ def _whole_view(got: Whole) -> dict:
     digits = next((d for d in (1, 2) if share >= 10 ** -(d + 2)), 3)
     percent = f"{ceil(share * 100 * 10**digits) / 10**digits:.{digits}f}"
     return {"counts": got.counts, "worth": float(got.worth), "bound": float(got.bound), "gap": float(got.gap), "steps": got.steps,
-            "words": "Best possible" if not got.gap else f"Within {percent}% of the best possible"}
+            "proved": not got.gap,
+            "words": "Best possible" if not got.gap else f"Not proved best. Within {percent}% of the best possible"}
 
 
 def _plain(x: Fraction | None) -> float | None:
@@ -621,17 +632,21 @@ def analyze(raw: dict) -> dict:
     switches = {k.key: (f["below"], f["above"]) for k, f in flex.items()}
     percent = _number(raw, "percent", "Percentage", 0, 100) / 100
 
-    worth, table = {}, []
+    table, spent = [], []
     for r, k in enumerate(limits):
         a_little = (cap[r] or Fraction(1)) / 10**9
         more = solve(net, use, [b + a_little if i == r else b for i, b in enumerate(cap)])[0]
-        worth[k] = (more - total) / a_little
         step = _number(raw.get("raise") or {}, k, "Increase", 0, 1e12)
         higher = whole_tasks(net, use, [b + step if i == r else b for i, b in enumerate(cap)])
-        spent = sum(a * b for a, b in zip(use[r], x))
-        table.append({"limit": k, "cap": float(cap[r]), "used": float(spent), "full": spent == cap[r], "worth": float(worth[k]),
-                      "step": float(step), "gain": float(higher.worth - whole.worth), "gain_exact": not (higher.gap or whole.gap),
-                      "whole_used": float(sum(a * b for a, b in zip(use[r], whole.counts)))})
+        after = max(higher.worth, whole.worth)      # what fits now still fits
+        split = sum(a * b for a, b in zip(use[r], x))
+        now = sum(a * b for a, b in zip(use[r], whole.counts))
+        if cap[r] in (split, now):
+            spent.append(k)
+        table.append({"limit": k, "cap": float(cap[r]), "used": float(split), "whole_used": float(now),
+                      "full": cap[r] in (split, now), "worth": float((more - total) / a_little), "step": float(step),
+                      "gain": float(after - whole.worth), "gain_exact": not (higher.gap or whole.gap),
+                      "gain_low": float(max(after - whole.bound, 0)), "gain_high": float(higher.bound - whole.worth)})
 
     def end(got):
         return got and {"at": float(got[0]), "use": sorted(got[1]), "words": _names(c, got[1]) if got[1] else "leave the tasks undone"}
@@ -656,6 +671,7 @@ def analyze(raw: dict) -> dict:
         models.append({"label": m.label, "name": m.name, "machine": m.machine, "cost": float(c.cost(m)),
                        "energy_kj": None if m.energy is None else float(m.energy * 1000), "seconds": _plain(m.seconds),
                        "success": _plain(m.success), "per": {k: _plain(v) for k, v in per.items()}, "tasks": float(x[j]),
+                       "whole": whole.counts[j],
                        "never": any(_beats(net, rows, i, j) for i in range(len(net))), "range": m.range, "sure": sure})
     best = {}
     for k in ("task", "hour", "mj"):
@@ -667,6 +683,7 @@ def analyze(raw: dict) -> dict:
         notes.append(f"Name the machine for {_join(unnamed)}. Results belong to a model on a machine.")
     if any(m.value is not None for m in c.models):
         notes.append("The cost of a missed failure is off for published rows. They give a value per task, not a success rate.")
-    return {"answer": _answer(c, x, worth, switches), "models": models, "best": best, "total": float(total), "tasks": float(sum(x)),
-            "undone": float(cap[limits.index("tasks")] - sum(x)) if "tasks" in limits else None, "whole": _whole_view(whole),
+    return {"answer": _answer(c, x, whole, spent, switches), "models": models, "best": best, "total": float(total),
+            "tasks": float(sum(x)), "spent": spent, "whole": _whole_view(whole),
+            "undone": float(cap[limits.index("tasks")] - sum(x)) if "tasks" in limits else None,
             "limits": table, "changes": changes, "percent": float(percent * 100), "map": _map(c), "notes": notes, "off": c.off}

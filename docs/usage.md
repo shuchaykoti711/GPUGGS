@@ -69,8 +69,8 @@ This tests the queue model, not forecasting: real future arrivals are unknown wh
 The AI models page answers "Is the bigger model worth it?" for tasks like coding or office work done by AI models. It opens on published results from [Joules to GDP](https://arxiv.org/abs/2610.30858v2), Table 23.
 
 1. Enter what you have in a day: tasks, energy, budget, machine-hours. Leave a limit blank if you never reach it.
-2. The first line says what runs out and which model to use, or how to split the work.
-3. The map shows the best model for other numbers of tasks and energy limits. The tables show what more of each limit is worth and what would change the answer.
+2. The first line says everything that runs out and how many whole tasks to give each model. It says so when the answer is not proved best.
+3. The map shows the best model for other numbers of tasks and energy limits. The tables show what more of each limit is worth and what would change the answer. The map, the switching points and the value of a little more assume tasks can be split, so they are theoretical. The actual gain is in whole tasks.
 
 For your own models, type in a success rate, cost, energy and time per task, or load `summary.json` files from [Intelligence Per Watt](https://github.com/HazyResearch/intelligence-per-watt), one per model. Files from `ipw run` and `ipw bench` work. Files from `ipw profile` have no results in them.
 

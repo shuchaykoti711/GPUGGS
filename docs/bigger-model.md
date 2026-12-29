@@ -39,10 +39,11 @@ Works for any number of models up to 6. With four limits the best answer uses at
 
 **Whole tasks.** Use a small branch and bound search built on the same corner-point solver. No outside solver. Reference code is at the end of this file. Rounding alone is not good enough: with 1,000 tasks, 10 MJ, model A (6 MJ, $7.00) and model B (5 MJ, $5.50), rounding picks one A for $7.00, but two B give $11.00. This is a required test.
 
-- Stop after 50 steps. Always report the upper bound and the gap to it. If the gap is zero, say "best possible". Otherwise say "within X% of the best possible".
+- Stop after 200 steps. Always report the upper bound and the gap to it. If the gap is zero, say "best possible". Otherwise say "not proved best, within X% of the best possible".
+- Whole tasks are the recommendation everywhere: headline, table and gains. Split tasks are shown apart, as the theoretical upper bound. The map and the switching points use split tasks, and say so.
 - Test against checking every possibility on small problems.
 
-**What limits you.** Name the limits that are used up. For each, show the value of one more unit: the change in net value from raising that limit slightly. With 1,000 tasks and 200 MJ, one more MJ is worth $95.35. Below 97 MJ it is worth about $418. At 430 MJ or more it is worth nothing, because tasks run out first.
+**What limits you.** Name every limit that is used up, also when several run out at once. At exactly 430 MJ both tasks and energy do. For each, show the value of one more unit: the change in net value from raising that limit slightly. With 1,000 tasks and 200 MJ, one more MJ is worth $95.35. Below 97 MJ it is worth about $418. At 430 MJ or more it is worth nothing, because tasks run out first.
 
 That is the value at the margin, before whole tasks. Also show the actual gain from a chosen increase by solving again: going from 200 to 201 MJ adds $95.25. Label them "value of a little more" and "actual gain".
 

@@ -12,9 +12,14 @@ const LIMITS: { key: Limit; label: string; unit: string }[] = [
 ]
 const color = (j: number) => `var(--series-${j + 1})`
 const plain = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: x >= 100 ? 0 : x >= 1 ? 2 : 4 })
+const exactly = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 3 })
 const dollars = (x: number) => `${x < 0 ? '-' : ''}$${Math.abs(x).toLocaleString('en-US', Math.abs(x) < 1000 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`
 const amount = (x: number, unit: string) =>
   unit === '$' ? dollars(x) : unit === '$/kWh' ? `${dollars(x)} / kWh` : unit === 'x' ? `${plain(x)}x` : unit === 'share' ? `${(x * 100).toFixed(1)}%` : `${plain(x)} ${unit}`
+
+interface Shown { of: ChoiceInputs; result: ChoiceResult | null; problem: string }
+/** Results already worked out, by their inputs. */
+const answers = new Map<string, Omit<Shown, 'of'>>()
 
 // Kept for this tab, so visiting a pool and coming back does not lose the numbers.
 const KEPT = 'gpuggs-models'
@@ -119,6 +124,7 @@ function DecisionMap({ result, inputs }: { result: ChoiceResult; inputs: ChoiceI
       <figcaption aria-live="polite">
         {spot ? <>{plain(spot.tasks)} tasks, {plain(spot.energy)} MJ ({plain(spot.energy / KWH)} kWh): {words(cells[at!])}.</>
           : <>Blended colors are mixes. Point at the map for the split.{tasks !== null && energy !== null && ' The dot is your limits.'}</>}
+        {' '}The map is the theoretical best, for tasks that can be split. The recommendation above is in whole tasks.
       </figcaption>
     </figure>
   )
@@ -136,7 +142,7 @@ function Measures({ result }: { result: ChoiceResult }) {
       <table className="data">
         <thead><tr>
           <th scope="col">Model and machine</th><th scope="col">Per task</th><th scope="col">Per machine-hour</th><th scope="col">Per MJ</th>
-          {ranges && <th scope="col">Published range per MJ</th>}<th scope="col">Tasks a day</th>
+          {ranges && <th scope="col">Published range per MJ</th>}<th scope="col">Tasks a day</th><th scope="col">If tasks could be split</th>
         </tr></thead>
         <tbody>
           {models.map((m, j) => (
@@ -144,7 +150,8 @@ function Measures({ result }: { result: ChoiceResult }) {
               <th scope="row"><span className="swatch" style={{ background: color(j) }} />{m.label}{m.never && <small className="never">Never the best pick</small>}</th>
               {cell('task', j)}{cell('hour', j)}{cell('mj', j)}
               {ranges && <td>{m.range ? `$${m.range[0].toFixed(1)} to $${m.range[1].toFixed(1)}` : ''}</td>}
-              <td>{plain(m.tasks)}</td>
+              <td>{m.whole ? <b>{count(m.whole)}</b> : 0}</td>
+              <td className="theory">{plain(m.tasks)}</td>
             </tr>
           ))}
         </tbody>
@@ -154,13 +161,12 @@ function Measures({ result }: { result: ChoiceResult }) {
 }
 
 function Limits({ result, inputs, set }: { result: ChoiceResult; inputs: ChoiceInputs; set: (part: Partial<ChoiceInputs>) => void }) {
-  const { whole, models, limits } = result
-  const picked = whole.counts.map((n, j) => ({ n, j })).filter(({ n }) => n)
+  const { limits, total, whole } = result
   return (
     <>
       <div className="scroll">
         <table className="data">
-          <thead><tr><th scope="col">Limit</th><th scope="col">Used</th><th scope="col">Value of a little more</th><th scope="col">Raise it by</th><th scope="col">Actual gain</th></tr></thead>
+          <thead><tr><th scope="col">Limit</th><th scope="col">Used</th><th scope="col">Value of a little more<small className="never">In theory, if tasks could be split</small></th><th scope="col">Raise it by</th><th scope="col">Actual gain<small className="never">In whole tasks</small></th></tr></thead>
           <tbody>
             {limits.map((x) => {
               const { label, unit } = LIMITS.find((l) => l.key === x.limit)!
@@ -168,12 +174,12 @@ function Limits({ result, inputs, set }: { result: ChoiceResult; inputs: ChoiceI
               return (
                 <tr key={x.limit}>
                   <th scope="row">{label}{x.full && <small className="never">Used up</small>}</th>
-                  <td>{unit === '$' ? dollars(x.used) : plain(x.used)} of {amount(x.cap, unit)}</td>
-                  <td>{dollars(x.worth)} per {one}</td>
+                  <td>{unit === '$' ? dollars(x.whole_used) : exactly(x.whole_used)} of {amount(x.cap, unit)}</td>
+                  <td>{dollars(x.worth)} per {one}{x.full && !x.worth && limits.length > 1 && <small className="never">More of this alone adds nothing</small>}</td>
                   <td><input type="number" aria-label={`Raise ${label.toLowerCase()} by`} min={0} step="any" defaultValue={x.step} key={inputs.raise[x.limit]}
                     onBlur={(e) => { const n = Number(e.target.value); if (e.target.value && n >= 0 && n <= 1e9) set({ raise: { ...inputs.raise, [x.limit]: n } }); else e.target.value = String(x.step) }}
                     onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /> <span className="unit">{unit}</span></td>
-                  <td>{x.gain_exact ? '' : 'about '}{dollars(x.gain)}</td>
+                  <td>{x.gain_exact ? dollars(x.gain) : <>{dollars(x.gain_low)} to {dollars(x.gain_high)}<small className="never">Not proved closer</small></>}</td>
                 </tr>
               )
             })}
@@ -181,7 +187,7 @@ function Limits({ result, inputs, set }: { result: ChoiceResult; inputs: ChoiceI
         </table>
       </div>
       <p className="line">
-        In whole tasks: {picked.length ? picked.map(({ n, j }) => `${count(n)} to ${models[j].label}`).join(', ') : 'none'}, worth {dollars(whole.worth)} a day. {whole.words}.
+        Upper bound: {dollars(total)} a day, if tasks could be split. The whole tasks above are worth {dollars(whole.worth)}. {whole.words}{whole.proved ? '' : `, at most ${dollars(whole.gap)} a day short`}.
       </p>
     </>
   )
@@ -239,15 +245,16 @@ export function ModelsPage({ engine }: { engine: Engine }) {
   const [start] = useState(read)
   const [inputs, setInputs] = useState(start.inputs)
   const [damaged, setDamaged] = useState(start.damaged)
-  const [result, setResult] = useState<ChoiceResult | null>(start.inputs === PAPER ? PAPER_RESULT : null)
-  const [problem, setProblem] = useState('')
-  const [working, setWorking] = useState(false)
+  const [shown, setShown] = useState<Shown>({ of: start.inputs, result: null, problem: '' })
   const [imported, setImported] = useState<Imported | null>(null)
   const [copied, setCopied] = useState('')
   const file = useRef<HTMLInputElement>(null)
   const own = useRef<HTMLDivElement>(null)
   const { ask, status, failure } = engine
   const example = inputs.models === PAPER.models
+  // Which inputs a result belongs to is kept with it, so an old one can never pass for the current one.
+  const { of, result, problem } = inputs === PAPER ? { of: PAPER, result: PAPER_RESULT, problem: '' } : shown
+  const working = of !== inputs && status !== 'failed'
 
   useEffect(() => {
     const go = () => {
@@ -271,18 +278,21 @@ export function ModelsPage({ engine }: { engine: Engine }) {
   }, [inputs])
 
   useEffect(() => {
-    if (inputs === PAPER) { setResult(PAPER_RESULT); setProblem(''); return setWorking(false) }
+    if (inputs === PAPER) return setShown({ of: PAPER, result: PAPER_RESULT, problem: '' })
     if (status !== 'ready') return
+    const text = JSON.stringify(inputs), before = answers.get(text)
+    if (before) return setShown({ of: inputs, ...before })
     let live = true
-    setWorking(true)
-    void ask('choose', JSON.stringify(inputs)).then((text) => {
-      if (!live || text === null) return
-      const got = JSON.parse(text) as { error: string } | { error: null; result: ChoiceResult }
-      setWorking(false)
-      setProblem(got.error ?? '')
-      setResult(got.error === null ? got.result : null)
-    })
-    return () => { live = false }
+    // Waiting this long skips the steps of a drag or a typed number. The worker drops any that still pile up.
+    const timer = setTimeout(() => void ask('choose', text).then((reply) => {
+      if (reply === null) return
+      const got = JSON.parse(reply) as { error: string } | { error: null; result: ChoiceResult }
+      const answer = got.error === null ? { result: got.result, problem: '' } : { result: null, problem: got.error }
+      answers.set(text, answer)
+      if (answers.size > 30) answers.delete(answers.keys().next().value!)
+      if (live) setShown({ of: inputs, ...answer })
+    }), 60)
+    return () => { live = false; clearTimeout(timer) }
   }, [inputs, status, ask])
 
   const set = (part: Partial<ChoiceInputs>) => setInputs((x) => ({ ...x, ...part }))
@@ -310,18 +320,19 @@ export function ModelsPage({ engine }: { engine: Engine }) {
       <h1>Is the bigger model worth it?</h1>
       {damaged && <p className="notice bad" role="alert">This link is damaged, so the example is shown.</p>}
       <div className={`choice${working ? ' working' : ''}`} aria-live="polite">
+        {working && result && <p className="calculating">Calculating. Below is your earlier result.</p>}
         {result && <>
           <p className="pick">{result.answer[0]}</p>
           {result.answer[1] && <p className="sum">{result.answer[1]}</p>}
           <p className="note">
-            {dollars(result.total)} a day, estimated from benchmark tasks.{' '}
+            {dollars(result.whole.worth)} a day, estimated from benchmark tasks. {result.whole.words}{result.whole.proved ? ' in whole tasks' : ''}.{' '}
             {example && <>Built on published results from <a href={PAPER_URL} target="_blank" rel="noreferrer">Joules to GDP</a>, Table 23, arXiv 2610.30858v2, 2 November 2026.</>}
           </p>
         </>}
         {problem && <p className="notice bad" role="alert">{problem}</p>}
-        {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so only the example works. {failure}</p>}
+        {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so only the example works.{of !== inputs && ' The results shown are not for your numbers.'} {failure}</p>}
         <p className="line"><button className="link" onClick={() => own.current?.scrollIntoView()}>Use your own numbers</button></p>
-        {waiting && status !== 'failed' && <p className="note">Loading the engine. This takes a few seconds the first time.</p>}
+        {waiting && status !== 'failed' && <p className="note">{status === 'ready' ? 'Calculating.' : 'Loading the engine. This takes a few seconds the first time.'}</p>}
       </div>
 
       <Section id="limits-in" title="Your limits">
@@ -347,6 +358,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
       </Section>
 
       {result && <div className={`choice${working ? ' working' : ''}`}>
+        {working && <p className="calculating">Calculating. Below is your earlier result.</p>}
         <Section id="map-title" title="Best model at each limit">
           <DecisionMap result={result} inputs={inputs} />
         </Section>
@@ -361,7 +373,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
           <Limits result={result} inputs={inputs} set={set} />
         </Section>
         <Section id="changes-title" title="What would change the answer">
-          <p className="note">Each input is moved alone. The answer changes when a different set of models gets tasks.</p>
+          <p className="note">Each input is moved alone, until a different set of models gets tasks. This assumes tasks can be split. In whole tasks the change can come slightly sooner or later.</p>
           <div className="knobs"><NumberField label="Move every input by" unit="%" value={inputs.percent} min={0} max={100} onChange={(x) => set({ percent: x })} /></div>
           <Changes rows={main} wide={result.percent} />
           <details><summary>Cost, energy, time and success rate of each model</summary><Changes rows={rest} wide={result.percent} /></details>

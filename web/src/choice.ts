@@ -18,14 +18,15 @@ interface End { at: number; use: number[]; words: string }
 export interface Change { key: string; label: string; unit: string; now: number; below: End | null; above: End | null; holds: boolean | null }
 export interface ModelRow {
   label: string; name: string; machine: string; cost: number; energy_kj: number | null; seconds: number | null; success: number | null
-  per: { task: number; hour: number | null; mj: number | null }; tasks: number; never: boolean; range: number[] | null
+  per: { task: number; hour: number | null; mj: number | null }; /** Tasks if they could be split. */ tasks: number; whole: number; never: boolean; range: number[] | null
   sure: { low: number; high: number; tested: number; holds: boolean; then: string[] } | null
 }
 export interface ChoiceMap { cells: [number, number][][] | null; wide: number; high: number; most_tasks: number; most_energy: number; why: string | null }
 export interface ChoiceResult {
-  answer: string[]; models: ModelRow[]; best: Record<'task' | 'hour' | 'mj', number | null>; total: number; tasks: number; undone: number | null
-  whole: { counts: number[]; worth: number; bound: number; gap: number; words: string }
-  limits: { limit: Limit; cap: number; used: number; full: boolean; worth: number; step: number; gain: number; gain_exact: boolean }[]
+  answer: string[]; models: ModelRow[]; best: Record<'task' | 'hour' | 'mj', number | null>; total: number; tasks: number; undone: number | null; spent: Limit[]
+  /** The recommendation. total and tasks above are for tasks that can be split, so nothing in whole tasks is worth more. */
+  whole: { counts: number[]; worth: number; bound: number; gap: number; proved: boolean; words: string }
+  limits: { limit: Limit; cap: number; used: number; whole_used: number; full: boolean; worth: number; step: number; gain: number; gain_exact: boolean; gain_low: number; gain_high: number }[]
   changes: Change[]; percent: number; map: ChoiceMap; notes: string[]; off: Partial<Record<Limit, string>>
 }
 export interface Imported {

@@ -98,7 +98,10 @@ Readings chosen where the spec left room, newest section last.
 - When a file has GPU energy but no CPU energy, energy is left blank, and the GPU figure is given in the note.
 - The files in `tests/ipw` came from IPW's own exporter at commit 4f2a441. Its package loads every client, so `make.py` loads only the two files it needs. `profile.json` was typed from the keys in their source.
 - The $50 an hour for typed-in models is a placeholder, and the page says to replace it.
-- With six rival models and four limits the browser takes about 2 seconds for an update. Two or three models take under 0.2.
+- The first version tried every corner point for every small problem, thousands of times per change. An exact simplex in whole numbers now finds the best corner in a few steps, and every corner is still checked when several mixes are equally good, so ties come out as before. Results matched the old solver on 2,300 random inputs. Six rival models with four limits went from 0.8 to 1.4 s down to about 0.15 s.
+- The search for whole tasks stops after 200 steps instead of 50. At 96.999 MJ the example needs 55 to prove its answer.
+- A limit runs out when the whole tasks, or the split ones, use all of it. At 200 MJ the whole tasks use 199.897, and nothing useful fits in the rest.
+- A range is shown for the actual gain when either search stopped without proof.
 - The page keeps its numbers for as long as the browser tab is open, so visiting a pool and coming back does not lose them. A new tab starts on the example.
 - The page title is a question, as bigger-model.md asks. It is the second exception to having none.
 
