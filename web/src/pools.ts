@@ -4,8 +4,8 @@ import { checked, save, saved, type ChoiceInputs } from './choice'
 import { checkedPick, savedPick, savePick, type PickInputs } from './pick'
 import * as db from './db'
 import { complete, CUTOFF, cutoffOf, exact, gridIndex, hours, money, move, rate } from './format'
-import type { Scenario, View } from './types'
-import { exampleUrl, FIRST } from './examples'
+import type { Diagnosed, Scenario, View } from './types'
+import { exampleUrl, FIRST, logUrl } from './examples'
 import { ENGINE, EXAMPLE, EXAMPLE_VIEW } from './useEngine'
 
 /** What a result said, small enough to list. */
@@ -14,11 +14,21 @@ export interface Summary {
   net: number | null; cash: number | null; wait: number | null; waitNow: number | null
   assumes?: string | null; cutoff?: number
 }
-export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null; /** The example a copy was made from. */ base?: string }
+export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null; /** The example a copy was made from. */ base?: string; waiting?: Waiting }
 export interface Run { id: string; pool: string; at: number; scenario: Scenario; summary: Summary; changes: string[]; note: string; logName: string | null }
 /** Finished simulations of a pool, and the inputs and engine they came from. */
 export interface Saved { id: string; view: View; results: string | null; scenario: Scenario; engine: string }
 interface Log { id: string; file: File }
+
+/** What the diagnosis assumes, and the sizes the pool had before some dates. */
+export interface Waiting { before: [string, number][]; won_back: number; share: number; slower: number }
+export const WAITING: Waiting = { before: [], won_back: .03, share: .5, slower: 1.2 }
+/** A finished diagnosis. key names the log, the settings and the engine it came from. */
+export interface Diagnosis { id: string; key: string; view: Diagnosed }
+export const waitingAsk = ({ scenario: s, waiting = WAITING }: Pick<Pool, 'scenario' | 'waiting'>) => (s.workload.kind !== 'import' ? null
+  : JSON.stringify({ gpus: s.pool.gpus, policy: s.pool.policy, partition: s.workload.partition ?? null, ...waiting }))
+export const waitingKey = (hash: string, ask: string) => `${ENGINE}|${hash}|${ask}`
+const whyId = (id: string) => `${id}/waiting`
 
 export function summarize(view: View, v: number): Summary {
   const k = gridIndex(view, v)
@@ -115,10 +125,15 @@ export function readBackup(text: string): Backup {
     advice: ['full', 'results', 'none'].includes(x?.advice) ? x.advice : damaged(), overloaded: x.overloaded === true, move: words(x.move),
     net: amount(x.net), cash: amount(x.cash), wait: amount(x.wait), waitNow: amount(x.waitNow), assumes: words(x.assumes, 500), ...(typeof x.cutoff === 'number' && { cutoff: x.cutoff }),
   })
+  const within = (x: unknown, low: number, high: number) => (typeof x === 'number' && x >= low && x <= high ? x : damaged())
+  const waiting = (x: Waiting): Waiting => ({
+    before: Array.isArray(x?.before) && x.before.length <= 50 ? x.before.map(([date, n]) => [/^\d{4}-\d\d-\d\d$/.test(word(date)) ? date : damaged(), within(n, 1, 100_000)]) : damaged(),
+    won_back: within(x.won_back, 0, .5), share: within(x.share, 0, 1), slower: within(x.slower, 1, 3),
+  })
   if (data.pools.length > 1000 || data.runs.length > 20_000) damaged()
   const pools = data.pools.map((p): Pool => ({
     id: id(p?.id), scenario: scenario(p.scenario), created: time(p.created), updated: time(p.updated), summary: p.summary ? summary(p.summary) : null,
-    logName: words(p.logName), ...(p.base !== undefined && { base: id(p.base) }),
+    logName: words(p.logName), ...(p.base !== undefined && { base: id(p.base) }), ...(p.waiting && { waiting: waiting(p.waiting) }),
   }))
   const runs = data.runs.map((r): Run => ({
     id: id(r?.id), pool: id(r.pool), at: time(r.at), scenario: scenario(r.scenario), summary: summary(r.summary), note: word(r.note ?? '', 5000), logName: words(r.logName),
@@ -139,11 +154,15 @@ export const baseOf = (pool: Pick<Pool, 'id' | 'base'>): Scenario => {
 }
 
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, '0')).join('')
-interface Shipped { scenario: Scenario; view: View; results: unknown }
-async function shippedExample(id: string): Promise<Shipped> {
+interface Shipped { scenario: Scenario; view: View; results: unknown; diagnosis?: Diagnosed; hash?: string }
+async function shippedExample(id: string): Promise<Shipped & { file: File | null }> {
   const got = await fetch(exampleUrl(id))
   if (!got.ok) throw new Error(`The example did not load (${got.status}).`)
-  return await got.json() as Shipped
+  const data = await got.json() as Shipped
+  if (!data.diagnosis) return { ...data, file: null }
+  const log = await fetch(logUrl(id))
+  if (!log.ok) throw new Error(`The example's job log did not load (${log.status}).`)
+  return { ...data, file: new File([await log.blob()], `${id}.csv`) }
 }
 const seed = (): Pool => ({ id: 'example', scenario: EXAMPLE, created: 0, updated: 0, summary: summarize(EXAMPLE_VIEW, EXAMPLE.v), logName: null })
 
@@ -216,22 +235,24 @@ export function usePools() {
       async addExample(id: string) {
         if (find(id)) return
         if (id === 'example') return void await insert(seed())
-        const { scenario, view, results } = await shippedExample(id)
+        const { scenario, view, results, diagnosis, hash, file } = await shippedExample(id)
         if (find(id)) return
-        await insert({ id, scenario, created: Date.now(), updated: 0, summary: summarize(view, scenario.v), logName: null },
-          () => db.put('results', { id, view, results: JSON.stringify(results), scenario, engine: ENGINE } satisfies Saved))
+        const more = [() => db.put('results', { id, view, results: JSON.stringify(results), scenario, engine: ENGINE } satisfies Saved)]
+        if (file) more.push(() => db.put('logs', { id, file } as Log))
+        if (diagnosis) more.push(() => db.put('results', { id: whyId(id), key: waitingKey(hash!, waitingAsk({ scenario })!), view: diagnosis } satisfies Diagnosis))
+        await insert({ id, scenario, created: Date.now(), updated: 0, summary: summarize(view, scenario.v), logName: file?.name ?? null }, ...more)
       },
       async duplicate(id: string) {
         const old = find(id)!, copy = newId(), at = Date.now()
-        const [saved, log] = await Promise.all([db.get<Saved>('results', id), db.get<Log>('logs', id)]).catch(() => [undefined, undefined])
+        const [saved, log, why] = await Promise.all([db.get<Saved>('results', id), db.get<Log>('logs', id), db.get<Diagnosis>('results', whyId(id))]).catch(() => [undefined, undefined, undefined])
         await insert({ ...old, id: copy, base: old.base ?? old.id, scenario: { ...old.scenario, name: `${old.scenario.name} copy` }, created: at, updated: at },
-          ...(saved ? [() => db.put('results', { ...saved, id: copy })] : []), ...(log ? [() => db.put('logs', { ...log, id: copy })] : []))
+          ...(saved ? [() => db.put('results', { ...saved, id: copy })] : []), ...(log ? [() => db.put('logs', { ...log, id: copy })] : []), ...(why ? [() => db.put('results', { ...why, id: whyId(copy) })] : []))
         return copy
       },
       remove(id: string) {
         const gone = now.current.runs.filter((r) => r.pool === id)
         show({ pools: now.current.pools.filter((p) => p.id !== id), runs: now.current.runs.filter((r) => r.pool !== id) })
-        void write(() => db.remove('pools', id), () => db.remove('results', id), () => db.remove('logs', id), ...gone.map((r) => () => db.remove('runs', r.id)))
+        void write(() => db.remove('pools', id), () => db.remove('results', id), () => db.remove('results', whyId(id)), () => db.remove('logs', id), ...gone.map((r) => () => db.remove('runs', r.id)))
       },
       /** Finished simulations and the job log of a pool. The example's results ship with the app. */
       async open(id: string): Promise<{ saved: Saved | null; file: File | null }> {
@@ -239,6 +260,11 @@ export function usePools() {
         const shipped = id === 'example' && !saved ? { id, view: EXAMPLE_VIEW, results: null, scenario: EXAMPLE, engine: '' } : null
         return { saved: saved ?? shipped, file: log?.file ?? null }
       },
+      waiting: (id: string) => db.get<Diagnosis>('results', whyId(id)).catch(() => undefined),
+      keepWaiting(id: string, key: string, view: Diagnosed) {
+        if (find(id)) void write(() => db.put('results', { id: whyId(id), key, view } satisfies Diagnosis))
+      },
+      setWaiting: (id: string, waiting: Waiting) => set(id, { waiting, updated: Date.now() }),
       keepLog(id: string, file: File) {
         set(id, { logName: file.name })
         void write(() => db.put('logs', { id, file } as Log))
