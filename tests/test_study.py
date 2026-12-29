@@ -384,8 +384,10 @@ def test_a_guessed_speedup_is_listed_and_never_the_answer():
     options = lambda **x: [{"kind": "keep"}, {"kind": "buy", "add_gpus": 1}, *tuned(hours=1, **x)]
     guess, real = (Study(small(options=options(**x))).run().price() for x in ({}, {"measured": [[12, 10]]}))
     name = "Optimize code 1.2x"
-    assert [r["by_v"] for d in guess["scenarios"] for r in d["options"]] == [r["by_v"] for d in real["scenarios"] for r in d["options"]]
-    leads = lambda p: {c[x] for d in p["scenarios"] for c in d["cells"] for x in ("best", "lead", "runner_up")}
+    rows = lambda p: [r["by_v"] for d in p["scenarios"] for r in d["options"]]
+    assert rows(guess) == rows(real)
+    cells = lambda p: [c for d in p["scenarios"] for c in d["cells"]]
+    leads = lambda p: {c[x] for c in cells(p) for x in ("best", "lead", "runner_up")}
     assert name in leads(real) and name not in leads(guess)
     assert guess["options"][2]["guess"] == "if you can make jobs 1.2x faster" and "guess" not in real["options"][2]
     for part in ("safest", "action", "answer", "changes", "prices", "break_even", "turns", "speedup"):

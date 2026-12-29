@@ -57,7 +57,7 @@
   {
     "id": "example-studio",
     "story": "An animation studio renders film scenes on 24 GPUs. An artist who waits is expensive, so an hour is worth $5.",
-    "watch": "Many jobs take 4 GPUs. Faster rendering code empties the line without a single new GPU.",
+    "watch": "Many jobs take 4 GPUs. Four more GPUs clear most of the line. Faster code might do it with none, but nobody has timed it yet.",
     "scenario": {
       "name": "Animation studio",
       "workload": {"load": 0.85, "median_runtime_h": 3, "sigma": 0.6, "max_runtime_h": 12, "users": 25, "gpu_mix": [[1, 0.4], [4, 0.6]]},

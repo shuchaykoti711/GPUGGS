@@ -25,7 +25,7 @@ Open http://localhost:5173. Open an example report, or choose New pool and enter
 | Never recommend GPUs this busy | Options that leave your GPUs busier than this are not recommended. 95% to start |
 | Lead with a fix that needs no new hardware | It is the main answer when it gets this share of the best gain. 90% to start |
 | A low and high price | Shows the best option at each, without simulating again |
-| Measured run times | Times before and after a code change. The speedup is worked out from the totals |
+| Measured run times | Times before and after a code change. The speedup is worked out from the totals. Without them a speedup is a guess: it is listed last and is never the main answer |
 
 Each input says whether it is assumed, published, entered or measured.
 

@@ -90,11 +90,11 @@ export function Outcomes({ view, s, k, colors }: { view: View; s: DemandView; k:
             </tr>
           </thead>
           <tbody>
-            {s.options.map((r) => {
-              const p = r.by_v[k]
+            {[...s.options].sort((a, b) => Number(!!a.guess) - Number(!!b.guess)).map((r) => {
+              const p = r.by_v[k], guess = view.options.find((o) => o.id === r.id)?.guess
               return (
                 <tr key={r.id} className={r.id === lead ? 'best' : undefined}>
-                  <th scope="row"><Swatch color={colorOf(colors, r.id)} />{r.id}{r.id === best && <span className="tag">, {over ? 'lowest cost' : 'highest gain'}</span>}{r.id === lead && lead !== best && <span className="tag">, comes first</span>}</th>
+                  <th scope="row"><Swatch color={colorOf(colors, r.id)} />{r.id}{r.id === best && <span className="tag">, {over ? 'lowest cost' : 'highest gain'}</span>}{r.id === lead && lead !== best && <span className="tag">, comes first</span>}{guess && <small className="never">{guess}</small>}</th>
                   {!r.carries || !p
                     ? <td colSpan={over ? 3 : 5} className="cannot">{tooBusy(r, cutoff)}</td>
                     : <>

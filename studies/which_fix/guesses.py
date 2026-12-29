@@ -65,7 +65,8 @@ if __name__ == "__main__":
     study.archive()
     with ProcessPoolExecutor(4) as pool:
         table = [r for part in pool.map(replay, ("Venus", "Earth", "Saturn", "Uranus")) for r in part]
-    out = {"windows": len(table), "guesses": {k: study.effect(table, k) | {"big_h": sum(r[k + "_big"] for r in table)} for k in GUESSES}}
+    big = lambda k: {"big_h": sum(r[k + "_big"] for r in table)}
+    out = {"windows": len(table), "guesses": {k: study.effect(table, k) | big(k) for k in GUESSES}}
     (HERE / "results/guesses.json").write_text(json.dumps(out, indent=1) + "\n")
     for k, x in out["guesses"].items():
         print(f"{k:14} total {x['total']:5.1%} ({x['total_range'][0]:.0%} to {x['total_range'][1]:.0%})  typical {x['typical']:5.1%}  "

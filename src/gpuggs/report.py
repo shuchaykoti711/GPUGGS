@@ -82,8 +82,9 @@ def _table(d: dict, k: int, dollars: bool, margin: float, guesses: dict) -> tupl
             *(["Pays off", "10th percentile", "Mean of worst tenth"] if dollars and not over else []), "Load"]
     rows = []
     for r in sorted(d["options"], key=lambda r: r["guess"]):        # guessed speedups last
-        name = r["id"] + (f" ({guesses[r['id']]})" if r["guess"] else "") + (" (highest gain)" if dollars and not over and r["id"] == d["cells"][k]["best"] else
-                          " (lowest cost)" if dollars and r["id"] == d["cells"][k]["best"] else "")
+        name = r["id"] + (f" ({guesses[r['id']]})" if r["guess"] else "")
+        name += (" (highest gain)" if dollars and not over and r["id"] == d["cells"][k]["best"] else
+                 " (lowest cost)" if dollars and r["id"] == d["cells"][k]["best"] else "")
         if not (r["carries"] and r["by_v"]):
             rows.append([name, too_busy(r, margin), *[""] * (len(head) - 3), busy(r["load"], margin)])
             continue

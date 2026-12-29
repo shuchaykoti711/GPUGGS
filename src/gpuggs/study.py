@@ -372,7 +372,8 @@ class Study:
             scenarios.append({"name": d.name, "multiplier": d.multiplier, "overloaded": overloaded, "level": level(now),
                               "options": rows, "cells": cells})
         each = range(len(s.v_grid))
-        return {"options": [{"id": i, "kind": o.kind, **_measured(o), **({"guess": guess_words(o)} if o.guessed else {})} for i, o in zip(ids, s.options)],
+        mark = lambda o: {"guess": guess_words(o)} if o.guessed else {}
+        return {"options": [{"id": i, "kind": o.kind, **_measured(o), **mark(o)} for i, o in zip(ids, s.options)],
                 "cutoff": s.margin, "enough": s.enough, "v_grid": list(s.v_grid), "v": s.v,
                 "replicates": ready, "settled": ready > 0 or not self._cells(None),
                 "replicates_planned": s.replicates, "gpu_month": s.gpu_month,

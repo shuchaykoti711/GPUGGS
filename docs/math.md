@@ -22,6 +22,8 @@ One-off engineering cost uses the same monthly conversion with NPC = hours x wag
 | Engineering 80 h x $100, r 10%, T 3 | $256.52 |
 
 ## Measured speedup
+Only a measured speedup can be the answer. A typed one is a guess, priced and listed after it.
+
     speedup = sum(run times before) / sum(run times after), rounded down to 2 decimals
 
 Totals, not an average of ratios, so long jobs count for more, as they do on the GPUs. Under 1.01 is refused.

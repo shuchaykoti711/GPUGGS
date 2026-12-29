@@ -160,6 +160,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
           {first ? <FixFirst lead={first} pool={pool.id} second={view.advice === 'full' ? view.action?.[k]?.do ?? null : null} />
             : view.advice === 'full' ? <Verdict view={view} k={k} edit={editOptions} />
             : <h1>{view.advice === 'results' ? 'Rough match only' : 'No dollar advice for this log'}</h1>}
+          {view.advice === 'full' && view.faster?.[k] && <p className="without">{view.faster[k]}</p>}
           <p className="line">
             {view.advice === 'full' ? view.answer[k]
               : view.advice === 'results' ? 'The engine reproduces this pool only roughly, so there is no headline recommendation. Read the results below with care.' : view.reliability.reason}

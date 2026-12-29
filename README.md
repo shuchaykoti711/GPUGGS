@@ -79,7 +79,7 @@ This checks past queues. It does not check a forecast or a purchase.
 - The dollar comparison does not predict demand. You choose the levels to compare.
 - Cloud GPUs are unlimited and as fast as yours unless you set a limit or a speed.
 - The staff hours for each fix are guesses, not measurements.
-- Prices are examples for one NVIDIA H100 PCIe 80GB, looked up on 28 December 2026. Put in your own quotes. The 1.2x code speedup is a guess.
+- Prices are examples for one NVIDIA H100 PCIe 80GB, looked up on 28 December 2026. Put in your own quotes. The 1.2x code speedup is a guess, so it is listed but never the main answer until you enter times you measured.
 
 The usage guide has a [table of what is and is not modeled](docs/usage.md#what-is-and-is-not-modeled).
 

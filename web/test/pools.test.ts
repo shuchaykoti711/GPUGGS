@@ -4,7 +4,7 @@ import { complete, STAFF, when } from '../src/format'
 import line from '../src/generated/examples/example-line.json'
 import type { Diagnosed } from '../src/types'
 import { PAPER } from '../src/choice'
-import { baseOf, changes, fixFirst, headline, readBackup, record, summarize, type Run } from '../src/pools'
+import { baseOf, changes, dropGuess, fixFirst, headline, readBackup, record, summarize, type Run } from '../src/pools'
 import { EXAMPLE, EXAMPLE_VIEW } from '../src/useEngine'
 
 const run = (over: Partial<Run> = {}) =>
@@ -15,7 +15,7 @@ test('a summary matches the results it came from', () => {
   const today = EXAMPLE_VIEW.scenarios.find((d) => d.multiplier === 1)!
   const best = today.options.find((o) => o.id === today.cells[EXAMPLE_VIEW.v_grid.indexOf(1)].best)!
   expect([s.net, s.cash, s.wait, s.waitNow]).toEqual([best.by_v[EXAMPLE_VIEW.v_grid.indexOf(1)].net, best.cash, best.wait_h, today.options[0].wait_h])
-  expect(headline(s)).toBe('Speed up code 1.2x')
+  expect(headline(s)).toBe('Rent cloud after 4 h')
   expect(headline(null)).toBe('Not run yet')
 })
 
@@ -117,4 +117,13 @@ test('staff costs: one default, one place, and old saves keep theirs', () => {
   expect(changes(EXAMPLE, pools[0].scenario)).toEqual(['Staff cost: $100 an hour to $60 an hour', 'Staff hours, backfill: 8 to set up and 1 a month to 4 to set up and 2 a month'])
   expect(changes(EXAMPLE, { ...EXAMPLE, enough: .8 })).toEqual(['Lead with no new hardware at: 90% of the best gain to 80% of the best gain'])
   expect(() => complete({ ...EXAMPLE, staff: { hours: { backfill: [1] } } }, EXAMPLE)).toThrow('unusable')
+})
+
+test('an answer that rested on a guessed speedup is dropped from older saved work', () => {
+  const old = { ...summarize(EXAMPLE_VIEW, 1), move: 'Speed up code 1.2x' }
+  const code = { kind: 'optimize' as const, speedup: 1.2, share: 1, hours: 80, wage: 100 }
+  const pool = (more: object) => ({ id: 'mine', summary: old, scenario: { ...EXAMPLE, options: [{ kind: 'keep' as const }, { ...code, ...more }] } })
+  expect(dropGuess(pool({})).summary).toBeNull()
+  expect(dropGuess(pool({ measured: [[12, 10]] })).summary).toBe(old)
+  expect(dropGuess({ id: 'example', scenario: EXAMPLE, summary: old }).summary!.move).toBe('Rent cloud after 4 h')
 })

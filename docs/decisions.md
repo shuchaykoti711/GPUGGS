@@ -184,3 +184,13 @@ Readings chosen where the spec left room, newest section last.
 
 ## Repository
 - The README was left out at first and added before launch, at the owner's request. Details are in docs/usage.md.
+
+## Guessed speedups no longer lead (29 December 2026)
+- A 1.2x speedup nobody measured was the main answer for Example lab and Animation studio. It was the cheapest option on paper only because the 1.2x was assumed. It now needs run times from before and after to lead.
+- It stays in every table, marked "if you can make jobs 1.2x faster", because it can still be worth trying.
+- Results saved by older builds that led with a guess show no answer in the list until they run again. History keeps what was said then.
+- One measured job is enough. It is the person's own number, and the answer says how many were measured.
+
+## Run time guesses for smallest jobs first (29 December 2026)
+- Tested five simple guesses on the same Helios periods. The ones that match the GPU count gave 13 to 14% less waiting, and those that ignore it 12% less and 13% more. The app keeps the longest of the last 5 with the same GPU count.
+- The study commands for job order and job cost failed on a clean run, because worker processes could not find a helper by name. Fixed. The results did not change.

@@ -47,7 +47,7 @@ export interface Priced {
 }
 
 export interface Row {
-  id: string; kind: OptionInput['kind']; load: number; carries: boolean; level: Level; response: number; response_capped: boolean
+  id: string; kind: OptionInput['kind']; load: number; carries: boolean; level: Level; guess?: boolean; response: number; response_capped: boolean
   jobs: number | null; wait_h: number | null; turnaround_h: number | null; cash: number | null
   cloud_gpu_hours: number | null; cloud_jobs: number | null; user_queue_hours: number | null; by_v: Priced[]
 }
@@ -78,7 +78,7 @@ export type LogInfo =
 /** A price at which another option becomes best. */
 export interface Turn { at: number; id: string }
 export interface View {
-  options: { id: string; kind: OptionInput['kind']; measured?: { speedup: number; runs: number; low: number; high: number } }[]
+  options: { id: string; kind: OptionInput['kind']; measured?: { speedup: number; runs: number; low: number; high: number }; /** Marks a speedup nobody has measured, such as "if you can make jobs 1.2x faster". */ guess?: string }[]
   /** GPUs this busy or more are never recommended. Missing in results saved by older builds, which used 95%. */
   cutoff?: number
   enough?: number
@@ -97,6 +97,8 @@ export interface View {
   ways?: { name: string; option: string | null; gain: number | null; cost: number | null; wait_h: number | null; why: string | null }[][]
   /** What the best option today takes for granted, when it is faster code. */
   speedup: ({ if: string; without: string } | null)[]
+  /** What a guessed speedup would be worth today. It never leads. Missing in results saved by older builds. */
+  faster?: (string | null)[]
   marginal: Record<string, Marginal[]>
   reliability: Reliability; quality: Quality | null
   /** full: headline. results: dollars, no headline. none: no dollars unless the person asks to explore. */

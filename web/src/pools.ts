@@ -32,6 +32,12 @@ export const waitingKey = (hash: string, ask: string) => `${ENGINE}|${hash}|${as
 function moveStaff<T extends Pool>({ staff, ...pool }: T & { staff?: Staff }): Pool {
   return staff && !pool.scenario.staff ? { ...pool, scenario: { ...pool.scenario, staff } } : pool
 }
+/** Older builds let a guessed speedup lead. That is no longer an answer, so the list waits for a new one. */
+export function dropGuess<T extends Pick<Pool, 'id' | 'scenario' | 'summary'>>(pool: T): T {
+  const { options } = pool.scenario
+  if (!pool.summary?.move?.startsWith('Speed up code') || options.some((o) => o.kind === 'optimize' && o.measured?.length)) return pool
+  return { ...pool, summary: pool.id === 'example' && JSON.stringify(pool.scenario) === JSON.stringify(EXAMPLE) ? summarize(EXAMPLE_VIEW, EXAMPLE.v) : null }
+}
 const whyId = (id: string) => `${id}/waiting`
 
 export function summarize(view: View, v: number): Summary {
@@ -218,7 +224,7 @@ export function usePools() {
         found = { pools: p, runs: r.sort((a, b) => b.at - a.at) }
       } catch (e) { setTrouble(`Nothing will be kept after you close this tab. This browser blocks storage (${(e as Error)?.message || 'no reason given'}).`) }
       if (!live) return
-      show({ ...found, pools: found.pools.map(moveStaff).sort((a, b) => a.created - b.created) })
+      show({ ...found, pools: found.pools.map(moveStaff).map(dropGuess).sort((a, b) => a.created - b.created) })
       setReady(true)
       setEmpty(!found.pools.length)
     })()
@@ -322,7 +328,7 @@ export function usePools() {
           !theirs || JSON.stringify(mine) === JSON.stringify(theirs) ? null : mine ? 'kept' as const : keep(theirs) ? 'restored' as const : 'blocked' as const
         const models = put(saved(), data.models, save), pick = put(savedPick(), data.pick, savePick)
         show({
-          pools: [...now.current.pools.filter((p) => !ids.has(p.id)), ...newer].sort((a, b) => a.created - b.created),
+          pools: [...now.current.pools.filter((p) => !ids.has(p.id)), ...newer.map(dropGuess)].sort((a, b) => a.created - b.created),
           runs: [...now.current.runs, ...added].sort((a, b) => b.at - a.at),
         })
         void write(...newer.map((p) => () => db.put('pools', p)), ...added.map((r) => () => db.put('runs', r)))

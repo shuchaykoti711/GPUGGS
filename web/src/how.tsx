@@ -167,8 +167,9 @@ export const How = () => (
     </p>
     <p>
       Cloud GPUs are unlimited and as fast as yours unless you say otherwise under Advanced settings. With a limit, a job that
-      cannot get cloud GPUs stays in line and takes whichever comes free first. The speedup is a number you type, or total run time
-      before divided by total run time after, from jobs you timed.
+      cannot get cloud GPUs stays in line and takes whichever comes free first. A speedup is total run time
+      before divided by total run time after, from jobs you timed. One you only type is a guess. It is priced and listed below the
+      answer, and it is never the answer.
     </p>
 
     <h2>Money</h2>
@@ -276,7 +277,6 @@ export const How = () => (
       random workloads. An earlier implementation, kept in the reference folder, must pick the same best option for the example lab at -20%, today's and +25% demand,
       with average waits within about 20%.
     </p>
-    <p>G-PUGGs was built with Claude Code.</p>
 
     <h2>Left out</h2>
     <p>

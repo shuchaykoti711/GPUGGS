@@ -82,7 +82,7 @@ function Speedup({ option: o, found, start, set }: { option: Optimize; found: Fo
     set({ measured })
   }
   if (!rows) return <>
-    <NumberField label="Speed up code by" unit="x" value={o.speedup} min={1.01} max={1000} onChange={(x) => set({ speedup: x })} from={origin(o.speedup, start?.speedup)} />
+    <NumberField label="Speed up code by" unit="x" value={o.speedup} min={1.01} max={1000} onChange={(x) => set({ speedup: x })} from={origin(o.speedup, start?.speedup)} help="A guess is listed but never the answer. Enter times you measured to let it be." />
     <button type="button" className="link" onClick={() => setRows([['', '']])}>Use measured runtimes</button>
   </>
   return (
