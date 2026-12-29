@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { count, download, formatName, saveResult, smallEnough } from './format'
 import { Optional } from './models'
-import { FIRST_PICK, BLANK_CSV, madeUp, MOST_TESTED, pickLink, PICKS, readPick, SAMPLE_CSV, savedPick, savePick, untested, type PickInputs, type PickResult, type ReadResults, type Tested } from './pick'
+import { CASES, FIRST_PICK, BLANK_CSV, madeUp, MOST_TESTED, pickLink, PICKS, readPick, SAMPLE_CSV, savedPick, savePick, untested, type PickInputs, type PickResult, type ReadResults, type Tested } from './pick'
 import { planChart } from './picture'
 import { SaveImage } from './save-image'
 import type { Engine } from './useEngine'
@@ -10,15 +10,15 @@ const color = (j: number) => `var(--series-${j + 1})`
 const whole = (x: number) => `${Math.round(x * 100)}%`
 interface Shown { of: PickInputs; result: PickResult | null; problem: string }
 /** Results already worked out, by their inputs. */
-const answers = new Map<string, Omit<Shown, 'of'>>(PICKS.map((x) => [JSON.stringify(x.inputs), { result: x.result, problem: '' }]))
-const idOf = (x: PickInputs) => PICKS.find((y) => JSON.stringify(y.inputs) === JSON.stringify(x))?.id
+const answers = new Map<string, Omit<Shown, 'of'>>([...PICKS, ...CASES].map((x) => [JSON.stringify(x.inputs), { result: x.result, problem: '' }]))
+const idOf = (x: PickInputs) => [...PICKS, ...CASES].find((y) => JSON.stringify(y.inputs) === JSON.stringify(x))?.id
 
 /** The test in the address, else the saved one, else the first example. visiting: it is not the saved one, so saving waits for a yes. */
 function read() {
   const text = location.hash.slice(1).split('/')[1], mine = savedPick()
   if (!text) return { inputs: mine ?? FIRST_PICK, damaged: false, visiting: false }
   try {
-    const inputs = PICKS.find((x) => x.id === text)?.inputs ?? readPick(text)
+    const inputs = [...PICKS, ...CASES].find((x) => x.id === text)?.inputs ?? readPick(text)
     return { inputs, damaged: false, visiting: !!mine && JSON.stringify(mine) !== JSON.stringify(inputs) }
   } catch { return { inputs: mine ?? FIRST_PICK, damaged: true, visiting: false } }
 }
@@ -29,6 +29,9 @@ function Answer({ r }: { r: PickResult }) {
     {r.expect && <p className="fact">{r.expect}</p>}
     <p className="sum">{r.verdict}</p>
     {r.risk && <p className="fact">{r.risk}</p>}
+    {r.costs && r.costs.rows.some((x) => x.per_1000 !== null) && <p className="fact">
+      {r.costs.rows.filter((x) => x.per_1000 !== null).map((x) => `${x.name}: ${x.words}`).join('. ')}. {r.costs.extra}
+    </p>}
     <p className="next">Next: {r.next}</p>
     {r.gap && <p className="note">{r.gap.words}</p>}
     {r.warnings.length > 0 && <ul className="warn">{r.warnings.map((x) => <li key={x}>{x}</li>)}</ul>}
@@ -135,7 +138,7 @@ export function PickPage({ engine }: { engine: Engine }) {
     try { await navigator.clipboard.writeText(`${location.href.split('#')[0]}#pick/${pickLink(inputs)}`); setCopied('Link copied. Anyone with it can see these names and numbers.') } catch { setCopied('Copy the address of this page instead.') }
   }
 
-  const made = madeUp(inputs)
+  const made = madeUp(inputs), story = CASES.find((x) => x.id === idOf(inputs))
   return (
     <main className="models">
       <h1>Which model should you run?</h1>
@@ -147,7 +150,8 @@ export function PickPage({ engine }: { engine: Engine }) {
       </p>}
       <div className={`choice${working ? ' working' : ''}`} aria-live="polite">
         {working && result && <p className="calculating">Calculating. Below is your earlier result.</p>}
-        {made && <p className="note">Example with made-up scores.</p>}
+        {story && <p className="story"><b>{story.question}</b> {story.story} <small>Made-up numbers.</small></p>}
+        {made && !story && <p className="note">Example with made-up scores.</p>}
         {result && <Answer r={result} />}
         {result && <SaveImage name="which-model" disabled={working || !!problem} picture={() => ({
           tool: 'Which model should you run?', action: result.action, assumes: result.verdict, fact: `${result.risk} Next: ${result.next}`.trim(), chart: planChart(result),
@@ -161,8 +165,22 @@ export function PickPage({ engine }: { engine: Engine }) {
 
       {result && result.counts.some(Boolean) && <section aria-labelledby="plan-title"><h2 id="plan-title">The plan</h2><Chart r={result} /></section>}
 
+      {result?.costs && <section aria-labelledby="cost-title">
+        <h2 id="cost-title">What right answers cost</h2>
+        {result.costs.rows.some((x) => x.task !== null) && <table className="data stack worded">
+          <thead><tr><th scope="col">Model</th><th scope="col">Per 1,000 right answers</th><th scope="col">What it pays for</th></tr></thead>
+          <tbody>{result.costs.rows.map((x, j) => (
+            <tr key={x.name}><th scope="row"><span className="swatch" style={{ background: color(j) }} />{x.name}</th><td data-label="Per 1,000 right answers">{x.words.replace(' per 1,000 right', '')}</td>
+              <td data-label="What it pays for">{x.task === null ? 'Enter a price or watts' : x.local ? 'Electricity' : 'The price per prompt'}</td></tr>
+          ))}</tbody>
+        </table>}
+        <p>{result.costs.extra} {result.costs.plan_words}</p>
+        {result.costs.notes.map((x) => <p className="note" key={x}>{x}</p>)}
+      </section>}
+
       <div ref={own}><section aria-labelledby="test-title">
         <h2 id="test-title">Your test results</h2>
+        <p className="note">Have a price or watts? Open Prices, power and more to see what each right answer costs.</p>
         <p className="note">Nothing tested yet: pick 30 real tasks with answers you can check. Run them on each model. Enter the results.</p>
         {inputs.models.map((m, i) => (
           <fieldset className="model test" key={i}>
@@ -179,10 +197,11 @@ export function PickPage({ engine }: { engine: Engine }) {
           <Optional label="Number of tasks" unit="tasks" value={inputs.tasks} onChange={(tasks) => edit({ tasks })} />
           <Optional label="Hours available" unit="hours" value={inputs.hours} max={1e6} help={inputs.hours === null ? 'Blank means no time limit.' : 'On one machine, one prompt at a time.'} onChange={(hours) => edit({ hours })} />
         </div>
-        <details className="advanced">
-          <summary>More options</summary>
+        <details className="advanced" open={[inputs.kwh, inputs.budget, inputs.energy, ...inputs.models.flatMap((m) => [m.price, m.watts])].some((x) => x !== null) || undefined}>
+          <summary>Prices, power and more</summary>
           <div className="knobs">
-            <Optional label="Money limit" unit="$" value={inputs.budget} help="Needs a price per prompt for each model." onChange={(budget) => edit({ budget })} />
+            <Optional label="Price of electricity" unit="$ / kWh" value={inputs.kwh} max={1000} help="For models on your own computer. Your power bill has it." onChange={(kwh) => edit({ kwh })} />
+            <Optional label="Money limit" unit="$" value={inputs.budget} help="Needs a price per prompt, or watts, for each model." onChange={(budget) => edit({ budget })} />
             <Optional label="Energy limit" unit="kWh" value={inputs.energy} help="Needs watts and seconds for each model." onChange={(energy) => edit({ energy })} />
           </div>
           <div className="knobs">
@@ -250,6 +269,7 @@ export function PickPage({ engine }: { engine: Engine }) {
               ? <>For two models tested on the same prompts, only the prompts where they differ count. An exact two-sided sign test gives p = {result.gap.p.toFixed(3)}. Below 0.10 is called clear.</>
               : <>For two models, the gap between scores gets a Newcombe range built from the two Wilson ranges. If it includes zero, it is too close to call. A CSV with the same prompts for both models uses an exact sign test instead.</>}
           </li>
+          <li>Cost per right answer is the cost of one task divided by the score. A price per prompt counts first. Without one, it is watts x seconds x the price per kWh.</li>
           <li>This is a cautious range check, not a probability.</li>
           <li>Time assumes one prompt at a time on one machine.</li>
         </ul>

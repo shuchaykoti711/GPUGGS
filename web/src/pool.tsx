@@ -3,6 +3,7 @@ import { assignColors, complete, cutoffOf, demandTitle, exact, download, formatN
 import { WorkloadSource } from './importer'
 import { Inputs } from './inputs'
 import { baseOf, headline, type Pool, type Pools, type Run } from './pools'
+import type { Story } from './examples'
 import { BacktestView, BreakEven, DecisionMap, MarginalView, Outcomes } from './results'
 import type { Scenario, View } from './types'
 import { EXAMPLE, type Engine } from './useEngine'
@@ -17,7 +18,7 @@ export type Tab = (typeof TABS)[number][0]
 interface Session { waiting: WaitingState; open: boolean; chooseLog(file: File): void; reuseLog(): void }
 
 export function PoolPage({ pool, story, tab: asked, store, engine, session, demand, setDemand }: {
-  pool: Pool; story: { story: string; watch: string } | null; tab: Tab | null; store: Pools; engine: Engine; session: Session; demand: string; setDemand: (d: string) => void
+  pool: Pool; story: Story | null; tab: Tab | null; store: Pools; engine: Engine; session: Session; demand: string; setDemand: (d: string) => void
 }) {
   const logged = pool.scenario.workload.kind === 'import' && hasStarts(engine)
   const tab = asked && (logged || (asked !== 'why' && asked !== 'fix')) ? asked : logged ? 'why' : 'overview'
@@ -79,7 +80,7 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
         <nav className="tabs" aria-label="Pool">
           {TABS.filter(([id]) => logged || (id !== 'why' && id !== 'fix')).map(([id, name]) => <a key={id} href={`#pool/${pool.id}/${id}`} aria-current={tab === id ? 'page' : undefined}>{name}{id === 'history' && runs.length > 0 && <small>{runs.length}</small>}</a>)}
         </nav>
-        {story && (tab === 'watch' || tab === 'overview' || tab === 'why') && <p className="story">{story.story} {tab === 'watch' && story.watch} <small>Made-up data.</small></p>}
+        {story && (tab === 'watch' || tab === 'overview' || tab === 'why' || tab === 'fix') && <p className="story">{story.question && <><b>{story.question}</b>{' '}</>}{story.story} {tab === 'watch' && story.watch} <small>Made-up data.</small></p>}
         {lost && <div className="empty">
           <p>This pool uses a job log that is not in this browser. Backups leave logs out, so choose the file again to run it.</p>
           <label className="button">Choose job log<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) session.chooseLog(f) }} /></label>
@@ -91,7 +92,7 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
           : !session.open ? null
             : tab === 'why' ? <WhyTab pool={pool} store={store} state={session.waiting} edit={() => setInputs(true)} />
               : tab === 'fix' ? <FixTab pool={pool} store={store} engine={engine} state={session.waiting} />
-            : view ? <Results tab={tab} pool={pool} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} editOptions={editOptions} />
+            : view ? <Results tab={tab} pool={pool} next={story?.next && JSON.stringify({ ...scenario, name: '' }) === JSON.stringify({ ...baseOf(pool), name: '' }) ? story.next : undefined} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} editOptions={editOptions} />
               : !lost && !engine.invalid && status !== 'failed' && <FirstRun engine={engine} />}
       </main>
 
@@ -136,8 +137,8 @@ function FirstRun({ engine: e }: { engine: Engine }) {
   )
 }
 
-function Results({ tab, pool, view, engine, explore, setExplore, demand, setDemand, change, editOptions }: {
-  tab: Tab; pool: Pool; view: View; engine: Engine; explore: boolean; setExplore: (x: boolean) => void
+function Results({ tab, pool, next, view, engine, explore, setExplore, demand, setDemand, change, editOptions }: {
+  tab: Tab; pool: Pool; /** What to do about an example, while its numbers are unchanged. */ next?: string; view: View; engine: Engine; explore: boolean; setExplore: (x: boolean) => void
   demand: string; setDemand: (d: string) => void; change: (s: Scenario) => void; editOptions: () => void
 }) {
   const { scenario } = pool
@@ -165,9 +166,10 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
           {view.quality && view.quality.full_weeks < 4 && <p className="line">The log has {view.quality.full_weeks} full weeks and needs 4.</p>}
           {view.advice === 'none' && !explore && <button onClick={() => setExplore(true)}>Explore anyway</button>}
           {view.advice === 'none' && explore && <p className="line">Exploration only. Do not base a purchase on these numbers.</p>}
+          {next && <p className="next">Next: {next}</p>}
           <Progress engine={engine} view={view} />
           {view.advice === 'full' && view.action?.[k] && <SaveImage name={scenario.name} disabled={old || !!engine.invalid || rough(engine, view)} picture={() => ({
-            tool: `GPU Planning: ${scenario.name}`, action: view.action![k]!.do, assumes: view.action![k]!.if, fact: gain(view, k), tag: madeFrom(pool), chart: optionMap(view, k, colors),
+            tool: `GPU queue: ${scenario.name}`, action: view.action![k]!.do, assumes: view.action![k]!.if, fact: gain(view, k), tag: madeFrom(pool), chart: optionMap(view, k, colors),
           })} />}
         </div>
         {dollars && <Ways view={view} k={k} described={scenario.workload.kind === 'synthetic'} />}

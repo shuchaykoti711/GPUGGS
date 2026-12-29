@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { loadPyodide } from 'pyodide'
 import { beforeAll, expect, test } from 'vitest'
 import { openSession, type Session } from '../src/engine'
-import { checkedPick, FIRST_PICK, madeUp, pickLink, PICKS, readPick, SAMPLE_CSV, untested, type PickInputs, type PickResult, type ReadResults } from '../src/pick'
+import { CASES, checkedPick, FIRST_PICK, madeUp, pickLink, PICKS, readPick, SAMPLE_CSV, untested, type PickInputs, type PickResult, type ReadResults } from '../src/pick'
 
 let session: Session
 beforeAll(async () => {
@@ -46,5 +46,16 @@ test('damaged links are refused', () => {
   expect(() => readPick('%%%')).toThrow()
   for (const bad of [{ models: null }, { models: [untested()] }, { models: Array(5).fill(untested()) }, { models: [1, 2] }, { tasks: '5' }, { judged: 1 }, { matched: [1] }, { schema_version: 2 }]) {
     expect(() => readPick(pickLink({ ...FIRST_PICK, ...bad } as unknown as PickInputs))).toThrow()
+  }
+})
+
+test('a link made before local costs existed still opens, and the real questions carry a cost', () => {
+  const { kwh, ...old } = FIRST_PICK
+  expect(kwh).toBeNull()
+  expect(readPick(pickLink(old as PickInputs))).toEqual(FIRST_PICK)
+  for (const x of CASES) {
+    expect(ask(x.inputs)).toEqual({ error: null, result: x.result })
+    expect(madeUp(x.inputs)).toBe(true)
+    expect(x.result.costs!.rows.every((r) => r.per_1000! > 0)).toBe(true)
   }
 })
