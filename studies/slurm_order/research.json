@@ -1,0 +1,16 @@
+{
+ "title": "Does the replay match a second cluster?",
+ "date": "2026-12-29",
+ "question": "The replay was checked on Helios. Does it hold on a different cluster, and would a Slurm-style order with age and fairshare match better?",
+ "answer": "It held. Arrival order with backfill had a typical miss of 1.31x and was within 2x in 10 of 12 periods. The Slurm-style order did not pass the rule set beforehand: a typical miss of 1.21x, but within 2x in only 8 of 12.",
+ "method": "34,486 jobs from the GPU partition of CC-IN2P3 in 2024, a public dataset by Cochard and Simon (Zenodo 18668107, CC BY 4.0, arXiv 2606.05914). The plan and the rule were written before any waiting time was looked at. The first 11 periods picked one of four Slurm-style versions, and the last 12 tested it.",
+ "limits": [
+  "12 periods from one cluster is a small sample.",
+  "Over all 23 periods, arrival order had a typical miss of 1.33x and was within 2x in 17. For jobs that need several GPUs it was 2.20x and 8.",
+  "Slurm reserves time for many waiting jobs. The Slurm-style order here does it for the first one only.",
+  "Slurm normally counts CPU time as use. Here it is GPU time.",
+  "Slurm uses nested accounts, each with its own share. The real shares are not public, so everyone here has an equal one on one level.",
+  "The sharing rule was not tested on this data."
+ ],
+ "code": "https://github.com/shuchaykoti711/GPUGGS/tree/main/studies/slurm_order"
+}

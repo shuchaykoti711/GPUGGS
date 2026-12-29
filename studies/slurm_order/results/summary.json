@@ -1,0 +1,335 @@
+{
+ "jobs": 34486,
+ "users": 152,
+ "accounts": 37,
+ "machines": {
+  "g004": [
+   "2023-12-31",
+   "2025-01-08"
+  ],
+  "g005": [
+   "2023-12-31",
+   "2025-01-01"
+  ],
+  "g006": [
+   "2023-12-30",
+   "2025-01-06"
+  ],
+  "g007": [
+   "2023-12-30",
+   "2025-01-03"
+  ],
+  "g008": [
+   "2023-12-31",
+   "2025-01-01"
+  ],
+  "g009": [
+   "2024-01-01",
+   "2024-12-31"
+  ],
+  "g010": [
+   "2023-12-29",
+   "2025-01-06"
+  ],
+  "g011": [
+   "2023-12-30",
+   "2025-01-06"
+  ],
+  "g012": [
+   "2023-12-30",
+   "2025-01-06"
+  ],
+  "g013": [
+   "2024-05-10",
+   "2025-01-06"
+  ],
+  "g014": [
+   "2024-10-15",
+   "2025-01-01"
+  ],
+  "g015": [
+   "2024-01-01",
+   "2025-01-03"
+  ],
+  "g016": [
+   "2023-12-29",
+   "2025-01-06"
+  ],
+  "g017": [
+   "2023-12-31",
+   "2025-01-06"
+  ],
+  "g018": [
+   "2023-12-31",
+   "2024-12-31"
+  ],
+  "g019": [
+   "2024-01-01",
+   "2024-12-31"
+  ]
+ },
+ "periods": 23,
+ "picked_on_first_half": "fair_tree, by user",
+ "better": false,
+ "all": {
+  "arrival order": {
+   "all": {
+    "periods": 23,
+    "typical_miss": 1.3267576065400333,
+    "within_2x": 0.7391304347826086
+   },
+   "one-GPU": {
+    "periods": 23,
+    "typical_miss": 1.2986297628925665,
+    "within_2x": 0.7391304347826086
+   },
+   "multi-GPU": {
+    "periods": 23,
+    "typical_miss": 2.200285921569557,
+    "within_2x": 0.34782608695652173
+   }
+  },
+  "classic, by user": {
+   "all": {
+    "periods": 23,
+    "typical_miss": 1.8263126719592466,
+    "within_2x": 0.5652173913043478
+   },
+   "one-GPU": {
+    "periods": 23,
+    "typical_miss": 1.7649850248968362,
+    "within_2x": 0.6956521739130435
+   },
+   "multi-GPU": {
+    "periods": 23,
+    "typical_miss": 4.651200452418899,
+    "within_2x": 0.2608695652173913
+   }
+  },
+  "classic, by account": {
+   "all": {
+    "periods": 23,
+    "typical_miss": 1.7886743780007461,
+    "within_2x": 0.6521739130434783
+   },
+   "one-GPU": {
+    "periods": 23,
+    "typical_miss": 1.6558257582454015,
+    "within_2x": 0.6956521739130435
+   },
+   "multi-GPU": {
+    "periods": 23,
+    "typical_miss": 3.8634094151212555,
+    "within_2x": 0.30434782608695654
+   }
+  },
+  "fair_tree, by user": {
+   "all": {
+    "periods": 23,
+    "typical_miss": 1.3518921475834311,
+    "within_2x": 0.6521739130434783
+   },
+   "one-GPU": {
+    "periods": 23,
+    "typical_miss": 1.3400904047547724,
+    "within_2x": 0.782608695652174
+   },
+   "multi-GPU": {
+    "periods": 23,
+    "typical_miss": 2.6267488647914456,
+    "within_2x": 0.391304347826087
+   }
+  },
+  "fair_tree, by account": {
+   "all": {
+    "periods": 23,
+    "typical_miss": 1.4693095176768423,
+    "within_2x": 0.7391304347826086
+   },
+   "one-GPU": {
+    "periods": 23,
+    "typical_miss": 1.451284315051497,
+    "within_2x": 0.782608695652174
+   },
+   "multi-GPU": {
+    "periods": 23,
+    "typical_miss": 2.616359274461182,
+    "within_2x": 0.30434782608695654
+   }
+  }
+ },
+ "first_half": {
+  "arrival order": {
+   "all": {
+    "periods": 11,
+    "typical_miss": 1.475012133815828,
+    "within_2x": 0.6363636363636364
+   },
+   "one-GPU": {
+    "periods": 11,
+    "typical_miss": 1.4040748234459508,
+    "within_2x": 0.6363636363636364
+   },
+   "multi-GPU": {
+    "periods": 11,
+    "typical_miss": 2.200285921569557,
+    "within_2x": 0.2727272727272727
+   }
+  },
+  "classic, by user": {
+   "all": {
+    "periods": 11,
+    "typical_miss": 1.9213723345187297,
+    "within_2x": 0.5454545454545454
+   },
+   "one-GPU": {
+    "periods": 11,
+    "typical_miss": 1.921772557221972,
+    "within_2x": 0.6363636363636364
+   },
+   "multi-GPU": {
+    "periods": 11,
+    "typical_miss": 4.651200452418899,
+    "within_2x": 0.2727272727272727
+   }
+  },
+  "classic, by account": {
+   "all": {
+    "periods": 11,
+    "typical_miss": 1.90283995380682,
+    "within_2x": 0.6363636363636364
+   },
+   "one-GPU": {
+    "periods": 11,
+    "typical_miss": 1.8428909258589963,
+    "within_2x": 0.6363636363636364
+   },
+   "multi-GPU": {
+    "periods": 11,
+    "typical_miss": 3.8634094151212555,
+    "within_2x": 0.36363636363636365
+   }
+  },
+  "fair_tree, by user": {
+   "all": {
+    "periods": 11,
+    "typical_miss": 1.5822186423790277,
+    "within_2x": 0.6363636363636364
+   },
+   "one-GPU": {
+    "periods": 11,
+    "typical_miss": 1.6367410003740268,
+    "within_2x": 0.7272727272727273
+   },
+   "multi-GPU": {
+    "periods": 11,
+    "typical_miss": 3.1774234524768006,
+    "within_2x": 0.2727272727272727
+   }
+  },
+  "fair_tree, by account": {
+   "all": {
+    "periods": 11,
+    "typical_miss": 1.6584786179436086,
+    "within_2x": 0.7272727272727273
+   },
+   "one-GPU": {
+    "periods": 11,
+    "typical_miss": 1.4783441745329544,
+    "within_2x": 0.7272727272727273
+   },
+   "multi-GPU": {
+    "periods": 11,
+    "typical_miss": 3.023241620817456,
+    "within_2x": 0.2727272727272727
+   }
+  }
+ },
+ "second_half": {
+  "arrival order": {
+   "all": {
+    "periods": 12,
+    "typical_miss": 1.3087666650178635,
+    "within_2x": 0.8333333333333334
+   },
+   "one-GPU": {
+    "periods": 12,
+    "typical_miss": 1.2299907039038187,
+    "within_2x": 0.8333333333333334
+   },
+   "multi-GPU": {
+    "periods": 12,
+    "typical_miss": 3.0561085204124203,
+    "within_2x": 0.4166666666666667
+   }
+  },
+  "classic, by user": {
+   "all": {
+    "periods": 12,
+    "typical_miss": 1.3293519838827006,
+    "within_2x": 0.5833333333333334
+   },
+   "one-GPU": {
+    "periods": 12,
+    "typical_miss": 1.1705716995187805,
+    "within_2x": 0.75
+   },
+   "multi-GPU": {
+    "periods": 12,
+    "typical_miss": 4.731312507387706,
+    "within_2x": 0.25
+   }
+  },
+  "classic, by account": {
+   "all": {
+    "periods": 12,
+    "typical_miss": 1.3027313331953971,
+    "within_2x": 0.6666666666666666
+   },
+   "one-GPU": {
+    "periods": 12,
+    "typical_miss": 1.2182922121921593,
+    "within_2x": 0.75
+   },
+   "multi-GPU": {
+    "periods": 12,
+    "typical_miss": 3.9410282387353277,
+    "within_2x": 0.25
+   }
+  },
+  "fair_tree, by user": {
+   "all": {
+    "periods": 12,
+    "typical_miss": 1.2145453762892529,
+    "within_2x": 0.6666666666666666
+   },
+   "one-GPU": {
+    "periods": 12,
+    "typical_miss": 1.1572754325324284,
+    "within_2x": 0.8333333333333334
+   },
+   "multi-GPU": {
+    "periods": 12,
+    "typical_miss": 2.0547969386098277,
+    "within_2x": 0.5
+   }
+  },
+  "fair_tree, by account": {
+   "all": {
+    "periods": 12,
+    "typical_miss": 1.2753800555661798,
+    "within_2x": 0.75
+   },
+   "one-GPU": {
+    "periods": 12,
+    "typical_miss": 1.223365481715093,
+    "within_2x": 0.8333333333333334
+   },
+   "multi-GPU": {
+    "periods": 12,
+    "typical_miss": 2.3480622677855854,
+    "within_2x": 0.3333333333333333
+   }
+  }
+ }
+}

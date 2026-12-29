@@ -12,3 +12,4 @@ web/public/pyodide/
 web/src/generated/gpuggs.whl
 build/
 web/clips/
+studies/slurm_order/data
