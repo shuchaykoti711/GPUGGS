@@ -84,7 +84,7 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
           <p>This pool uses a job log that is not in this browser. Backups leave logs out, so choose the file again to run it.</p>
           <label className="button">Choose job log<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) session.chooseLog(f) }} /></label>
         </div>}
-        {engine.invalid && session.open && !lost && <p className="notice bad" role="alert">These inputs cannot be used: {engine.invalid.replace(/\.$/, '')}.{view ? ' The results below are from the last inputs that worked.' : ''}</p>}
+        {engine.invalid && session.open && !lost && !engine.log?.error && <p className="notice bad" role="alert">These inputs cannot be used: {engine.invalid.replace(/\.$/, '')}.{view ? ' The results below are from the last inputs that worked.' : ''}</p>}
         {engine.log?.error && <p className="notice bad" role="alert">The job log cannot be used. {engine.log.error}</p>}
         {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so nothing new can be simulated. Saved results still open. Reload the page to try again. ({engine.failure})</p>}
         {tab === 'history' ? <History runs={runs} current={scenario} store={store} restore={(s) => change({ ...s, name: scenario.name })} />
