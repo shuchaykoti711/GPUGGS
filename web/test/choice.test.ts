@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { loadPyodide } from 'pyodide'
 import { beforeAll, expect, test } from 'vitest'
-import { blank, fromLink, isPublished, PAPER, PAPER_RESULT, toLink, type ChoiceInputs, type ChoiceResult, type Imported } from '../src/choice'
+import { blank, fromFile, fromLink, isPublished, PAPER, PAPER_RESULT, sourceOf, toFile, toLink, type ChoiceInputs, type ChoiceResult, type Imported } from '../src/choice'
 import { openSession, type Session } from '../src/engine'
 import { blend } from '../src/models'
 
@@ -67,4 +67,22 @@ test('rows and map colors', () => {
   expect(blend([[0, 0.25], [2, 0.75]])).toBe('color-mix(in oklab, var(--series-3) 75.0%, var(--series-1))')
   expect(blend([[2, 0.5]])).toBe('color-mix(in oklab, var(--series-3) 50.0%, var(--bay))')
   expect(blend([])).toBe('var(--bay)')
+})
+
+test('an exported comparison comes back the same, and other files are refused', () => {
+  const mine = { ...PAPER, limits: { ...PAPER.limits, budget: 500 }, models: [{ ...blank(), name: 'Mine', cost: 1, success: 0.5, from: 'measured' as const }] }
+  expect(fromFile(toFile(mine))).toEqual(mine)
+  expect(fromFile(toFile(PAPER))).toBe(PAPER)
+  expect(fromFile(JSON.stringify({ format: 'gpuggs-backup', version: 2, pools: [], runs: [], models: mine }))).toEqual(mine)
+  expect(() => fromFile('{')).toThrow('not valid JSON')
+  expect(() => fromFile('{"schema_version":1}')).toThrow('not a G-PUGGs model comparison')
+  expect(() => fromFile('{"format":"gpuggs-models","version":2}')).toThrow('newer version')
+  expect(() => fromFile('{"format":"gpuggs-backup","version":1}')).toThrow('no model comparison')
+  expect(() => fromFile('{"format":"gpuggs-models","version":1,"inputs":{"models":[]}}')).toThrow('damaged')
+})
+
+test('every row says where its numbers come from', () => {
+  const row = PAPER.models[0]
+  expect([row, { ...row, cost: 1, range: null }, { ...blank(), from: 'measured' as const }, { ...blank(), from: 'edited' as const }].map(sourceOf))
+    .toEqual(['Published', 'You entered', 'Measured', 'Measured, with your edits'])
 })

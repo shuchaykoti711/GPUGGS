@@ -5,6 +5,8 @@ export interface ModelInput {
   name: string; machine: string
   value?: number | null; success?: number | null; cost: number | null; energy_kj: number | null
   seconds?: number | null; machine_price?: number | null; tested?: number | null; range?: number[] | null
+  /** Set when the numbers came from a summary.json, and whether they were changed since. */
+  from?: 'measured' | 'edited'
 }
 export type Limit = 'tasks' | 'energy' | 'budget' | 'hours'
 /** What src/gpuggs/modelchoice.py reads. */
@@ -41,6 +43,9 @@ export const EXAMPLES = (shipped.examples as unknown as { id: string; inputs: Ch
   .map((x) => ({ ...x, inputs: { ...x.inputs, models: PAPER.models } }))
 export const MOST = 6
 export const isPublished = (m: ModelInput) => m.success === undefined
+/** Where a row's numbers come from. */
+export const sourceOf = (m: ModelInput) => PAPER.models.some((p) => JSON.stringify(p) === JSON.stringify(m)) ? 'Published'
+  : m.from === 'measured' ? 'Measured' : m.from === 'edited' ? 'Measured, with your edits' : 'You entered'
 export const blank = (): ModelInput => ({ name: '', machine: '', success: null, cost: null, energy_kj: null, seconds: null, machine_price: null, tested: null })
 
 /** Every input, as text that is safe in an address. */
@@ -51,19 +56,52 @@ export function toLink(inputs: ChoiceInputs) {
 
 const number = (x: unknown) => typeof x === 'number' && Number.isFinite(x)
 const maybe = (x: unknown) => x === undefined || x === null || number(x)
-/** Reads a link. Throws when it is damaged, so the page never draws half of one. The engine checks the values. */
-export function fromLink(text: string): ChoiceInputs {
-  const bytes = Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))
-  const x = JSON.parse(new TextDecoder().decode(bytes)) as ChoiceInputs
+/** Refuses anything the page could not draw. The engine checks the values. */
+export function checked(data: unknown): ChoiceInputs {
+  const x = data as ChoiceInputs
+  if (!x || typeof x !== 'object' || [x.raise, x.limits].some((y) => !y || typeof y !== 'object')) throw new Error('damaged')
   const numbers = [x.expert_hours, x.wage, x.scale, x.review, x.missed, x.electricity, x.percent, ...Object.keys(PAPER.raise).map((k) => x.raise[k as Limit])]
   const fine = x.schema_version === PAPER.schema_version && numbers.every(number) && typeof x.own_machine === 'boolean'
     && Object.keys(PAPER.limits).every((k) => maybe(x.limits[k as Limit]))
     && Array.isArray(x.models) && x.models.length <= MOST && x.models.every((m) =>
       typeof m.name === 'string' && typeof m.machine === 'string'
       && [m.value, m.success, m.cost, m.energy_kj, m.seconds, m.machine_price, m.tested].every(maybe)
+      && [undefined, 'measured', 'edited'].includes(m.from)
       && (m.range === undefined || m.range === null || (Array.isArray(m.range) && m.range.length === 2 && m.range.every(number))))
   if (!fine) throw new Error('damaged')
   // The paper's rows stay the paper's rows, so they keep their source.
   if (JSON.stringify(x.models) === JSON.stringify(PAPER.models)) x.models = PAPER.models
   return JSON.stringify(x) === JSON.stringify(PAPER) ? PAPER : x
+}
+
+/** Reads a link. Throws when it is damaged. */
+export function fromLink(text: string): ChoiceInputs {
+  const bytes = Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))
+  return checked(JSON.parse(new TextDecoder().decode(bytes)))
+}
+
+// Files
+
+export const toFile = (inputs: ChoiceInputs) => JSON.stringify({ format: 'gpuggs-models', version: 1, inputs }, null, 2)
+/** Reads an exported comparison, or the one inside a backup. */
+export function fromFile(text: string): ChoiceInputs {
+  let data: { format?: unknown; version?: unknown; inputs?: unknown; models?: unknown }
+  try { data = JSON.parse(text) } catch { throw new Error('This file is not valid JSON.') }
+  const backup = data?.format === 'gpuggs-backup'
+  if (!backup && data?.format !== 'gpuggs-models') throw new Error('This file is not a G-PUGGs model comparison.')
+  if (typeof data.version !== 'number' || data.version > (backup ? 2 : 1)) throw new Error('This file comes from a newer version of G-PUGGs.')
+  const inputs = backup ? data.models : data.inputs
+  if (backup && !inputs) throw new Error('This backup has no model comparison.')
+  try { return checked(inputs) } catch { throw new Error('This comparison is damaged.') }
+}
+
+// The comparison someone is working on, kept in this browser.
+
+const KEPT = 'gpuggs-models'
+export function saved(): ChoiceInputs | null {
+  try { const text = localStorage.getItem(KEPT); return text ? checked(JSON.parse(text)) : null } catch { return null }
+}
+/** Returns false when the browser refuses to store it. */
+export function save(inputs: ChoiceInputs) {
+  try { localStorage.setItem(KEPT, JSON.stringify(inputs)); return true } catch { return false }
 }
