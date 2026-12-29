@@ -30,6 +30,7 @@ small, .note { color: var(--ink-2); font-size: 13px; }
 .trouble { padding: 0 32px; }
 .moved { margin: 16px 32px 0; max-width: 76ch; }
 .moved a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.source a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
 aside { position: sticky; top: 0; height: 100vh; overflow-y: auto; border-left: 1px solid var(--line); padding: 20px 24px 48px; }
 .workspace.with-inputs { display: grid; grid-template-columns: minmax(0, 1fr) 320px; }
 main { padding: 24px 32px 64px; max-width: 1040px; width: 100%; min-width: 0; }
