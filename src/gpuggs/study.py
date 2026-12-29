@@ -374,6 +374,7 @@ class Study:
                 "scenarios": scenarios, "safest": self._safest(scenarios, ids),
                 "answer": [answer_line(scenarios, k, s.margin) for k in each],
                 "action": [action(s.options, scenarios, k, s.v_grid, s.margin) for k in each],
+                "ways": [ways(scenarios, k) for k in each],
                 "speedup": [speedup_note(s.options, scenarios, k, s.margin) for k in each],
                 "changes": [what_would_change(s, scenarios, k) for k in each],
                 "prices": [price_check(s, scenarios, k) for k in each],
@@ -584,6 +585,23 @@ def _priced(scenario: Scenario, d: dict, k: int, what: str, price: float) -> dic
 
 def _now(scenario: Scenario, what: str) -> float:
     return scenario.raw["ownership"]["price"] if what == "gpu" else scenario.cloud.price
+
+
+WAYS = (("reschedule", "Fix the queue"), ("rent", "Rent cloud GPUs"), ("buy", "Buy GPUs"))
+
+
+def ways(scenarios: list[dict], k: int) -> list[dict]:
+    """The best listed option of each kind at today's demand. Gain is None when today's pool has no steady wait."""
+    today, out = next((d for d in scenarios if d["multiplier"] == 1), None), []
+    for kind, name in WAYS if today else ():
+        listed = [r for r in today["options"] if r["kind"] == kind]
+        able = [r for r in listed if r["carries"] and r["by_v"]]
+        best = max(able, key=lambda r: r["by_v"][k]["value"], default=None)
+        why = (None if best else "Every listed option leaves the GPUs too busy." if listed
+               else "Your queue already uses backfill." if kind == "reschedule" else "Not in the list of options.")
+        out.append({"name": name, "option": best and best["id"], "gain": best and best["by_v"][k]["net"], "cost": best and best["cash"],
+                    "wait_h": best and best["wait_h"], "why": why})
+    return out
 
 
 def price_check(scenario: Scenario, scenarios: list[dict], k: int) -> list[dict]:

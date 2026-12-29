@@ -418,3 +418,17 @@ def test_demand_turns_match_the_map(ran):
     for k, turns in enumerate(view["turns"]):
         best = [d["cells"][k]["best"] for d in view["scenarios"]]
         assert len(turns) == sum(a != b for a, b in zip(best, best[1:]))
+
+
+def test_the_three_ways_match_the_table(ran):
+    view = ran.price()
+    k = view["v_grid"].index(view["v"])
+    today = next(d for d in view["scenarios"] if d["multiplier"] == 1)
+    rows = {r["id"]: r for r in today["options"]}
+    fix, rent, buy = view["ways"][k]
+    assert [w["name"] for w in (fix, rent, buy)] == ["Fix the queue", "Rent cloud GPUs", "Buy GPUs"]
+    assert fix["option"] is None and "already" in fix["why"]
+    for way, kind in ((rent, "rent"), (buy, "buy")):
+        able = [r for r in rows.values() if r["kind"] == kind and r["carries"]]
+        assert way["gain"] == max(r["by_v"][k]["net"] for r in able) == rows[way["option"]]["by_v"][k]["net"]
+        assert (way["cost"], way["wait_h"]) == (rows[way["option"]]["cash"], rows[way["option"]]["wait_h"])
