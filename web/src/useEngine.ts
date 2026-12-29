@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import example from './generated/example.json'
 import outcomes from './generated/outcomes.json?url'
 import wheel from './generated/gpuggs.whl?url'
-import { download } from './format'
+import { saveResult } from './format'
 import type { Saved } from './pools'
-import type { Diagnosis, FromWorker, LogInfo, Question, Scenario, ToWorker, View } from './types'
+import type { Diagnosis, Format, FromWorker, LogInfo, Question, Scenario, ToWorker, View } from './types'
 
 export const EXAMPLE = example.scenario as unknown as Scenario
 /** Which build of the engine this is. Saved simulations from another build are not reused. */
@@ -31,7 +31,7 @@ export interface Engine {
   log: LogInfo | null
   readingLog: boolean
   readLog(file: File): void
-  report(format: 'html' | 'md'): void
+  report(format: Format): void
   /** Number of the last inputs the engine accepted, 0 before any. */
   valid: number
   /** One week of jobs under each named option, as JSON. */
@@ -74,7 +74,7 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
     w.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (data.type === 'ready') return setStatus('ready')
       if (data.type === 'failed') { setStatus('failed'); return setFailure(data.message) }
-      if (data.type === 'report') return download(`gpuggs-report.${data.format}`, data.format === 'html' ? 'text/html' : 'text/markdown', data.text)
+      if (data.type === 'report') return saveResult('gpuggs-report', data.format, data.text)
       if (data.type === 'reply') { asked.current.open.get(data.id)?.(data.text); return void asked.current.open.delete(data.id) }
       if (data.type === 'diagnosis') { if (data.id === why.current.id) setDiagnosis({ key: why.current.key, view: data.view, fraction: data.fraction, done: data.done }); return }
       if (data.type === 'log' && data.id !== lastLog.current) return
@@ -138,7 +138,7 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
   const askReplay = useCallback((options: string[]) => {
     worker.current?.postMessage({ type: 'replay', id: latest.current, options } satisfies ToWorker)
   }, [])
-  const report = useCallback((format: 'html' | 'md') => {
+  const report = useCallback((format: Format) => {
     worker.current?.postMessage({ type: 'report', format } satisfies ToWorker)
   }, [])
   const ask = useCallback<Engine['ask']>((what, text) => new Promise((resolve) => {

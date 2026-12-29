@@ -86,6 +86,8 @@ export interface View {
   turns?: string[][]
   /** What to do today and what that assumes. Missing in results saved by older builds. */
   action?: ({ do: string; if: string } | null)[]
+  /** The best way to fix the queue, rent and buy at today's demand, for each v. Missing in results saved by older builds. */
+  ways?: { name: string; option: string | null; gain: number | null; cost: number | null; wait_h: number | null; why: string | null }[][]
   /** What the best option today takes for granted, when it is faster code. */
   speedup: ({ if: string; without: string } | null)[]
   marginal: Record<string, Marginal[]>
@@ -122,7 +124,8 @@ export interface ReplayPool { id: string; gpus: number; jobs: [number, number | 
 export interface Replay { hours: number; crowded: boolean; pools: ReplayPool[] }
 
 /** Questions the engine answers without a pool. */
-export type Question = 'choose' | 'summaries' | 'pick' | 'results' | 'why_report'
+export type Question = 'choose' | 'summaries' | 'pick' | 'results' | 'why_report' | 'export'
+export type Format = 'html' | 'md' | 'json' | 'csv'
 export type ToWorker =
   | { type: 'init'; base: string; wheel: string; outcomes: string; example: string }
   | { type: 'scenario'; id: number; scenario: string; marginal: number | null; saved: { scenario: string; results: string } | null }
@@ -130,14 +133,14 @@ export type ToWorker =
   | { type: 'close' }
   | { type: 'diagnose'; id: number; ask: string }
   | { type: 'replay'; id: number; options: string[] }
-  | { type: 'report'; format: 'html' | 'md' }
+  | { type: 'report'; format: Format }
   | { type: 'ask'; id: number; what: Question; text: string }
 
 export type FromWorker =
   | { type: 'ready' }
   | { type: 'failed'; message: string }
   | { type: 'log'; id: number; info: LogInfo }
-  | { type: 'report'; format: 'html' | 'md'; text: string }
+  | { type: 'report'; format: Format; text: string }
   | { type: 'diagnosis'; id: number; view: Diagnosis; fraction: number; done: boolean }
   | { type: 'reply'; id: number; text: string | null }
   | { type: 'replay'; id: number; text: string }

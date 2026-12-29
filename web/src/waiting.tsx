@@ -1,8 +1,8 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { count, download } from './format'
+import { count, formatName, formats, saveResult } from './format'
 import { NumberField } from './inputs'
 import { WAITING, waitingAsk, waitingKey, type Diagnosis, type Pool, type Pools, type Waiting } from './pools'
-import type { Diagnosed } from './types'
+import type { Format, Diagnosed } from './types'
 import type { Engine } from './useEngine'
 
 /** What is known about why the open pool waits. old: it belongs to earlier inputs. */
@@ -133,9 +133,9 @@ export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pool
   const rows = fixes?.rows ?? []
   const most = Math.max(...rows.map((r) => Math.abs(r.cut)), 1e-9)
   const working = !!view && !problem && engine.status === 'ready' && (old || !done)
-  const save = async (form: 'html' | 'md') => {
+  const save = async (form: Format) => {
     const text = await engine.ask('why_report', JSON.stringify({ view, name: `${pool.scenario.name}${(pool.base ?? pool.id).startsWith('example') ? ' (made-up data)' : ''}`, form }))
-    if (text) download(`why-jobs-wait.${form}`, form === 'html' ? 'text/html' : 'text/markdown', text)
+    if (text) saveResult('why-jobs-wait', form, text)
   }
   return (
     <div className={old ? 'results stale' : 'results'} aria-busy={working}>
@@ -196,8 +196,8 @@ export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pool
         </section>
         <section aria-labelledby="keep-title">
           <h2 id="keep-title">Report</h2>
-          <p className="note">Why jobs waited and the ranked fixes on one page. No user names.</p>
-          <div className="row">{(['html', 'md'] as const).map((f) => <button key={f} disabled={engine.status !== 'ready' || working} onClick={() => void save(f)}>Download {f === 'html' ? 'HTML' : 'Markdown'}</button>)}</div>
+          <p className="note">Why jobs waited and the ranked fixes. CSV and JSON hold every number, with the version, seed and settings. No user names.</p>
+          <div className="row">{formats.map((f) => <button key={f} disabled={engine.status !== 'ready' || working} onClick={() => void save(f)}>Download {formatName(f)}</button>)}</div>
         </section>
       </>}
     </div>

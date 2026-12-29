@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { API, apiModel, blank, EXAMPLES, fromFile, fromLink, isPublished, MOST, PAPER, save, saved, sourceOf, START, toFile, toLink, type Change, type ChoiceInputs, type ChoiceResult, type Imported, type Limit, type ModelInput } from './choice'
-import { count, download, percent, smallEnough } from './format'
+import { count, download, formatName, percent, saveResult, smallEnough } from './format'
 import { NumberField } from './inputs'
 import { modelMap } from './picture'
 import { SaveImage } from './save-image'
@@ -334,6 +334,10 @@ export function ModelsPage({ engine }: { engine: Engine }) {
     return () => { live = false; clearTimeout(timer) }
   }, [inputs, status, ask])
 
+  const keep = async (form: 'csv' | 'json') => {
+    const text = await ask('export', JSON.stringify({ tool: 'choose', inputs, form }))
+    if (text) saveResult('gpuggs-models-results', form, text)
+  }
   const set = (part: Partial<ChoiceInputs>) => edit((x) => ({ ...x, ...part }))
   const setModel = (i: number, part: Partial<ModelInput>) => edit((x) => ({ ...x, models: x.models.map((m, j) => (j === i ? { ...m, ...part, ...(m.from && Object.keys(part).some((k) => k !== 'name' && k !== 'machine') && { from: 'edited' as const }) } : m)) }))
   const bring = async (files: File[]) => {
@@ -464,9 +468,10 @@ export function ModelsPage({ engine }: { engine: Engine }) {
           {inputs !== START && <button onClick={() => { setImported(null); touched.current = false; setVisiting(!!saved()); setInputs(START) }}>Back to the example</button>}
           <button onClick={() => void copy()}>Copy link</button>
           <button onClick={() => download('gpuggs-models.json', 'application/json', toFile(inputs))}>Export</button>
+          {(['csv', 'json'] as const).map((f) => <button key={f} disabled={!result || status !== 'ready'} onClick={() => void keep(f)}>Results as {formatName(f)}</button>)}
           <label className="button">Import<input type="file" accept=".json,application/json" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = '' }} /></label>
         </div>
-        <p className="note">Saved in this browser as you type. Export makes a file you can load again here or on another computer.</p>
+        <p className="note">Saved in this browser as you type. Export makes a file you can load again here or on another computer. Results hold every number, with the version and your settings.</p>
         <p role="status" className="note">{copied}</p>
         {note && <p role={note.bad ? 'alert' : 'status'} className={note.bad ? 'problem' : ''}>{note.text}{note.undo && <> <button className="link" onClick={() => { edit(note.undo!); setNote(null) }}>Undo</button></>}</p>}
         {imported && <div className="imported">

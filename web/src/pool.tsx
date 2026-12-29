@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { assignColors, complete, cutoffOf, demandTitle, exact, download, gridIndex, hours, money, rate, readScenario, short, smallEnough, when } from './format'
+import { assignColors, complete, cutoffOf, demandTitle, exact, download, formatName, formats, gridIndex, hours, money, rate, readScenario, short, smallEnough, when } from './format'
 import { WorkloadSource } from './importer'
 import { Inputs } from './inputs'
 import { baseOf, headline, type Pool, type Pools, type Run } from './pools'
@@ -170,6 +170,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
             tool: `GPU Planning: ${scenario.name}`, action: view.action![k]!.do, assumes: view.action![k]!.if, fact: gain(view, k), tag: madeFrom(pool), chart: optionMap(view, k, colors),
           })} />}
         </div>
+        {dollars && <Ways view={view} k={k} described={scenario.workload.kind === 'synthetic'} />}
         {dollars && <>
           <DecisionMap view={view} k={k} demand={s.name} colors={colors} onSelect={(d, v) => { setDemand(d); if (v !== scenario.v) change({ ...scenario, v }) }} />
           <p className="picked">
@@ -222,14 +223,41 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
       </>}
       {tab === 'report' && <section aria-labelledby="report-title">
         <h2 id="report-title">Report</h2>
-        <p className="note">All results at {rate(view.v_grid[k])} per hour, for every demand level, with inputs, limits and the seed to repeat it.</p>
+        <p className="note">All results at {rate(view.v_grid[k])} per hour, for every demand level, with inputs, limits and the seed to repeat it. CSV and JSON hold every number for every value of an hour.</p>
         <div className="row">
-          {(['html', 'md'] as const).map((f) => (
-            <button key={f} disabled={engine.status !== 'ready' || engine.running || old || !!engine.invalid} onClick={() => engine.report(f)}>Download {f === 'html' ? 'HTML' : 'Markdown'}</button>
+          {formats.map((f) => (
+            <button key={f} disabled={engine.status !== 'ready' || engine.running || old || !!engine.invalid} onClick={() => engine.report(f)}>Download {formatName(f)}</button>
           ))}
         </div>
       </section>}
     </div>
+  )
+}
+
+/** Fixing the queue, renting and buying side by side, in dollars a month. */
+function Ways({ view, k, described }: { view: View; k: number; described: boolean }) {
+  const rows = view.ways?.[k]
+  if (!rows?.length) return null
+  const steady = rows.some((r) => r.gain !== null)
+  return (
+    <section aria-labelledby="ways-title">
+      <h2 id="ways-title">Fix, rent or buy, in dollars a month</h2>
+      <table className="data stack">
+        <thead><tr><th scope="col">Way</th>{steady && <th scope="col">Better off</th>}<th scope="col">Added cost</th><th scope="col">Average wait</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr key={r.name}>
+            <th scope="row">{r.name}<small className="never">{r.option ?? r.why}</small></th>
+            {steady && <td data-label="Better off">{r.gain === null ? 'None' : money(r.gain)}</td>}
+            <td data-label="Added cost">{r.cost === null ? 'None' : money(r.cost)}</td>
+            <td data-label="Average wait">{r.wait_h === null ? 'None' : hours(r.wait_h)}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+      <p className="note">
+        The best listed option of each kind at today's demand. {steady && `Better off is hours saved at ${rate(view.v_grid[k])} an hour, minus the added cost. `}
+        {described && 'This is less certain than using a job log, because the jobs are described and not recorded.'}
+      </p>
+    </section>
   )
 }
 

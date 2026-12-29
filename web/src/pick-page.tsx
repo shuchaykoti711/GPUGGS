@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { count, download, smallEnough } from './format'
+import { count, download, formatName, saveResult, smallEnough } from './format'
 import { Optional } from './models'
 import { FIRST_PICK, BLANK_CSV, madeUp, MOST_TESTED, pickLink, PICKS, readPick, SAMPLE_CSV, savedPick, savePick, untested, type PickInputs, type PickResult, type ReadResults, type Tested } from './pick'
 import { planChart } from './picture'
@@ -109,6 +109,10 @@ export function PickPage({ engine }: { engine: Engine }) {
     return () => { live = false; clearTimeout(timer) }
   }, [inputs, status, ask])
 
+  const keep = async (form: 'csv' | 'json') => {
+    const text = await ask('export', JSON.stringify({ tool: 'pick', inputs, form }))
+    if (text) saveResult('gpuggs-which-model', form, text)
+  }
   const edit = (part: Partial<PickInputs>) => { touched.current = true; setInputs((x) => ({ ...x, ...part })) }
   // Counts from matched prompts belong to the scores they came with.
   const setModel = (i: number, part: Partial<Tested>) => edit({
@@ -200,6 +204,7 @@ export function PickPage({ engine }: { engine: Engine }) {
             : <button disabled>Load results</button>}
           {!idOf(inputs) && <button onClick={() => { location.hash = `#pick/${PICKS[0].id}` }}>See the example</button>}
           <button onClick={() => void copy()}>Copy link</button>
+          {(['csv', 'json'] as const).map((f) => <button key={f} disabled={!result || !!problem || status !== 'ready'} onClick={() => void keep(f)}>Results as {formatName(f)}</button>)}
         </div>
         <p className="note">
           Load one CSV with the columns prompt, model, right and seconds, or one summary.json from Intelligence Per Watt for each model. Get a{' '}

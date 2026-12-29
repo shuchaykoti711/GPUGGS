@@ -1,4 +1,4 @@
-import type { OptionInput, Row, Scenario, View } from './types'
+import type { Format, OptionInput, Row, Scenario, View } from './types'
 
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 export const money = (x: number) => `${x < 0 && Math.round(x) !== 0 ? '-' : ''}$${whole.format(Math.abs(Math.round(x)))}`
@@ -63,6 +63,12 @@ export function assignColors(before: Record<string, number>, options: View['opti
   return out
 }
 export const colorOf = (colors: Record<string, number>, id: string) => (colors[id] ? `var(--series-${colors[id]})` : 'var(--series-keep)')
+
+const FORMATS = { html: ['HTML', 'text/html'], md: ['Markdown', 'text/markdown'], csv: ['CSV', 'text/csv'], json: ['JSON', 'application/json'] } as const
+export const formats = Object.keys(FORMATS) as Format[]
+export const formatName = (f: Format) => FORMATS[f][0]
+/** Save one result in one of the four formats. */
+export const saveResult = (name: string, f: Format, text: string) => download(`${name}.${f}`, FORMATS[f][1], text)
 
 /** Save text as a file through the browser. Nothing is uploaded. */
 export function download(name: string, type: string, text: string) {
