@@ -188,7 +188,7 @@ function Limits({ result, inputs, set }: { result: ChoiceResult; inputs: ChoiceI
   return (
     <>
       <div className="scroll">
-        <table className="data">
+        <table className="data stack">
           <thead><tr><th scope="col">Limit</th><th scope="col">Used</th><th scope="col">Value of a little more<small className="never">In theory, if tasks could be split</small></th><th scope="col">Raise it by</th><th scope="col">Actual gain<small className="never">In whole tasks</small></th></tr></thead>
           <tbody>
             {limits.map((x) => {
@@ -199,12 +199,12 @@ function Limits({ result, inputs, set }: { result: ChoiceResult; inputs: ChoiceI
               return (
                 <tr key={x.limit}>
                   <th scope="row">{label}{x.full && <small className="never">Used up</small>}</th>
-                  <td>{unit === '$' ? dollars(x.whole_used) : exactly(x.whole_used / size)} of {power ? `${exactly(x.cap / size)} kWh` : amount(x.cap, unit)}{power && <small className="never">{exactly(x.whole_used)} of {exactly(x.cap)} MJ</small>}</td>
-                  <td>{dollars(x.worth * size)} per {one}{power && <small className="never">{dollars(x.worth)} per MJ</small>}{x.full && !x.worth && limits.length > 1 && <small className="never">More of this alone adds nothing</small>}</td>
-                  <td><input type="number" aria-label={`Raise ${label.toLowerCase()} by`} min={0} step="any" defaultValue={step} key={inputs.raise[x.limit]}
+                  <td data-label="Used">{unit === '$' ? dollars(x.whole_used) : exactly(x.whole_used / size)} of {power ? `${exactly(x.cap / size)} kWh` : amount(x.cap, unit)}{power && <small className="never">{exactly(x.whole_used)} of {exactly(x.cap)} MJ</small>}</td>
+                  <td data-label="Value of a little more">{dollars(x.worth * size)} per {one}{power && <small className="never">{dollars(x.worth)} per MJ</small>}{x.full && !x.worth && limits.length > 1 && <small className="never">More of this alone adds nothing</small>}</td>
+                  <td data-label="Raise it by"><input type="number" aria-label={`Raise ${label.toLowerCase()} by`} min={0} step="any" defaultValue={step} key={inputs.raise[x.limit]}
                     onBlur={(e) => { const t = e.target.value, n = Number(t); if (t === step) return; if (t && n >= 0 && n <= 1e9) set({ raise: { ...inputs.raise, [x.limit]: Number((n * size).toPrecision(12)) } }); else e.target.value = step }}
                     onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /> <span className="unit">{unit}</span>{power && <small className="never">{plain(x.step)} MJ</small>}</td>
-                  <td>{x.gain_exact ? dollars(x.gain) : <>{dollars(x.gain_low)} to {dollars(x.gain_high)}<small className="never">Not proved closer</small></>}</td>
+                  <td data-label="Actual gain">{x.gain_exact ? dollars(x.gain) : <>{dollars(x.gain_low)} to {dollars(x.gain_high)}<small className="never">Not proved closer</small></>}</td>
                 </tr>
               )
             })}
@@ -222,13 +222,13 @@ function Changes({ rows, wide }: { rows: Change[]; wide: number }) {
   const end = (x: Change['below'], unit: string) => x ? <>{amount(x.at, unit)}<small className="never">{x.words}</small></> : <span className="tag">no change</span>
   return (
     <div className="scroll">
-      <table className="data changes">
+      <table className="data changes stack">
         <thead><tr><th scope="col">Input</th><th scope="col">Now</th><th scope="col">Changes below</th><th scope="col">Changes above</th><th scope="col">Moved {wide}% either way</th></tr></thead>
         <tbody>
           {rows.map((c) => (
             <tr key={c.key}>
-              <th scope="row">{c.label}</th><td>{amount(c.now, c.unit)}</td><td>{end(c.below, c.unit)}</td><td>{end(c.above, c.unit)}</td>
-              <td>{c.holds === null ? <span className="tag">it is 0</span> : c.holds ? 'Answer holds' : <b>Answer changes</b>}</td>
+              <th scope="row">{c.label}</th><td data-label="Now">{amount(c.now, c.unit)}</td><td data-label="Changes below">{end(c.below, c.unit)}</td><td data-label="Changes above">{end(c.above, c.unit)}</td>
+              <td data-label={`Moved ${wide}%`}>{c.holds === null ? <span className="tag">it is 0</span> : c.holds ? 'Answer holds' : <b>Answer changes</b>}</td>
             </tr>
           ))}
         </tbody>
