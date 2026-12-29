@@ -384,7 +384,7 @@ def knobs(c: Choice) -> list[Knob]:
         out.append(Knob("all:electricity", "Electricity price", "$/kWh", c.electricity))
     for j, m in enumerate(c.models):
         if c.net(m) > 0:
-            out.append(Knob(f"boost:{j}", f"{m.label}: net value per task", "x", m.boost))
+            out.append(Knob(f"boost:{j}", f"{m.label}: worth per task", "x", m.boost))
         if m.success is not None:
             out.append(Knob(f"success:{j}", f"{m.label}: success rate", "share", m.success, Fraction(1)))
         out.append(Knob(f"cost:{j}", f"{m.label}: cost per task", "$", m.cost))

@@ -12,7 +12,7 @@ from fractions import Fraction
 from functools import cached_property
 from io import StringIO
 from itertools import product
-from math import comb, isfinite, sqrt
+from math import comb, floor, isfinite, log10, sqrt
 
 from .ipw import SummaryProblem, read_summary
 from .modelchoice import _join, exact, whole_tasks, wilson
@@ -29,7 +29,7 @@ EXAMPLE = {
     "schema_version": SCHEMA_VERSION,
     "models": [{"name": "Big", "right": 21, "tested": 24, "seconds": 40, "price": None, "watts": None},
                {"name": "Small", "right": 18, "tested": 24, "seconds": 12, "price": None, "watts": None}],
-    "tasks": 3000, "hours": 8, "budget": None, "energy": None, "different": False, "judged": False, "matched": None,
+    "tasks": 3000, "hours": 8, "budget": None, "energy": None, "different": False, "judged": False, "matched": None, "kwh": None,
 }
 
 
@@ -47,6 +47,7 @@ class Tested:
     seconds: Fraction | None
     price: Fraction | None
     watts: Fraction | None
+    cost: Fraction | None = None        # dollars per task: the price, or the electricity of a local model
 
     @property
     def rate(self) -> Fraction:
@@ -84,7 +85,7 @@ class Job:
     def plan(self, rates: Sequence[Fraction]):
         """The most correct answers, if these were the true scores. Ties go to the faster model, then the cheaper one."""
         none = Fraction(10 ** 12)
-        cost = [[none if x is None else x for x in (m.seconds, m.price, m.watts)] for m in self.models]
+        cost = [[none if x is None else x for x in (m.seconds, m.cost, m.watts)] for m in self.models]
         order = sorted(range(len(rates)), key=lambda j: (-self.models[j].rate, cost[j]))
         got = whole_tasks([rates[j] for j in order], [[row[j] for j in order] for row in self.use], self.cap)
         counts = [0] * len(rates)
@@ -135,9 +136,11 @@ class Job:
 
     def clearly_best(self) -> int | None:
         """A model that is at least as good on everything entered, and better on speed or price or power."""
+        # A local model's watts are in its cost, so they do not have to be known for an API.
+        paid = all(m.cost is not None for m in self.models) and any(m.price is None for m in self.models)
         for i, a in enumerate(self.models):
             def beats(b: Tested) -> bool:
-                pairs = [(x, y) for x, y in ((a.seconds, b.seconds), (a.price, b.price), (a.watts, b.watts))
+                pairs = [(x, y) for x, y in ((a.seconds, b.seconds), (a.cost, b.cost), *([] if paid else [(a.watts, b.watts)]))
                          if x is not None or y is not None]
                 if any(x is None or y is None for x, y in pairs):
                     return False
@@ -157,7 +160,7 @@ def parse(raw: dict) -> Job:
     rows = raw.get("models")
     if not isinstance(rows, list) or not 2 <= len(rows) <= MOST_MODELS or not all(isinstance(r, dict) for r in rows):
         raise PickError(f"Enter 2 to {MOST_MODELS} models.")
-    models = []
+    models, kwh = [], _number(raw, "kwh", "Price per kWh", high=1000)
     for i, row in enumerate(rows):
         name = row["name"].strip()[:60] if isinstance(row.get("name"), str) else ""
         name = name or f"Model {i + 1}"
@@ -167,9 +170,11 @@ def parse(raw: dict) -> Job:
             raise PickError(f"{name}: enter the number {'right' if right is None else 'tested'}.")
         if right > tested:
             raise PickError(f"{name}: more right than tested.")
-        models.append(Tested(name, int(right), int(tested), _number(row, "seconds", f"{name}: seconds per prompt", high=1e7),
-                             _number(row, "price", f"{name}: price per prompt", high=1e6),
-                             _number(row, "watts", f"{name}: watts", high=1e7)))
+        seconds, price, watts = (_number(row, "seconds", f"{name}: seconds per prompt", high=1e7),
+                                 _number(row, "price", f"{name}: price per prompt", high=1e6),
+                                 _number(row, "watts", f"{name}: watts", high=1e7))
+        power = None if None in (kwh, watts, seconds) else watts * seconds * kwh / JOULES_PER_KWH
+        models.append(Tested(name, int(right), int(tested), seconds, price, watts, power if price is None else price))
     if len({m.name for m in models}) < len(models):
         raise PickError("Two models have the same name. Give each its own.")
     tasks = _number(raw, "tasks", "Number of tasks", low=1, whole=True)
@@ -188,7 +193,9 @@ def parse(raw: dict) -> Job:
         cap.append(hours * 3600)
         scarce.append("time")
     if (budget := _number(raw, "budget", "Money limit")) is not None:
-        use.append(tuple(each("price", "price per prompt", "money limit")))
+        power = kwh is not None or any(m.watts is not None for m in models)
+        what = "price per prompt, or watts, seconds and a price per kWh" if power else "price per prompt"
+        use.append(tuple(each("cost", what, "money limit")))
         cap.append(budget)
         scarce.append("money")
     if (energy := _number(raw, "energy", "Energy limit")) is not None:
@@ -288,12 +295,64 @@ def _why_not_top(job: Job, counts: Sequence[int]) -> str:
 
 def _why_best(job: Job, i: int) -> str:
     a, rest = job.models[i], [m for j, m in enumerate(job.models) if j != i]
-    better = [word for word, key in (("faster", "seconds"), ("cheaper", "price"), ("lower power", "watts"))
+    better = [word for word, key in (("faster", "seconds"), ("cheaper", "cost"), ("lower power", "watts"))
               if getattr(a, key) is not None and all(getattr(a, key) < getattr(m, key) for m in rest)]
     others = rest[0].name if len(rest) == 1 else "the others"
     score = (f"got more right than {others}" if all(a.rate > m.rate for m in rest)
              else f"scored the same as {others}" if len(rest) == 1 else f"scored at least as well as {others}")
     return f"{a.name} {score}{f' and is {_join(better)}' if better else ', and nothing you entered counts against it'}."
+
+
+def dollars(x: Fraction | float, most: int = 3) -> str:
+    """Cents from $1 up. Below that three digits at most, and two when it is under ten cents."""
+    x = float(x)
+    if not x or x >= 1:
+        return f"${x:,.2f}" if x < 1000 else f"${x:,.0f}"
+    digits = f"{x:.{(most - 1 if x >= .1 else 1) - floor(log10(x))}f}"
+    while digits.endswith("0") and len(digits) > 4:
+        digits = digits[:-1]
+    return f"${digits}"
+
+
+def _costs(job: Job, counts: Sequence[int], gap: dict | None, kwh: bool) -> dict | None:
+    """What right answers cost. None when no price or watts were entered."""
+    models = job.models
+    if all(m.price is None and m.watts is None for m in models):
+        return None
+    rows = []
+    for m in models:
+        known = m.cost is not None
+        each = m.cost / m.rate * 1000 if known and m.right else None
+        rows.append({"name": m.name, "task": float(m.cost) if known else None, "per_1000": None if each is None else float(each),
+                     "words": f"{dollars(each)} per 1,000 right" if each is not None else "None right" if known else "Not known",
+                     "local": known and m.price is None})
+    extra, more = "", None
+    if len(models) == 2 and all(m.cost is not None for m in models) and models[0].rate != models[1].rate:
+        a, b = sorted(models, key=lambda m: -m.rate)
+        points, money = a.rate - b.rate, a.cost - b.cost
+        time = None if a.seconds is None or b.seconds is None else (a.seconds - b.seconds) / points
+        more = {"dollars": float(money / points), "seconds": None if time is None else float(time)}
+        slower = time is not None and time > 0
+        if money > 0:
+            also = f" and {float(time):,.0f} seconds" if slower else ""
+            extra = f"Each extra right answer costs about {dollars(money / points, 2)}{also}."
+        else:
+            extra = f"{a.name} gets more right and costs {'less' if money < 0 else 'the same'} per task."
+            extra += f" Each extra right answer takes about {float(time):,.0f} seconds more." if slower else ""
+        if gap and not gap["clear"]:
+            extra += " The scores are too close to call, so the difference may not be real."
+    used = [(m, n) for m, n in zip(models, counts) if n]
+    total = sum(m.cost * n for m, n in used) if used and all(m.cost is not None for m, _ in used) else None
+    notes = []
+    if any(r["local"] for r in rows):
+        notes.append("Local cost is watts x seconds x the price per kWh. It leaves out the computer.")
+    if not kwh and any(m.price is None and m.watts is not None for m in models):
+        notes.append("Enter a price per kWh to see what a local model costs.")
+    words = "" if total is None else "This plan costs under a cent."
+    if total is not None and total >= Fraction(1, 100):
+        words = f"This plan costs about ${float(total):,.2f}."
+    return {"rows": rows, "extra": extra, "more": more, "plan": None if total is None else float(total), "plan_words": words,
+            "notes": notes}
 
 
 def _warnings(raw: dict, job: Job) -> list[str]:
@@ -362,12 +421,13 @@ def analyze(raw: dict) -> dict:
         next_step = "Go ahead with this plan. Of the plans that could be best, it has the least to lose."
         if counts != job.measured:
             next_step += f" By your test scores alone, {_short(job, job.measured)} would do better, but it has more to lose."
+    gap = _gap(job)
     return {
         "state": state, "action": action, "verdict": verdict, "risk": risk, "next": next_step,
         "expect": f"About {round(right):,} of {tasks} right, going by your test.{_why_not_top(job, counts)}" if sum(counts) else "",
         "short": f"{_short(job, counts)}{f', {left:,} left undone' if left else ''}",
         "counts": list(counts), "undone": left, "right": float(right), "at_risk": float(most), "other": _short(job, other),
-        "more": more, "gap": _gap(job), "warnings": _warnings(raw, job),
+        "more": more, "gap": gap, "costs": _costs(job, counts, gap, raw.get("kwh") is not None), "warnings": _warnings(raw, job),
         "models": [{"name": m.name, "rate": float(m.rate), "low": float(m.span()[0]), "high": float(m.span()[1]),
                     "right": m.right, "tested": m.tested} for m in job.models],
     }
