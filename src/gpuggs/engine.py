@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from bisect import insort
 from collections import OrderedDict, deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from heapq import heappop, heappush
 from itertools import chain
@@ -38,6 +38,8 @@ POLICIES = {p.name: p for p in (
     Policy("easy_oracle", "hindsight", "The same backfill rule, given true runtimes."),
     Policy("sjf_oracle", "hindsight", "Shortest true runtime among jobs that fit. Can starve large jobs."),
 )}
+# Rules that start whichever waiting job fits and has the lowest number here. Add one as in examples/new_rule.py.
+RANKS: dict[str, Callable[[Job], float]] = {"sjf_oracle": lambda job: job.runtime}
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,8 +107,8 @@ def simulate(jobs: Sequence[Job], gpus: int, policy: str = "fcfs", overflow: Ove
         cloud = [j.gpus > gpus for j in jobs]
         order = [i for i in order if not cloud[i]]
     limit = None if overflow is None else overflow.max_wait
-    if policy == "sjf_oracle":
-        starts = _run_sjf(jobs, order, gpus, limit, cloud, room)
+    if policy in RANKS:
+        starts = _run_ranked(jobs, order, gpus, RANKS[policy], limit, cloud, room)
     else:
         believed = [j.runtime if policy == "easy_oracle" else j.estimate for j in jobs]
         starts = _run_in_order(jobs, order, gpus, None if policy == "fcfs" else believed, limit, cloud, room)
@@ -282,10 +284,10 @@ def _backfill(jobs, queue, begin, expected, believed, free, now, start):
             queue.append(i)
 
 
-def _run_sjf(jobs, order, capacity, limit, cloud, room=None):
+def _run_ranked(jobs, order, capacity, rank, limit, cloud, room=None):
     starts = [0.0] * len(jobs)
     finishing: list[tuple[float, int]] = []
-    queue: list[tuple[float, int, int]] = []  # sorted by (runtime, arrival rank)
+    queue: list[tuple[float, int, int]] = []  # sorted by (rank, arrival)
     free, nxt, total = capacity, 0, len(order)
     while nxt < total or queue or (room and room.only):
         now = jobs[order[nxt]].submit if nxt < total else inf
@@ -302,7 +304,7 @@ def _run_sjf(jobs, order, capacity, limit, cloud, room=None):
             if room:
                 room.arrive(i)
             if jobs[i].gpus <= capacity:
-                insort(queue, (jobs[i].runtime, nxt, i))
+                insort(queue, (rank(jobs[i]), nxt, i))
             nxt += 1
         k = 0
         while free and k < len(queue):   # starting a job never makes a skipped one fit

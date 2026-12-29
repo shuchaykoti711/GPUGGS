@@ -1,7 +1,10 @@
 """Schedules small enough to check by hand. The first is the example in docs/engine.md."""
+import runpy
+from pathlib import Path
+
 import pytest
 
-from gpuggs import Job, simulate
+from gpuggs import POLICIES, RANKS, Job, simulate
 
 # 4 GPUs. A holds 3 until t=10. B needs all 4, so it must wait for A.
 A, B = Job(0, 10, 3, 10), Job(1, 5, 4, 5)
@@ -94,3 +97,13 @@ def test_bad_input_is_rejected(bad):
 
 def test_empty_workload():
     assert starts([], 4, "easy") == []
+
+
+def test_a_new_rule_takes_two_lines(monkeypatch):
+    """examples/new_rule.py: 4 GPUs busy until 10, then the job that asks for the fewest GPUs goes first."""
+    for table in (POLICIES, RANKS):
+        monkeypatch.setitem(table, "smallest", None)      # so the entries are gone after this test
+    runpy.run_path(str(Path(__file__).parents[1] / "examples/new_rule.py"))
+    jobs = [Job(0, 10, 4), Job(1, 5, 4), Job(2, 5, 2), Job(3, 5, 1), Job(4, 5, 2)]
+    # At 10 the one-GPU job starts, then the first two-GPU job. The second needs 2 with 1 free, so it waits until 15.
+    assert starts(jobs, 4, "smallest") == [0, 20, 10, 10, 15]
