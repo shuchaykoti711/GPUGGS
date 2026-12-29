@@ -106,7 +106,7 @@ function DecisionMap({ result, inputs }: { result: ChoiceResult; inputs: ChoiceI
         {result.models.map((m, j) => used.has(j) && <li key={m.label}><span className="swatch" style={{ background: color(j) }} />{m.label}</li>)}
         {undone && <li><span className="swatch" style={{ background: 'var(--bay)' }} />Left undone</li>}
       </ul>
-      <svg viewBox={`-90 -14 ${width + 128} ${height + 76}`} role="img" aria-label="Map of the best model for each number of tasks and energy limit. The table below gives the numbers.">
+      <svg viewBox={`-120 -14 ${width + 158} ${height + 76}`} role="img" aria-label="Map of the best model for each number of tasks and energy limit. The table below gives the numbers.">
         <g onPointerLeave={() => setAt(null)}>
           {cells.map((cell, i) => {
             const x = (i % wide) * W, y = Math.floor(i / wide) * H
@@ -119,9 +119,9 @@ function DecisionMap({ result, inputs }: { result: ChoiceResult; inputs: ChoiceI
           })}
         </g>
         {ticks.map((t) => <text key={`x${t}`} x={t * width} y={height + 24} textAnchor="middle">{plain(t * most_tasks)}</text>)}
-        {ticks.map((t) => <text key={`y${t}`} x={-8} y={t * height + 6} textAnchor="end">{plain(t * most_energy / KWH)}</text>)}
+        {ticks.map((t) => <text key={`y${t}`} x={-8} y={t * height + 6} textAnchor="end">{(t * most_energy / KWH).toLocaleString('en-US', { maximumFractionDigits: most_energy / KWH < 10 ? 2 : most_energy / KWH < 1000 ? 1 : 0 })}</text>)}
         <text x={width / 2} y={height + 52} textAnchor="middle">Tasks a day</text>
-        <text transform={`translate(-72 ${height / 2}) rotate(-90)`} textAnchor="middle">Energy limit, kWh a day</text>
+        <text transform={`translate(-96 ${height / 2}) rotate(-90)`} textAnchor="middle">Energy limit, kWh a day</text>
         {tasks !== null && cap !== null && <circle cx={tasks / most_tasks * width} cy={cap / most_energy * height} r="7" fill="var(--ink)" stroke="var(--page)" strokeWidth="3" pointerEvents="none" />}
       </svg>
       <figcaption aria-live="polite">
