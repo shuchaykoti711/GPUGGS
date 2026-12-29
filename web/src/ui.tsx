@@ -1,12 +1,6 @@
 /** OpenUI's components with this app's defaults. The components themselves are in openui/, unchanged. */
 import clsx from 'clsx'
 import type { ComponentProps, ReactNode } from 'react'
-import './openui/table.css'
-import './openui/button.css'
-import './openui/iconButton.css'
-import './openui/callout.css'
-import './openui/checkBoxItem.css'
-import './theme.css'
 import { Button as OpenButton } from './openui/Button'
 import { Callout } from './openui/Callout'
 

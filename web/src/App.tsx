@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExamplesPage, storyOf } from './examples'
 import { movedTo } from './format'
 import { Home, NewPool } from './home'
-import { How, SOURCE } from './how'
+import { Side } from './first'
+import { remember, takeOver } from './handover'
+import { How } from './how'
 import { ModelsPage } from './models'
 import { PickPage } from './pick-page'
 import { PoolPage, TABS, type Tab } from './pool'
 import { entries, FILES, Research } from './research'
 import { usePools, type Pools, type Saved } from './pools'
-import { PugHead } from './pug'
 import { useCosts, useWaiting } from './waiting'
 import { useEngine, type Engine } from './useEngine'
-import { buttonClass, Notice } from './ui'
+import { Notice } from './ui'
 
 const STUDIES = entries(FILES)
 interface Place { page: 'home' | 'new' | 'how' | 'examples' | 'models' | 'pick' | 'research' | 'pool'; pool: string | null; tab: Tab | null }
@@ -108,32 +109,25 @@ export function App() {
   const pool = store.pools.find((p) => p.id === place.pool)
   const busy = session.open && (engine.running || engine.stale) && engine.status === 'ready' && !engine.invalid
 
+  const shown = store.ready || place.page !== 'home'
+  useLayoutEffect(() => { if (shown) takeOver() }, [shown])
+  const own = store.pools.some((p) => !p.id.startsWith('example'))
+  useEffect(() => { if (store.ready) remember(own) }, [store.ready, own])
+
   useEffect(() => { document.title = pool && place.page === 'pool' ? `${pool.scenario.name}, G-PUGGs` : 'G-PUGGs: find the cheapest way to shorten your GPU queue' }, [pool, place.page])
 
   return (
     <div className="app">
-      <nav className="side" aria-label="Main">
-        <a className="brand" href="#"><PugHead size={36} /><span>G-PUGGs</span></a>
-        <a className="nav" href="#" aria-current={place.page === 'home' ? 'page' : undefined}>All pools</a>
-        <ul>
-          {store.pools.map((p) => (
-            <li key={p.id}>
-              <a className="nav" href={`#pool/${p.id}`} aria-current={place.pool === p.id ? 'page' : undefined}>
-                <span>{p.scenario.name}</span>
-                {busy && p.id === active && <small>{Math.round(engine.fraction * 100)}%</small>}
-              </a>
-            </li>
-          ))}
-        </ul>
-        <a className={buttonClass()} href="#new">New pool</a>
-        <a className="nav last" href="#examples" aria-current={place.page === 'examples' ? 'page' : undefined}>Examples</a>
-        <a className="nav" href="#research" aria-current={place.page === 'research' ? 'page' : undefined}>Research</a>
-        <a className="nav" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
-        <small className="more">More tools</small>
-        <a className="nav" href="#pick" aria-current={place.page === 'pick' ? 'page' : undefined}>Pick a model</a>
-        <a className="nav" href="#models" aria-current={place.page === 'models' ? 'page' : undefined}>Balancing models</a>
-        <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Star on GitHub</a>
-      </nav>
+      <Side page={place.page}>
+        {store.pools.map((p) => (
+          <li key={p.id}>
+            <a className="nav" href={`#pool/${p.id}`} aria-current={place.pool === p.id ? 'page' : undefined}>
+              <span>{p.scenario.name}</span>
+              {busy && p.id === active && <small>{Math.round(engine.fraction * 100)}%</small>}
+            </a>
+          </li>
+        ))}
+      </Side>
       <div className="page">
         {moved && <Notice className="moved">
           G-PUGGs has a new address: <a href={`${moved}${/^#(models|pick)\//.test(location.hash) ? location.hash : ''}`}>{new URL(moved).host}</a>. Your pools are saved

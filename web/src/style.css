@@ -1,13 +1,16 @@
+/* Common fonts squeezed to the width of ours, so nothing jumps when the real ones arrive. */
+@font-face { font-family: 'Until Sofia'; font-weight: 700; src: local('Arial Bold'), local('Roboto Bold'), local('Helvetica Bold'); size-adjust: 61.3%; }
+@font-face { font-family: 'Until Text'; src: local('Arial'), local('Roboto'), local('Helvetica'); size-adjust: 95%; }
 :root {
   color-scheme: dark;
   --page: #171615; --surface: #232120; --ink: #f1eeea; --ink-2: #aca69f; --line: #35322f; --axis: #6b6660;
   --accent: #e3c08a; --accent-ink: #241a0d; --rack: #0c0b0b; --bay: #2b2826;
-  --display: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif; --bad: #ff8b8b;
+  --display: 'Sofia Sans Extra Condensed Variable', 'Until Sofia', sans-serif; --bad: #ff8b8b;
   --series-keep: #8a8a8a; --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
   --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 'Sofia Sans Variable', sans-serif; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 'Sofia Sans Variable', 'Until Text', sans-serif; }
 h1, h2, h3, p, ul { margin: 0; }
 h1, h2 { font-family: var(--display); line-height: 1.1; }
 h2 { font-size: 26px; font-weight: 700; }
@@ -15,6 +18,8 @@ h3 { font-size: 16px; margin-top: 24px; }
 ul { padding: 0; list-style: none; }
 small, .note { color: var(--ink-2); font-size: 13px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.later #first { display: none; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .app { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }

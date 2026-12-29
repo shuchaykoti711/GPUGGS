@@ -24,9 +24,30 @@
     <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:; form-action 'none'; object-src 'none'" />
     <link rel="icon" type="image/svg+xml" href="/src/assets/icon.svg" />
     <title>G-PUGGs: find the cheapest way to shorten your GPU queue</title>
+    <script>
+      // The opening words are for new visitors on the home page. Decided here, before anything is drawn.
+      (function () {
+        var own = null
+        try { own = localStorage.getItem('gpuggs-own') } catch (e) { /* storage is blocked */ }
+        if (location.hash.length > 1 || own) document.documentElement.className = 'later'
+      })()
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="first"><!--first--></div>
+    <div id="root" hidden></div>
+    <script>
+      // The words above show before the app is here. src/handover.ts has the other half.
+      (function () {
+        var first = document.getElementById('first')
+        if (document.documentElement.className === 'later' || !first.firstElementChild) { first.remove(); document.getElementById('root').hidden = false; return }
+        first.addEventListener('click', function (e) {
+          var button = e.target.closest('button')
+          if (button) { first.dataset.pressed = 'yes'; button.textContent = 'Opening'; button.disabled = true }
+        })
+        addEventListener('hashchange', function () { if (first.isConnected) first.querySelector('main').textContent = 'Loading.' }, { once: true })
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

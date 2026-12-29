@@ -3,6 +3,7 @@ import example from './generated/example.json'
 import outcomes from './generated/outcomes.json?url'
 import wheel from './generated/gpuggs.whl?url'
 import { saveResult } from './format'
+import { calm } from './handover'
 import type { Saved } from './pools'
 import type { Diagnosis, Format, FromWorker, LogInfo, Question, Scenario, ToWorker, View } from './types'
 
@@ -99,10 +100,10 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
     }
     w.onerror = (e) => { setStatus('failed'); setFailure(e.message || 'The engine worker could not start.') }
     const here = document.baseURI
-    send({
+    void calm.then(() => send({
       type: 'init', base: new URL(import.meta.env.BASE_URL, here).href, wheel: new URL(wheel, here).href,
       outcomes: new URL(outcomes, here).href, example: JSON.stringify(EXAMPLE),
-    })
+    }))
     worker.current = w
     return () => { w.terminate(); worker.current = null }
   }, [])

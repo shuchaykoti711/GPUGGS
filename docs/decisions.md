@@ -220,3 +220,7 @@ Readings chosen where the spec left room, newest section last.
 
 ## A second cluster, and Slurm-style order (29 December 2026)
 - Arrival order with backfill held up on CC-IN2P3. A Slurm-style order did not pass the rule set beforehand, so it stays out of the app. Its code is in `studies/slurm_order/`, not in the package.
+
+## Faster first page (29 December 2026)
+- `web/vite.config.ts` writes the menu, the opening words and the styles into `index.html`, from the same components the app uses. `web/src/handover.ts` swaps in the app when it is ready.
+- The chart library loads with the first chart. The simulator and the second example wait for the example behind the main button.

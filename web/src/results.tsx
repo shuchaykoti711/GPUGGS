@@ -1,8 +1,16 @@
-import { useState } from 'react'
-import { BacktestChart, MarginalBars, Spread } from './charts'
+import { lazy, Suspense, useState, type ComponentType } from 'react'
+import type * as Charts from './charts'
 import { busy, colorOf, count, cutoffOf, demandTitle, ENOUGH, exact, hours, leadOf, money, percent, rate, short, tooBusy } from './format'
 import type { DemandView, View } from './types'
 import { Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
+
+/** The drawing library is large, so it loads with the first chart. */
+function late<P extends object>(pick: (x: typeof Charts) => ComponentType<P>) {
+  const Chart = lazy(() => import('./charts').then((x) => ({ default: pick(x) }),
+    () => ({ default: (() => <p className="note">The chart did not load. Reload the page to try again.</p>) as ComponentType<P> }))) as unknown as ComponentType<P>
+  return (props: P) => <Suspense fallback={<div className="chart" />}><Chart {...props} /></Suspense>
+}
+const BacktestChart = late((x) => x.BacktestChart), MarginalBars = late((x) => x.MarginalBars), Spread = late((x) => x.Spread)
 
 type Colors = Record<string, number>
 const Swatch = ({ color }: { color: string }) => <span className="swatch" style={{ background: color }} aria-hidden="true" />

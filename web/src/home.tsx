@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { download, hours, money, percent, smallEnough, when } from './format'
-import { exampleUrl, LEAD } from './examples'
+import { exampleUrl, LEAD, logUrl } from './examples'
+import { Welcome } from './first'
+import { pressedEarly, settle } from './handover'
 import { HowShort, Star } from './how'
 import { NOT_MODELED } from './importer'
 import { HOUR_HELP, NumberField } from './inputs'
@@ -19,13 +21,16 @@ export function Home({ store }: { store: Pools }) {
   const { pools, runs } = store
   const first = pools.every((p) => p.id.startsWith('example'))
   const latest = runs.slice(0, 6)
-  const [opening, setOpening] = useState(false)
-  // Fetched early, so the main button opens at once on a slow connection.
-  useEffect(() => { void fetch(exampleUrl(LEAD)).catch(() => {}) }, [])
+  const [opening, setOpening] = useState(pressedEarly)
   const open = async (id: string, tab: string) => {
     setOpening(true)
     try { await store.addExample(id); location.hash = `#pool/${id}/${tab}` } catch { location.hash = '#examples' }
   }
+  // Fetched before anything else, so the main button opens at once on a slow connection.
+  useEffect(() => {
+    settle(Promise.all([exampleUrl(LEAD), logUrl(LEAD)].map((x) => fetch(x).then((r) => r.blob()))))
+    if (opening) void open(LEAD, 'why')
+  }, [])
   const name = (id: string) => pools.find((p) => p.id === id)?.scenario.name
   const restore = async (file?: File) => {
     if (!file) return
@@ -80,17 +85,7 @@ export function Home({ store }: { store: Pools }) {
   return (
     <main className="home">
       {first && <>
-        <div className="welcome">
-          <div>
-            <h1>Find the cheapest way to shorten your GPU queue.</h1>
-            <p>See why jobs are waiting, and which fix would help most, next to buying more GPUs. Free, no account, and nothing is uploaded.</p>
-            <div className="go">
-              <Button look="main" size="large" disabled={opening} onClick={() => void open(LEAD, 'why')}>{opening ? 'Opening' : 'Open an example report'}</Button>
-              <a href="#examples">All examples</a>
-            </div>
-          </div>
-          <PugOnRack gpus={8} load={0.7} />
-        </div>
+        <Welcome opening={opening} open={() => void open(LEAD, 'why')} />
         {paths}
         <section aria-labelledby="do-title">
           <h2 id="do-title">With your own GPUs</h2>

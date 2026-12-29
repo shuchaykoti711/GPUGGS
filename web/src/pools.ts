@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { calm } from './handover'
 import shipped from '../examples.json'
 import { checked, save, saved, type ChoiceInputs } from './choice'
 import { checkedPick, savedPick, savePick, type PickInputs } from './pick'
@@ -344,7 +345,9 @@ export function usePools() {
     }
   }, [pools, runs, ready, trouble, writing, show, write])
 
-  useEffect(() => { if (empty) { setEmpty(false); void store.addExample(FIRST).catch(() => store.addExample('example')) } }, [empty, store])
+  const add = useRef(store.addExample)
+  useEffect(() => { add.current = store.addExample })
+  useEffect(() => { if (empty) { setEmpty(false); void calm.then(() => add.current(FIRST)).catch(() => add.current('example')) } }, [empty, store])
   return store
 }
 export type Pools = ReturnType<typeof usePools>
