@@ -20,9 +20,11 @@ These are results from the built-in examples. The teams are made up and the pric
 
 | Example | Best move today |
 | --- | --- |
-| Traffic jam: 16 GPUs, jobs start strictly in order | Switch the scheduler to backfill, which costs nothing |
-| University class: 4 GPUs, 90% busy | Rent cloud for jobs that have waited 4 hours |
-| Quiet lab: 8 GPUs, 35% busy | Keep what you have |
+| Traffic jam: 16 GPUs, jobs start strictly in order | Switch to backfill. It costs nothing |
+| University class: 4 GPUs, 90% busy | Buy 1 more GPU |
+| Quiet lab: 8 GPUs, 35% busy | Change nothing |
+
+It is a good fit for one pool of similar GPUs with a shared queue. It is not a good fit for mixed GPUs, or for heavy use of priorities or fairshare. [ComputeScope](https://github.com/deionchaudhary1/compute-scope) simulates mixed GPUs.
 
 ## AI Model Economics
 
@@ -32,7 +34,7 @@ Enter your tasks, energy, budget and machine time. It finds the mix of models wo
 
 | Example | Answer |
 | --- | --- |
-| 1,000 tasks a day and 200 MJ | 691 tasks to Gemma 4 31B and 309 to GLM 5.2 |
+| 1,000 tasks a day and 55.6 kWh (200 MJ) | 691 tasks to Gemma 4 31B and 309 to GLM 5.2 |
 | 1,000 tasks a day and $500 | 581 tasks to Gemma 4 31B, 419 left undone |
 
 The dollar values are estimated from benchmark tasks. They are not income or profit.
@@ -60,7 +62,9 @@ The GPU side also works from the command line:
 
 The [usage guide](docs/usage.md) covers log formats, every setting and hosting your own copy.
 
-## Does it match real queues
+## How this was checked
+
+464 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and check that the browser gives the same numbers as Python.
 
 I replayed the public Helios GPU trace: 251 four-week windows from 73 pools. The table shows how far the simulated average wait was from the recorded one, over the same jobs.
 
@@ -72,6 +76,10 @@ I replayed the public Helios GPU trace: 251 four-week windows from 73 pools. The
 | Assume nobody waits | 8.73x | 16% |
 
 The worst window with estimated run times was off by 328x. This checks the queue model with the arrivals that really happened. It does not check a forecast or a purchase.
+
+The engine is also compared with separate code. A slower simulator that shares no code with it must give every job the same start time on random workloads. An earlier implementation, in `reference/`, must pick the same best option for the example lab at -20%, today's and +25% demand, with average waits within about 20%.
+
+G-PUGGs was built with Claude Code.
 
 ## Repeat the results
 
