@@ -12,6 +12,7 @@ from .economics import MARGIN, percent
 from .importer import ImportProblem, RawLog, prepare, read_log
 from .ipw import read_summaries
 from .modelchoice import ChoiceError, analyze
+from .modelpick import pick, results
 from .reliability import EXAMPLE, grade
 from .replay import replay
 from .report import render
@@ -135,6 +136,12 @@ class Session:
 
     def summaries(self, text: str) -> str:
         return json.dumps(read_summaries(json.loads(text)))
+
+    def pick(self, text: str) -> str:
+        return pick(text)
+
+    def results(self, text: str) -> str:
+        return results(text)
 
     def report(self, form: str) -> str:
         """The results so far as html or md."""
