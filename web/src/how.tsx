@@ -1,4 +1,6 @@
 import { SOURCE } from './first'
+import { percent } from './format'
+import { PICKS } from './pick'
 import { buttonClass, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
 type Bar = { name: string; from: number; to: number; gpu: number; gpus: number }
 const A = { name: 'A', from: 0, to: 10, gpu: 0, gpus: 3 }, B = { name: 'B', from: 10, to: 15, gpu: 0, gpus: 4 }
@@ -72,49 +74,77 @@ const Apart = () => <p className="note">G-PUGGs is a separate project. None of t
 /** A plain link. Nothing is loaded from GitHub. */
 export const Star = () => <p className="star">If you like this, <Out to={SOURCE}>star it on GitHub</Out>.</p>
 
+/** One job's wait, cut in two. A drawing, so it has no numbers. */
+const OneWait = () => (
+  <figure className="one-wait">
+    <div className="split-bar" role="img" aria-label="A wait has two parts: first too few GPUs were free, then enough were free and the job still waited."><i className="swatch short" /><i className="swatch free" /></div>
+    <div className="ends"><span>Submitted</span><span>Started</span></div>
+    <figcaption><i className="swatch short" />Too few GPUs were free. More GPUs would help.</figcaption>
+    <figcaption><i className="swatch free" />Enough were free, but the job still waited. Look at the order and the rules first.</figcaption>
+  </figure>
+)
+
+/** The scores of the first worked example, with the range each could really be in. */
+const Ranges = () => (
+  <figure className="spans">
+    {PICKS[0].result.models.map((m, j) => (
+      <div key={m.name}>
+        <p><span>{m.name}: {m.right} of {m.tested} right</span><span>likely {percent(m.low)} to {percent(m.high)}</span></p>
+        <div className="track" aria-hidden="true"><i style={{ left: `${m.low * 100}%`, width: `${(m.high - m.low) * 100}%`, background: `var(--series-${j + 1})` }} /><b style={{ left: `${m.rate * 100}%` }} /></div>
+      </div>
+    ))}
+    <figcaption>Made-up scores. When the ranges overlap this much, the scores alone cannot say which model is better.</figcaption>
+  </figure>
+)
+
 /** The short version, under the opening sentence. */
 export const HowShort = () => (
   <section className="how" aria-labelledby="how-title">
     <h2 id="how-title">How it works</h2>
-    <div>
-      <h3>Why jobs waited, and which fix</h3>
-      <p>
-        From your log, each wait is split into the time when too few GPUs were free and the time when enough were. Then the same
-        jobs are replayed with one thing changed at a time. If the plain replay is more than 2x off what happened, no savings are
-        shown.
-      </p>
+    <div className="beside">
+      <div>
+        <h3>Why jobs waited</h3>
+        <p>
+          From your log, each wait is split in two: the time when too few GPUs were free, and the time when enough were. Then the
+          same jobs are replayed with one thing changed at a time, and the fixes are ranked.
+        </p>
+        <p>If the plain replay is more than 2x off what happened, no savings are shown.</p>
+      </div>
+      <OneWait />
+    </div>
+    <div className="order">
+      <h3>The same jobs in a different order</h3>
+      <Schedules />
     </div>
     <div>
       <h3>Fix, rent or buy</h3>
-      <p>
-        This is a discrete-event simulator. Its clock jumps from one job arrival or finish to the next. At each stop, finished
-        jobs give back their GPUs, new jobs join the queue, and the scheduler starts what fits. A job takes all its GPUs at once
-        and keeps them until it ends.
-      </p>
-      <p>
-        One run covers 14 months. The first two only fill the queue and are not scored. Each option is run on the same 60 job
-        histories, so they are compared like for like.
-      </p>
-      <p>
-        Pricing comes last. Hours saved are multiplied by the dollar value you set, then the monthly cost of the option is
-        subtracted.
-      </p>
+      <ol className="stages">
+        <li><b>Simulate the queue</b> The clock jumps from one job arrival or finish to the next. Each job takes all its GPUs at once and keeps them until it ends.</li>
+        <li><b>Repeat it 60 times</b> Each run covers 14 months, and the first two only fill the queue. Every option gets the same 60 job histories.</li>
+        <li><b>Add the prices last</b> Change a price or the value of an hour, and the answer updates without a new simulation.</li>
+      </ol>
+      <p className="sum-line"><span>hours saved × value of an hour</span> <span>− cost a month</span> <span>= what you gain</span></p>
     </div>
-    <Schedules />
-    <div>
-      <h3>Which model should you run?</h3>
-      <p>
-        Each model gets a likely range from its test score. The best plan is worked out at the low, measured and high end of every
-        range. If it never changes, you have tested enough. With a price or watts, you also see what each right answer costs.
-      </p>
-    </div>
-    <div>
-      <h3>Balancing models</h3>
-      <p>
-        Each model has a value per task: what the finished work is worth, times how often it succeeds, minus running, review and
-        failure costs. The solver then finds the split of tasks between models that is worth the most under your limits on tasks,
-        energy, money and machine time.
-      </p>
+    <div className="beside">
+      <div>
+        <h3>Which model should you run?</h3>
+        <p>
+          A test score is only a sample. The best plan is worked out at the low, measured and high end of every range. If it never
+          changes, you have tested enough.
+        </p>
+        <Ranges />
+      </div>
+      <div>
+        <h3>Balancing models</h3>
+        <p>What one task is worth on each model:</p>
+        <dl className="tally">
+          <div><dt>Value of the finished work × how often it succeeds</dt><dd>+</dd></div>
+          <div><dt>Running it</dt><dd>−</dd></div>
+          <div><dt>Reviewing it</dt><dd>−</dd></div>
+          <div><dt>Failures</dt><dd>−</dd></div>
+        </dl>
+        <p>The solver then finds the split of tasks that is worth the most within your tasks, energy, money and machine time.</p>
+      </div>
     </div>
     <p><a className={buttonClass('normal', 'large')} href="#how">Read the full method</a></p>
     <div className="cited">
@@ -153,12 +183,12 @@ export const How = () => (
       enough GPUs should be free. A later job may start before it if it should finish by then, or if it only uses GPUs the
       oldest job will leave spare.
     </p>
-    <Schedules />
     <p>
       The scheduler sees estimated run times and never the real ones. Made-up jobs get an estimate between one and three times
       their true length. For a log, the estimate is the Slurm time limit. When there is no limit, it is the longest of the
       user's last five finished jobs.
     </p>
+    <Schedules />
     </section>
     <section>
     <h2>Future demand</h2>
@@ -172,13 +202,17 @@ export const How = () => (
     </section>
     <section>
     <h2>Options</h2>
+    <dl className="ways">
+      <div><dt>Buying</dt><dd>Adds GPUs to the pool.</dd></div>
+      <div><dt>Renting</dt><dd>Sends a job to the cloud once it has waited past your limit. It starts there 10 minutes later by default.</dd></div>
+      <div><dt>Faster code</dt><dd>Divides the run time of the jobs it reaches.</dd></div>
+    </dl>
     <p>
-      Buying adds GPUs to the pool. Renting sends a job to the cloud once it has waited past your limit, and it starts there 10
-      minutes later by default. Faster code divides the run time of the jobs it reaches. Everything else in the run stays the same.
+      Everything else in the run stays the same. Cloud GPUs are unlimited and as fast as yours unless you say otherwise under Advanced settings. With a limit, a job that
+      cannot get cloud GPUs stays in line and takes whichever comes free first.
     </p>
     <p>
-      Cloud GPUs are unlimited and as fast as yours unless you say otherwise under Advanced settings. With a limit, a job that
-      cannot get cloud GPUs stays in line and takes whichever comes free first. A speedup is total run time
+      A speedup is total run time
       before divided by total run time after, from jobs you timed. One you only type is a guess. It is priced and listed below the
       answer, and it is never the answer.
     </p>
