@@ -117,7 +117,7 @@ export function PickPage({ engine }: { engine: Engine }) {
   const load = async (files: File[]) => {
     if (!files.length) return
     try {
-      files.forEach(smallEnough)
+      files.forEach((f) => smallEnough(f))
       const text = await ask('results', JSON.stringify(await Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text() })))))
       if (text === null) return
       const got = JSON.parse(text) as { error: string } | { error: null; read: ReadResults }
