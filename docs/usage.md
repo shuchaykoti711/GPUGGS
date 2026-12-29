@@ -12,9 +12,21 @@ Needs Python 3.10 or newer and Node 22 or newer.
     pip install -e '.[dev]'
     cd web && npm install && npm run dev
 
-Open http://localhost:5173. Open Examples to watch a made-up pool, or choose New pool and enter yours. Pools, results and logs are saved in your browser and nowhere else. Use Back up to keep a copy or move to another browser; it leaves out job logs. Inputs unlock when the engine has loaded, usually within a few seconds. After a change to the workload or pool, first results take around 5 seconds and get finer up to 60 simulated years. Changing prices or the value of an hour is immediate. Large logs take longer: a pool of 64 GPUs with 24,000 jobs in 6 months took over a minute for first results and about 7 minutes in all.
+Open http://localhost:5173. Open Examples to watch a made-up pool, or choose New pool and enter yours. Pools, results and logs are saved in your browser and nowhere else. Use Back up to keep a copy or move to another browser; it includes your model comparison and leaves out job logs. Inputs unlock when the engine has loaded, usually within a few seconds. After a change to the workload or pool, first results take around 5 seconds and get finer up to 60 simulated years. Changing prices or the value of an hour is immediate. Large logs take longer: a pool of 64 GPUs with 24,000 jobs in 6 months took over a minute for first results and about 7 minutes in all.
 
 `npm run build` writes a static site to `web/dist`. `npm test` runs the web tests, including a check that the browser engine gives exactly the same results as Python.
+
+### Advanced settings
+
+| Setting | What it does |
+| --- | --- |
+| Most cloud GPUs at once | Jobs beyond it stay in line and take whichever GPU comes free first |
+| Time to start in the cloud, cloud GPU speed | How long a cloud job takes to start, and how fast it runs next to yours |
+| Never recommend GPUs this busy | Options that leave your GPUs busier than this are not recommended. 95% to start |
+| A low and high price | Shows the best option at each, without simulating again |
+| Measured run times | Times before and after a code change. The speedup is worked out from the totals |
+
+Each input says whether it is assumed, published, entered or measured.
 
 ## Command line
 
@@ -59,7 +71,7 @@ This tests the queue model, not forecasting: real future arrivals are unknown wh
 ## Limits
 
 - One pool of identical GPUs. No priorities, node placement, preemption or GPU sharing.
-- Cloud capacity is unlimited and jobs run at the same speed there.
+- Cloud capacity is unlimited and jobs run at the same speed there, unless you set a limit or a speed.
 - Default prices are examples. Replace them with quotes.
 - Demand above today's in an imported log repeats recorded jobs within 12 hours, so those waits lean high.
 - G-PUGGs compares options under demand you choose. It does not predict purchase returns, find the optimal purchase, or claim to be validated for capacity changes.
@@ -85,17 +97,29 @@ Missing values stay blank, with a note saying why. Copy link puts every input in
 
 Dollar values are expert hours times wage on benchmark tasks. They are not income, profit or measured productivity. The paper covers 220 tasks, one AI judge and one agent setup.
 
-## Publishing the site
+Your comparison is saved in the browser once you change something. Export makes a file that Import can read on another computer, and Import also accepts a backup from All pools. Opening a link or an example never replaces your own comparison unless you say so.
 
-`.github/workflows/pages.yml` tests, builds and publishes to GitHub Pages after every push to `main`. If a test fails, the site stays as it was.
+## Where the app lives
 
-The build uses relative paths, so the same files work at the root of a domain and in a folder like `/GPUGGS/`. To put a copy on Cloudflare Pages:
+The address is https://gpuggs.pages.dev. The earlier one, https://shuchaykoti711.github.io/GPUGGS/, still works and gets the same updates.
 
-1. Build it: `cd web && npm ci && npm run build`.
-2. In a free Cloudflare account, open Workers & Pages, create a Pages project by uploading files, name it `gpuggs` and upload the folder `web/dist`. Or run `npx wrangler pages deploy web/dist --project-name gpuggs`.
-3. Open the new address and check it. Then set `VITE_SITE_URL` in `web/.env` to it, which moves the canonical link and the share preview, update the link in the README, and build and publish again.
+Browsers keep saved work per address, so pools do not follow you to a new one. To move them:
 
-An uploaded copy does not update by itself after a push. Pools are saved per address, so anyone moving from the old one should use Back up and Restore. Old links to the GitHub Pages address keep working.
+1. Open the old address, go to All pools and press Back up.
+2. Open the new address, press Restore a backup and pick the file.
+3. Job logs are left out of backups. Load them again where you need them.
+
+Both sites build from `main` after every push. `.github/workflows/pages.yml` runs the tests and publishes to GitHub Pages. Cloudflare Pages runs `npm test` and publishes the rest. If a test fails, that site stays as it was.
+
+The build uses relative paths, so the same files work at the root of a domain or in a folder. To host your own copy on Cloudflare Pages for free, connect your fork and use these settings:
+
+| Setting | Value |
+| --- | --- |
+| Root directory | `web` |
+| Build command | `npm test && npm run build` |
+| Output directory | `dist` |
+
+`VITE_SITE_URL` in `web/.env` is the one place that holds the public address. It sets the canonical link and share preview. To use a custom domain, change it, add the domain in the host's own settings, check the new address, and leave the old one running so people can back up. A copy on github.io that is not the address in `VITE_SITE_URL` tells visitors where the app moved.
 
 ## More
 
