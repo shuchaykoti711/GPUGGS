@@ -31,6 +31,12 @@ def ask(text, gpus=4, **more):
     return json.loads(s.diagnosed()) | {"session": s, "first": first}
 
 
+def saved(v, name, form):
+    """The report from the view alone, the way the app keeps it."""
+    view = {k: x for k, x in v.items() if k not in ("session", "first")}
+    return Session().why_report(json.dumps({"view": view, "name": name, "form": form}))
+
+
 def simulated(policy="easy", **more):
     jobs, starts = history(days=60, policy=policy, load=.8)
     return ask(csv_text(jobs, starts), 8, policy=policy, **more)
@@ -66,7 +72,7 @@ def test_a_replay_that_is_far_off_shows_no_savings():
     v = ask(log(*((i, i + 9, 1, 1) for i in range(1, 41))))
     assert not v["match"]["ok"] and v["fixes"] is None and v["finished"] and "no savings are shown" in v["match"]["words"]
     assert v["why"]["waited_h"] == 360
-    assert "No savings are shown" in v["session"].diagnosis_report("x", "html")
+    assert "No savings are shown" in saved(v, "x", "html")
 
 
 def test_a_replay_of_the_same_rules_matches_and_ranks():
@@ -112,7 +118,7 @@ def test_bad_settings_are_refused(bad):
 
 def test_reports_hold_the_same_answer_and_escape_names():
     v = simulated()
-    page, text = v["session"].diagnosis_report("<b>lab</b>", "html"), v["session"].diagnosis_report("lab", "md")
+    page, text = saved(v, "<b>lab</b>", "html"), saved(v, "lab", "md")
     assert "<b>lab" not in page and "&lt;b&gt;lab" in page and 'class="bars"' in page
     for words in (v["why"]["answer"], v["fixes"]["answer"], v["match"]["words"]):
         assert words in page and words in text

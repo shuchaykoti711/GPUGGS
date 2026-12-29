@@ -5,6 +5,7 @@ The browser worker decides when to pause or stop. Nothing here reads a clock, a 
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 from typing import NamedTuple
 
 from .demand import MIN_WEEKS
@@ -67,7 +68,7 @@ class Session:
             return json.dumps({"error": str(problem)})
         self.raw_log, self._ready = log, {}
         parts = [{**p, "peak_gpus": log.peak(p["name"])} for p in log.partitions]
-        return json.dumps({"error": None, "format": log.format, "rows_read": log.read, "partitions": parts})
+        return json.dumps({"error": None, "format": log.format, "rows_read": log.read, "partitions": parts, "hash": text_hash(text)})
 
     def forget_log(self) -> None:
         """Another pool is opened. Its jobs must never come from the log of the one before."""
@@ -145,8 +146,10 @@ class Session:
     def diagnosed(self) -> str:
         return json.dumps(self._diagnosis.view(), allow_nan=False)
 
-    def diagnosis_report(self, name: str, form: str) -> str:
-        return waiting_report(self._diagnosis.view(), name, form)
+    def why_report(self, text: str) -> str:
+        """A finished diagnosis as html or md. text holds view, name and form."""
+        ask = json.loads(text)
+        return waiting_report(ask["view"], ask["name"], ask["form"])
 
     def replay(self, ids: str) -> str:
         """One week of jobs under each named option."""
@@ -167,6 +170,11 @@ class Session:
     def report(self, form: str) -> str:
         """The results so far as html or md."""
         return render(self.study.scenario, view(self.study, self.checked), form)
+
+
+def text_hash(text: str) -> str:
+    """Tells one job log from another."""
+    return sha256(text.encode()).hexdigest()[:12]
 
 
 def choose(text: str) -> str:
