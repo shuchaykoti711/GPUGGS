@@ -97,6 +97,19 @@ This checks past queues. It does not check a forecast or a purchase.
 
 The usage guide has a [table of what is and is not modeled](docs/usage.md#what-is-and-is-not-modeled).
 
+## Try it on your own log
+
+With [uv](https://docs.astral.sh/uv/), nothing to install first:
+
+    uvx --from git+https://github.com/shuchaykoti711/GPUGGS gpuggs diagnose jobs.txt --gpus 64
+
+With pip and Python 3.10 or newer:
+
+    pip install git+https://github.com/shuchaykoti711/GPUGGS
+    gpuggs diagnose jobs.txt --gpus 64
+
+`jobs.txt` is your job log and 64 is the number of GPUs in the pool. The log is read on your computer and stays there.
+
 ## Run it yourself
 
 You need Python 3.10 or newer. The app also needs Node 22 or newer. Check with `python3 --version` first, because the Python that comes with a Mac is 3.9. If yours is older, install a newer one and use its name below, such as `python3.13`.
@@ -117,7 +130,7 @@ For the app:
 
 Then open http://localhost:5173.
 
-The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 827 automated tests run on every update.
+The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 873 automated tests run on every update.
 
 ## More tools
 

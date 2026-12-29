@@ -15,20 +15,24 @@ export interface Summary {
   net: number | null; cash: number | null; wait: number | null; waitNow: number | null
   assumes?: string | null; cutoff?: number
 }
-export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null; /** The example a copy was made from. */ base?: string; waiting?: Waiting; /** What Which fix says to try first, if it needs no new hardware. */ lead?: Lead | null }
-export interface Run { id: string; pool: string; at: number; scenario: Scenario; summary: Summary; changes: string[]; note: string; logName: string | null }
+export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null; /** The engine behind summary and lead. */ engine?: string; /** The last result came from an earlier version and waits for a new one. */ old?: boolean; /** The example a copy was made from. */ base?: string; waiting?: Waiting; /** What Which fix says to try first, if it needs no new hardware. */ lead?: Lead | null }
+export interface Run { id: string; pool: string; at: number; scenario: Scenario; summary: Summary; changes: string[]; note: string; logName: string | null; engine?: string }
 /** Finished simulations of a pool, and the inputs and engine they came from. */
 export interface Saved { id: string; view: View; results: string | null; scenario: Scenario; engine: string }
 interface Log { id: string; file: File }
 
 /** What the diagnosis assumes, and the sizes the pool had before some dates. */
-export interface Waiting { before: [string, number][]; won_back: number; share: number; slower: number; /** Hours after which a job goes ahead of smaller ones. */ patience?: number; /** Memory of one GPU in GB, when it is not the one in the log. */ gpu_gb?: number; /** Part of it two jobs may use together. */ fill?: number }
+export interface Waiting { before: [string, number][]; won_back: number; share: number; slower: number; /** Hours after which a job goes ahead of smaller ones. */ patience?: number; /** Memory of one GPU in GB, when it is not the one in the log. */ gpu_gb?: number; /** Part of it two jobs may use together. */ fill?: number; /** Low and high guesses for a log without GPU use. Missing means the engine's own. */ share_range?: [number, number]; idle_range?: [number, number] }
 export const WAITING: Waiting = { before: [], won_back: .03, share: .5, slower: 1.2, patience: 24 }
 /** A finished diagnosis. key names the log, the settings and the engine it came from. */
 export interface Diagnosis { id: string; key: string; view: Diagnosed }
 export const waitingAsk = ({ scenario: s, waiting = WAITING }: Pick<Pool, 'scenario' | 'waiting'>) => (s.workload.kind !== 'import' ? null
-  : JSON.stringify({ gpus: s.pool.gpus, policy: s.pool.policy, partition: s.workload.partition ?? null, ...WAITING, ...waiting }))
+  : JSON.stringify({ gpus: s.pool.gpus, policy: s.pool.policy, partition: s.workload.partition ?? null, gpu_type: s.workload.gpu_type ?? null, no_slices: s.workload.no_slices === true, ...WAITING, ...waiting }))
 export const waitingKey = (hash: string, ask: string) => `${ENGINE}|${hash}|${ask}`
+export const current = ({ key }: Diagnosis) => key.startsWith(`${ENGINE}|`)
+/** A result from an earlier version is not shown. The inputs and the log stay, and opening the pool works it out again. */
+export const dropOld = (pool: Pool): Pool =>
+  (pool.engine === ENGINE || !(pool.summary || pool.lead) ? pool : { ...pool, summary: null, lead: null, old: true })
 /** The staff costs of older builds were kept beside the scenario. They belong in it, so every page uses the same ones. */
 function moveStaff<T extends Pool>({ staff, ...pool }: T & { staff?: Staff }): Pool {
   return staff && !pool.scenario.staff ? { ...pool, scenario: { ...pool.scenario, staff } } : pool
@@ -56,7 +60,7 @@ export function summarize(view: View, v: number): Summary {
 }
 
 /** The result in a few words, or why there is none. */
-export const headline = (s: Summary | null) => (!s ? 'Not run yet' : s.advice !== 'full' ? 'No advice, see Accuracy' : s.move ?? `No option stays below ${exact(s.cutoff ?? CUTOFF)} busy`)
+export const headline = (s: Summary | null, old = false) => (!s ? old ? 'Open it to update this report' : 'Not run yet' : s.advice !== 'full' ? 'No advice, see Accuracy' : s.move ?? `No option stays below ${exact(s.cutoff ?? CUTOFF)} busy`)
 
 /** The fix that comes before the dollar answer. Null when there is none, or when both say backfill. */
 export const fixFirst = ({ lead, summary }: Pick<Pool, 'lead' | 'summary'>) =>
@@ -98,7 +102,11 @@ export function changes(a: Scenario, b: Scenario): string[] {
     add('Users', p.users, q.users)
     if (JSON.stringify(p.gpu_mix) !== JSON.stringify(q.gpu_mix)) out.push('Job sizes changed')
   }
-  if (p.kind === 'import' && q.kind === 'import') add('Partition', p.partition ?? 'all', q.partition ?? 'all')
+  if (p.kind === 'import' && q.kind === 'import') {
+    add('Partition', p.partition ?? 'all', q.partition ?? 'all')
+    add('GPU type', p.gpu_type ?? 'all', q.gpu_type ?? 'all')
+    add('Jobs on a slice of a GPU', p.no_slices ? 'left out' : 'not left out', q.no_slices ? 'left out' : 'not left out')
+  }
   add('Price per GPU', a.ownership.price, b.ownership.price, money)
   add('Resale value', a.ownership.resale_share, b.ownership.resale_share, share)
   add('Yearly running cost', a.ownership.yearly_cost, b.ownership.yearly_cost, money)
@@ -127,7 +135,7 @@ export function record(before: Run[], run: Omit<Run, 'changes' | 'note'>): Run |
   const [last, previous] = before
   if (!last) return { ...run, changes: [], note: '' }
   const since = (r: Run) => [...(r.logName !== run.logName && run.logName ? [`Job log: ${run.logName}`] : []), ...changes(r.scenario, run.scenario)]
-  const now = since(last)
+  const now = [...(last.engine !== run.engine ? ['Worked out again by another version of G-PUGGs'] : []), ...since(last)]
   if (!now.length) return null
   if (onlyHour(now) && onlyHour(last.changes) && !last.note && previous) return { ...run, id: last.id, changes: since(previous), note: '' }
   return { ...run, changes: now, note: '' }
@@ -157,7 +165,13 @@ export function readBackup(text: string): Backup {
     before: Array.isArray(x?.before) && x.before.length <= 50 ? x.before.map(([date, n]) => [/^\d{4}-\d\d-\d\d$/.test(word(date)) ? date : damaged(), within(n, 1, 100_000)]) : damaged(),
     won_back: within(x.won_back, 0, .5), share: within(x.share, 0, 1), slower: within(x.slower, 1, 3), ...(x.patience !== undefined && { patience: within(x.patience, 1, 10_000) }),
     ...(x.gpu_gb !== undefined && { gpu_gb: within(x.gpu_gb, 1, 100_000) }), ...(x.fill !== undefined && { fill: within(x.fill, .1, 1) }),
+    ...(x.share_range !== undefined && { share_range: pair(x.share_range, 1) }), ...(x.idle_range !== undefined && { idle_range: pair(x.idle_range, .5) }),
   })
+  const pair = (x: unknown, high: number): [number, number] => {
+    if (!Array.isArray(x) || x.length !== 2) return damaged()
+    const low = within(x[0], 0, high)
+    return [low, within(x[1], low, high)]
+  }
   const staff = (x: Staff): Staff => ({
     ...(x.wage !== undefined && { wage: within(x.wage, 0, 1e5) }),
     ...(x.hours && { hours: Object.fromEntries(Object.entries(x.hours).slice(0, 10).map(([k, pair]) => [id(k),
@@ -167,10 +181,10 @@ export function readBackup(text: string): Backup {
   if (data.pools.length > 1000 || data.runs.length > 20_000) damaged()
   const pools = data.pools.map((p: Pool & { staff?: Staff }): Pool => moveStaff({
     id: id(p?.id), scenario: scenario(p.scenario), created: time(p.created), updated: time(p.updated), summary: p.summary ? summary(p.summary) : null,
-    logName: words(p.logName), ...(p.base !== undefined && { base: id(p.base) }), ...(p.waiting && { waiting: waiting(p.waiting) }), ...(p.staff && { staff: staff(p.staff) }), ...(p.lead && { lead: lead(p.lead) }),
+    logName: words(p.logName), ...(p.engine !== undefined && { engine: word(p.engine, 500) }), ...(p.old === true && { old: true }), ...(p.base !== undefined && { base: id(p.base) }), ...(p.waiting && { waiting: waiting(p.waiting) }), ...(p.staff && { staff: staff(p.staff) }), ...(p.lead && { lead: lead(p.lead) }),
   }))
   const runs = data.runs.map((r): Run => ({
-    id: id(r?.id), pool: id(r.pool), at: time(r.at), scenario: scenario(r.scenario), summary: summary(r.summary), note: word(r.note ?? '', 5000), logName: words(r.logName),
+    id: id(r?.id), pool: id(r.pool), at: time(r.at), scenario: scenario(r.scenario), summary: summary(r.summary), note: word(r.note ?? '', 5000), logName: words(r.logName), ...(r.engine !== undefined && { engine: word(r.engine, 500) }),
     changes: Array.isArray(r.changes) ? r.changes.map((c) => word(c, 5000)) : damaged(),
   }))
   if (new Set(pools.map((p) => p.id)).size < pools.length || new Set(runs.map((r) => r.id)).size < runs.length) damaged()
@@ -198,7 +212,7 @@ async function shippedExample(id: string): Promise<Shipped & { file: File | null
   if (!log.ok) throw new Error(`The example's job log did not load (${log.status}).`)
   return { ...data, file: new File([await log.blob()], `${id}.csv`) }
 }
-const seed = (): Pool => ({ id: 'example', scenario: EXAMPLE, created: 0, updated: 0, summary: summarize(EXAMPLE_VIEW, EXAMPLE.v), logName: null })
+const seed = (): Pool => ({ id: 'example', scenario: EXAMPLE, created: 0, updated: 0, summary: summarize(EXAMPLE_VIEW, EXAMPLE.v), logName: null, engine: ENGINE })
 
 /** All pools and their history. Changes show at once and are written to the browser's database behind the scenes. */
 export function usePools() {
@@ -211,6 +225,7 @@ export function usePools() {
   const [writing, setWriting] = useState(0)
   const [empty, setEmpty] = useState(false)      // a first visit, which starts with one example
   const now = useRef({ pools, runs })
+  const renewing = useRef(new Map<string, Promise<void>>())
 
   const write = useCallback(async (...jobs: (() => Promise<unknown>)[]) => {
     setWriting((n) => n + 1)
@@ -234,7 +249,7 @@ export function usePools() {
         found = { pools: p, runs: r.sort((a, b) => b.at - a.at) }
       } catch (e) { setUnread(true); setTrouble(`Nothing will be kept after you close this tab. This browser blocks storage (${(e as Error)?.message || 'no reason given'}).`) }
       if (!live) return
-      show({ ...found, pools: found.pools.map(moveStaff).map(dropGuess).sort((a, b) => a.created - b.created) })
+      show({ ...found, pools: found.pools.map(moveStaff).map(dropGuess).map(dropOld).sort((a, b) => a.created - b.created) })
       clearTimeout(timer)
       setReady(true)
       setEmpty(!found.pools.length)
@@ -256,8 +271,28 @@ export function usePools() {
       if (!pool.id.startsWith('example')) void navigator.storage?.persist?.().catch(() => false)   // ask the browser not to clear it when space runs low
       return write(() => db.put('pools', pool), ...more)
     }
+    /** What ships with the app for an example, ready to store. */
+    const fromApp = async (id: string) => {
+      const { scenario, view, results, diagnosis, hash, file } = await shippedExample(id)
+      const more = [() => db.put('results', { id, view, results: JSON.stringify(results), scenario, engine: ENGINE } satisfies Saved)]
+      if (file) more.push(() => db.put('logs', { id, file } as Log))
+      if (diagnosis) more.push(() => db.put('results', { id: whyId(id), key: waitingKey(hash!, waitingAsk({ scenario })!), view: diagnosis } satisfies Diagnosis))
+      return { more, pool: { scenario, summary: summarize(view, scenario.v), logName: file?.name ?? null, lead: diagnosis?.fixes?.costs?.lead ?? null, engine: ENGINE } }
+    }
     return {
       find,
+      /** An example nobody changed takes the result that ships with this version. */
+      renew(id: string) {
+        const old = find(id)
+        if (!old?.old || old.updated !== 0 || !shipped.some((x) => x.id === id) && id !== 'example') return
+        if (!renewing.current.has(id)) renewing.current.set(id, (async () => {
+          if (id === 'example') { await db.remove('results', id).catch(() => {}); return set(id, { ...seed(), created: old.created, old: false }) }
+          const { more, pool } = await fromApp(id)
+          if (find(id)?.updated !== 0) return
+          await Promise.all(more.map((x) => x()))
+          set(id, { ...pool, old: false })
+        })().catch(() => {}))      // it is worked out again when opened
+      },
       /** New inputs make the listed result out of date until the next run. A new name does not. */
       change(id: string, scenario: Scenario) {
         const old = find(id)
@@ -273,12 +308,9 @@ export function usePools() {
       async addExample(id: string) {
         if (find(id)) return
         if (id === 'example') return void await insert(seed())
-        const { scenario, view, results, diagnosis, hash, file } = await shippedExample(id)
+        const { more, pool } = await fromApp(id)
         if (find(id)) return
-        const more = [() => db.put('results', { id, view, results: JSON.stringify(results), scenario, engine: ENGINE } satisfies Saved)]
-        if (file) more.push(() => db.put('logs', { id, file } as Log))
-        if (diagnosis) more.push(() => db.put('results', { id: whyId(id), key: waitingKey(hash!, waitingAsk({ scenario })!), view: diagnosis } satisfies Diagnosis))
-        await insert({ id, scenario, created: Date.now(), updated: 0, summary: summarize(view, scenario.v), logName: file?.name ?? null, lead: diagnosis?.fixes?.costs?.lead ?? null }, ...more)
+        await insert({ id, created: Date.now(), updated: 0, ...pool }, ...more)
       },
       async duplicate(id: string) {
         const old = find(id)!, copy = newId(), at = Date.now()
@@ -294,8 +326,9 @@ export function usePools() {
       },
       /** Finished simulations and the job log of a pool. The example's results ship with the app. */
       async open(id: string): Promise<{ saved: Saved | null; file: File | null }> {
+        await renewing.current.get(id)
         const [saved, log] = await Promise.all([db.get<Saved>('results', id), db.get<Log>('logs', id)]).catch(() => [undefined, undefined])
-        const shipped = id === 'example' && !saved ? { id, view: EXAMPLE_VIEW, results: null, scenario: EXAMPLE, engine: '' } : null
+        const shipped = id === 'example' && !saved ? { id, view: EXAMPLE_VIEW, results: null, scenario: EXAMPLE, engine: ENGINE } : null
         return { saved: saved ?? shipped, file: log?.file ?? null }
       },
       waiting: (id: string) => db.get<Diagnosis>('results', whyId(id)).catch(() => undefined),
@@ -313,10 +346,10 @@ export function usePools() {
         const pool = find(saved.id)
         if (!pool) return
         const summary = summarize(saved.view, saved.scenario.v)
-        set(saved.id, { summary })
+        set(saved.id, { summary, engine: saved.engine, old: false })
         if (!final) return void write(() => db.put('results', saved))
         const mine = now.current.runs.filter((r) => r.pool === saved.id)
-        const run = record(mine, { id: newId(), pool: saved.id, at: Date.now(), scenario: saved.scenario, summary, logName: saved.scenario.workload.kind === 'import' ? pool.logName : null })
+        const run = record(mine, { id: newId(), pool: saved.id, at: Date.now(), scenario: saved.scenario, summary, logName: saved.scenario.workload.kind === 'import' ? pool.logName : null, engine: saved.engine })
         if (run) show({ runs: [run, ...now.current.runs.filter((r) => r.id !== run.id)] })
         void write(() => db.put('results', saved), ...(run ? [() => db.put('runs', run)] : []))
       },
@@ -339,7 +372,7 @@ export function usePools() {
           !theirs || JSON.stringify(mine) === JSON.stringify(theirs) ? null : mine ? 'kept' as const : keep(theirs) ? 'restored' as const : 'blocked' as const
         const models = put(saved(), data.models, save), pick = put(savedPick(), data.pick, savePick)
         show({
-          pools: [...now.current.pools.filter((p) => !ids.has(p.id)), ...newer.map(dropGuess)].sort((a, b) => a.created - b.created),
+          pools: [...now.current.pools.filter((p) => !ids.has(p.id)), ...newer.map(dropGuess).map(dropOld)].sort((a, b) => a.created - b.created),
           runs: [...now.current.runs, ...added].sort((a, b) => b.at - a.at),
         })
         void write(...newer.map((p) => () => db.put('pools', p)), ...added.map((r) => () => db.put('runs', r)))
@@ -349,6 +382,7 @@ export function usePools() {
     }
   }, [pools, runs, ready, slow, unread, trouble, writing, show, write])
 
+  useEffect(() => { if (ready) for (const p of now.current.pools) store.renew(p.id) }, [ready, pools.length])
   const add = useRef(store.addExample)
   useEffect(() => { add.current = store.addExample })
   useEffect(() => { if (empty) { setEmpty(false); void calm.then(() => add.current(FIRST)).catch(() => add.current('example')) } }, [empty, store])

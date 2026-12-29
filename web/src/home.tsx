@@ -4,13 +4,13 @@ import { exampleUrl, LEAD, logUrl } from './examples'
 import { Welcome } from './first'
 import { pressedEarly, settle } from './handover'
 import { HowShort, Star } from './how'
-import { NOT_MODELED } from './importer'
+import { chosenPart, Command, MatchColumns, NOT_MODELED, WhichJobs } from './importer'
 import { HOUR_HELP, NumberField } from './inputs'
 import { PICKS } from './pick'
 import { fixFirst, headline, type Pools } from './pools'
 import { PugOnRack } from './pug'
-import type { Scenario } from './types'
-import { EXAMPLE } from './useEngine'
+import type { LogInfo, Scenario } from './types'
+import { ENGINE, EXAMPLE, type Engine } from './useEngine'
 import { Button, buttonClass, Choice, Input, RadioGroup, RadioItem } from './ui'
 
 const TryExamples = () => <p className="no-data">Don't have any data? <a href="#examples">Simulate with examples</a></p>
@@ -20,7 +20,7 @@ export function Home({ store }: { store: Pools }) {
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null)
   const { pools, runs } = store
   const first = pools.every((p) => p.id.startsWith('example'))
-  const latest = runs.slice(0, 6)
+  const latest = runs.filter((r) => r.engine === ENGINE).slice(0, 6)      // answers of earlier versions stay in History
   const [opening, setOpening] = useState(pressedEarly)
   const open = async (id: string, tab: string) => {
     setOpening(true)
@@ -110,7 +110,7 @@ export function Home({ store }: { store: Pools }) {
                 <li key={p.id}>
                   <a href={`#pool/${p.id}`}>
                     <span className="who"><b>{p.scenario.name}</b><small>{p.scenario.pool.gpus} GPUs, {w.kind === 'synthetic' ? `${percent(w.load)} busy` : p.logName ?? 'job log'}</small></span>
-                    <span className="does">{first ? <>{first.name}<small>{first.gain}{x?.advice === 'full' && x.move && ` Of buying, renting and scheduling: ${x.move}.`}</small></> : <>{headline(x)}{x?.advice === 'full' && x.assumes && <small>{x.assumes}</small>}</>}</span>
+                    <span className="does">{first ? <>{first.name}<small>{first.gain}{x?.advice === 'full' && x.move && ` Of buying, renting and scheduling: ${x.move}.`}</small></> : <>{headline(x, p.old)}{x?.advice === 'full' && x.assumes && <small>{x.assumes}</small>}</>}</span>
                     <span className="gain">{first ? <>{money(first.month)}<small>staff cost a month</small></> : x?.advice === 'full' && x.net !== null && x.net > 0 ? <>{money(x.net)}<small>gain a month</small></> : x?.advice === 'full' && x.overloaded && x.cash !== null ? <>{money(x.cash)}<small>added cost a month</small></> : null}</span>
                     <small className="at-time">{p.updated ? when(p.updated) : 'Example'}</small>
                   </a>
@@ -160,11 +160,27 @@ export function Home({ store }: { store: Pools }) {
 const EXAMPLE_USERS = (EXAMPLE.workload as Extract<Scenario['workload'], { kind: 'synthetic' }>).users
 
 /** The few numbers a pool needs. The rest starts from the example and can be changed later. */
-export function NewPool({ store }: { store: Pools }) {
+export function NewPool({ store, engine }: { store: Pools; engine: Engine }) {
   const [name, setName] = useState('')
   const [gpus, setGpus] = useState(8)
   const [own, setOwn] = useState(location.hash === '#new/log')
   const [file, setFile] = useState<File | null>(null)
+  const [info, setInfo] = useState<LogInfo | null>(null)      // what the chosen file holds
+  const [work, setWork] = useState<Extract<Scenario['workload'], { kind: 'import' }>>({ kind: 'import' })
+  const { ask, status } = engine
+  useEffect(() => {
+    setInfo(null)
+    setWork({ kind: 'import' })
+    if (!file || status !== 'ready') return
+    let live = true
+    void (async () => {
+      const text = file.size > 200e6 ? JSON.stringify({ error: 'The file is over the limit of 200 MB. Export a shorter period.' }) : await ask('look', JSON.stringify({ log: await file.text() }))
+      if (live && text) setInfo(JSON.parse(text) as LogInfo)
+    })().catch((e: Error) => { if (live) setInfo({ error: e.message }) })
+    return () => { live = false }
+  }, [file, status, ask])
+  const read = info?.error === null ? info : null
+  const { done: picked = false, peak = null } = read ? chosenPart(read, work) : {}
   const [load, setLoad] = useState(70)
   const [length, setLength] = useState(1)
   const [people, setPeople] = useState(EXAMPLE_USERS)
@@ -183,9 +199,9 @@ export function NewPool({ store }: { store: Pools }) {
   const create = async () => {
     setMaking(true)
     const id = await store.create({
-      ...EXAMPLE, name: name.trim() || `Pool ${store.pools.length + 1}`, v, pool: { ...EXAMPLE.pool, gpus, policy },
+      ...EXAMPLE, name: name.trim() || `Pool ${store.pools.length + 1}`, v: own ? EXAMPLE.v : v, pool: { ...EXAMPLE.pool, gpus, policy },
       options: policy === 'fcfs' ? [...EXAMPLE.options, { kind: 'reschedule' }] : EXAMPLE.options,
-      workload: own ? { kind: 'import' } : {
+      workload: own ? work : {
         ...base, users: people, load: load / 100, median_runtime_h: length, max_runtime_h: Math.max(base.max_runtime_h, length),
         gpu_mix: base.gpu_mix.filter(([size]) => size <= gpus),
       },
@@ -210,10 +226,18 @@ export function NewPool({ store }: { store: Pools }) {
         </fieldset>
         {own ? (
           <div className="field">
+            <p>Slurm: run this with your own dates, then choose the file it writes. Use at least 4 weeks.</p>
+            <Command />
+            <p>Or a CSV with submit, start and end times and GPUs for each job.</p>
             <span className="with-unit">
               <label className={buttonClass()}>Choose file<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
               <span className="unit">{file?.name ?? 'No file chosen'}</span>
             </span>
+            {file && !info && status !== 'failed' && <p className="note" role="status">Reading the file.</p>}
+            {info?.error && <p className="problem" role="alert">{info.error}</p>}
+            {file && info && <MatchColumns key={file.name + file.size} file={file} info={info} engine={engine} done={setFile} />}
+            {read && <WhichJobs info={read} w={work} pick={setWork} />}
+            {peak && peak !== gpus && <p>At most {peak} GPUs were in use at once in this log. That is a first guess to check, because the pool may have more. <button type="button" className="link" onClick={() => setGpus(peak)}>Use {peak}</button></p>}
             <small>The file is stored in this browser with the pool. It is not uploaded.</small>
             <small>{NOT_MODELED}</small>
             <p className="no-data">No log at hand: <button type="button" className="link" onClick={() => void sample()}>use a made-up one</button> or <a href="sample-jobs.csv" download>download it</a> to see the format.</p>
@@ -229,10 +253,10 @@ export function NewPool({ store }: { store: Pools }) {
           <Choice id="rule" value={policy} onChange={setPolicy} options={[['easy', 'Small jobs can go ahead into gaps (backfill)'], ['fcfs', 'Strictly in order']]} />
           <small>Slurm uses backfill unless it was turned off. A plain list or a chat channel is in order.</small>
         </div>
-        <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={v} min={0} max={1e6} onChange={setV}
-          help={HOUR_HELP} />
+        {!own && <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={v} min={0} max={1e6} onChange={setV}
+          help={HOUR_HELP} />}
         <div className="go">
-          <Button look="main" size="large" disabled={making || (own && !file)}>Create and run</Button>
+          <Button look="main" size="large" disabled={making || (own && (!file || (status !== 'failed' && !picked)))}>Create and run</Button>
           <a href="#">Cancel</a>
         </div>
         <TryExamples />

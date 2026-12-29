@@ -4,8 +4,8 @@ import { complete, STAFF, when } from '../src/format'
 import line from '../src/generated/examples/example-line.json'
 import type { Diagnosed, Scenario, View } from '../src/types'
 import { PAPER } from '../src/choice'
-import { baseOf, changes, dropGuess, fixFirst, headline, mainAnswer, readBackup, record, summarize, type Run } from '../src/pools'
-import { EXAMPLE, EXAMPLE_VIEW } from '../src/useEngine'
+import { baseOf, changes, dropGuess, dropOld, fixFirst, headline, mainAnswer, readBackup, record, summarize, type Run } from '../src/pools'
+import { ENGINE, EXAMPLE, EXAMPLE_VIEW } from '../src/useEngine'
 
 const run = (over: Partial<Run> = {}) =>
   ({ id: 'a', pool: 'p', at: 1, scenario: EXAMPLE, summary: summarize(EXAMPLE_VIEW, 1), logName: null, ...over })
@@ -141,4 +141,15 @@ test('every example gives one main answer on the home page, its first page and W
   })
   expect(said.some((x) => x.startsWith('Speed up'))).toBe(false)
   expect(said.filter((x) => x.startsWith('Stop idle jobs')).length).toBe(1)
+})
+
+test('an answer from an earlier version is not shown, and inputs stay', () => {
+  const summary = summarize(EXAMPLE_VIEW, 1)
+  const pool = { id: 'a', scenario: EXAMPLE, created: 1, updated: 2, summary, logName: 'jobs.csv', waiting: { before: [], won_back: .03, share: .5, slower: 1.5 } }
+  const old = dropOld({ ...pool, engine: 'another.whl' })
+  expect([old.summary, old.lead, old.old, headline(old.summary, old.old)]).toEqual([null, null, true, 'Open it to update this report'])
+  expect([old.scenario, old.logName, old.waiting]).toEqual([pool.scenario, pool.logName, pool.waiting])
+  expect(dropOld(pool).summary).toBeNull()                         // saved before versions were kept
+  expect(dropOld({ ...pool, engine: ENGINE }).summary).toBe(summary)
+  expect(record([run({ changes: [], note: '', engine: 'another.whl' } as Partial<Run>) as Run], run({ id: 'b', engine: ENGINE }))!.changes[0]).toContain('another version')
 })

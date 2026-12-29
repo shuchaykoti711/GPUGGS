@@ -4,6 +4,17 @@ Under what future demand does buying, renting, rescheduling or optimizing GPUs b
 
 G-PUGGs simulates one shared pool of identical GPUs and compares those options. The engine is plain Python with no dependencies. The web app runs the same engine in the browser, so job logs never leave the computer.
 
+## Only the command line
+
+    uvx --from git+https://github.com/shuchaykoti711/GPUGGS gpuggs diagnose jobs.txt --gpus 64
+
+Or, in a virtual environment with Python 3.10 or newer:
+
+    pip install git+https://github.com/shuchaykoti711/GPUGGS
+    gpuggs diagnose jobs.txt --gpus 64
+
+Both were run on a Mac on 29 December 2026. They need git. If uv cannot run the Python it downloads, point it at one you have with `--python python3.13`.
+
 ## Run the app
 
 Needs Python 3.10 or newer and Node 22 or newer.

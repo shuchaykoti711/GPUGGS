@@ -14,7 +14,7 @@ export type Workload =
       kind: 'synthetic'; load: number; median_runtime_h: number; sigma: number; max_runtime_h: number
       gpu_mix: [number, number][]; users: number; padding: [number, number]
     }
-  | { kind: 'import'; partition?: string }
+  | { kind: 'import'; partition?: string; /** "all" combines every type on purpose. */ gpu_type?: string; /** Leaves out jobs that used a slice of a GPU. */ no_slices?: boolean }
 
 /** The same JSON object the CLI reads. src/gpuggs/scenario.py checks it. */
 export interface Scenario {
@@ -69,12 +69,17 @@ export interface Reliability {
 export interface Quality {
   format: string; rows_read: number; rows_kept: number; dropped: Record<string, number>; gpu_hours_kept: number
   gpu_hours_dropped_share: number; first: string; last: string; full_weeks: number; users: number; peak_gpus: number | null
+  left_out?: Left[]; gave_up?: GaveUp | null
   estimates_from_limits: number; estimates_from_history: number; warnings: string[]
 }
 
+/** Jobs left out of the replay, and why. */
+export interface Left { what: string; jobs: number }
+export interface GaveUp { jobs: number; timed: number; waited_h: number | null; gpus: number | null; words: string }
+export interface Part { name: string; jobs: number; gpu_hours: number; peak_gpus: number | null; types: { name: string; jobs: number; peak_gpus: number | null }[]; slices: { name: string; jobs: number }[] }
 export type LogInfo =
-  | { error: string }
-  | { error: null; hash: string; format: string; rows_read: number; partitions: { name: string; jobs: number; gpu_hours: number; peak_gpus: number | null }[] }
+  | { error: string; /** Set when columns are missing and the person can say which ones they are. */ found?: string[]; missing?: string[] }
+  | { error: null; hash: string; format: string; rows_read: number; partitions: Part[]; /** The first line with standard names, once columns were matched by hand. */ header?: string }
 
 /** A price at which another option becomes best. */
 export interface Turn { at: number; id: string }
@@ -111,14 +116,21 @@ export interface View {
 /** src/gpuggs/diagnose.py: why the jobs of a log waited, and each fix replayed. */
 export interface Fix {
   id: string; name: string; gpus: boolean; words: string; waited_h: number; cut: number; low: number; high: number; draws: number
-  one_cut: number; many_cut: number; worse: number; ceiling: boolean
-  /** GPUs added, and what sharing saves and adds. Missing in results saved by older builds. */
+  /** Null for a kind of job that the replay gets wrong. */
+  one_cut: number | null; many_cut: number | null; worse: number; ceiling: boolean
+  /** Running it adds, and the change from submit to finish. Hours. gain is that as a share of all waiting. */
+  run_h: number; total_h: number; gain: number; later: boolean; stopped: number; hurt: Hurt
+  /** GPUs added, and what sharing saves and adds. */
   add?: number; trade?: string
   /** Uses true run times, which nobody knows beforehand. */
   hindsight?: boolean
   /** For a new job order: who waits longer, and whether big jobs would by over 25%. */
   pays?: string; harm?: boolean
 }
+/** Who waits longer. Null for a group with too few jobs. */
+export interface Hurt { longer: number | null; big_h: number | null; most_h: number | null }
+/** A fix that rests on a guess, from the low guess to the high one. It is never ranked. */
+export interface Could { id: string; name: string; words: string; sooner: string; ends: (Fix & { at: number; guess: string })[] }
 /** The fix to try first, when it needs no new hardware. */
 export interface Lead { id: string; name: string; words: string; month: number; do: string; gain: string }
 /** src/gpuggs/fixcost.py: what each fix costs a month. */
@@ -130,14 +142,17 @@ export interface FixCosts {
 }
 export interface Diagnosed {
   error: null; gpus: number; policy: string; finished: boolean
-  match: { ok: boolean; words: string; rows: { who: string; jobs: number; real_h: number; replayed_h: number; factor: number }[] } | null
+  match: { ok: boolean; words: string; rows: { who: string; jobs: number; real_h: number; replayed_h: number; factor: number }[]; warning: string } | null
+  /** A warning when GPU types were combined. */
+  mixed: string | null
+  settings: { idle_range: [number, number]; share_range: [number, number] }
   why: {
     answer: string; waited_h: number; short_h: number; free_h: number; free_share: number; jobs: number; delayed: number; first: string; last: string
     by_size: { who: string; jobs: number; waited_h: number; free_h: number; mean_h: number }[]
-    held: { known: boolean; words: string }; cannot: string[]; next: string
+    held: { known: boolean; words: string }; cannot: string[]; next: string; left_out: Left[]; gave_up: GaveUp | null
   }
   fixes: {
-    answer: string; rows: Fix[]; costs?: FixCosts; periods?: number; effort?: { name: string; words: string }[]
+    answer: string; now_h: number; rows: Fix[]; could: Could[]; measure: string; hurt: Hurt; costs?: FixCosts; periods?: number; effort?: { name: string; words: string }[]
     left_out?: { name: string; words: string }[]; assumed?: string[]; memory?: { checked: boolean; ones: number; could: number; gpu_gb: number; fill: number; words: string } | null; caution?: string | null
   } | null
   limits: string[]; warnings: string[]; credit: string
@@ -152,7 +167,7 @@ export interface ReplayPool { id: string; gpus: number; jobs: [number, number | 
 export interface Replay { hours: number; crowded: boolean; pools: ReplayPool[] }
 
 /** Questions the engine answers without a pool. */
-export type Question = 'choose' | 'summaries' | 'pick' | 'results' | 'why_report' | 'why_costs' | 'export'
+export type Question = 'look' | 'choose' | 'summaries' | 'pick' | 'results' | 'why_report' | 'why_costs' | 'export'
 export type Format = 'html' | 'md' | 'json' | 'csv'
 export type ToWorker =
   | { type: 'init'; base: string; wheel: string; outcomes: string; example: string }

@@ -254,6 +254,8 @@ export const How = () => (
       free for it and the time when enough were. That uses recorded times only. To rank the fixes, your jobs are replayed with one
       thing changed at a time. No savings are shown when the plain replay is more than 2x off the real waits. On Helios, with
       estimated run times, 68% of the windows were within 2x, so it would show no savings for about a third of them.
+      A good average can hide a bad one: in 22 of 60 Helios windows that passed, one-GPU or multi-GPU jobs alone were off by more
+      than 2x. The page says so and shows no savings for that kind. A close replay also does not mean the savings are within 2x.
     </p>
     <p>
       Each fix also gets a cost. More GPUs use the monthly cost below. Other fixes cost staff time: hours to set up, spread over the
@@ -301,7 +303,7 @@ export const How = () => (
     <section>
     <h2 id="checked">How this was checked</h2>
     <p>
-      827 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
+      873 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
       check that your browser gives the same numbers as Python.
     </p>
     <p>

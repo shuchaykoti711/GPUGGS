@@ -11,7 +11,7 @@ import { PoolPage, TABS, type Tab } from './pool'
 import { entries, FILES, Research } from './research'
 import { usePools, type Pools, type Saved } from './pools'
 import { useCosts, useWaiting } from './waiting'
-import { useEngine, type Engine } from './useEngine'
+import { ENGINE, useEngine, type Engine } from './useEngine'
 import { Notice } from './ui'
 
 const STUDIES = entries(FILES)
@@ -55,7 +55,7 @@ function useSession(store: Pools, engine: Engine, id: string | null, demand: str
     void load(id).then((got) => {
       if (!live) return
       saved.current = got.saved
-      open(got.saved?.view ?? null)
+      open(got.saved?.engine === ENGINE ? got.saved.view : null)       // an answer from an earlier version is not shown
       if (got.file && find(id)?.scenario.workload.kind === 'import') readLog(got.file)
       setOpened(id)
     })
@@ -107,6 +107,13 @@ export function App() {
   if (place.pool && place.pool !== active) { setActive(place.pool); setDemand('same') }
   const session = useSession(store, engine, store.pools.some((p) => p.id === active) ? active : null, demand)
   const pool = store.pools.find((p) => p.id === place.pool)
+  // A link to a built-in example works in every browser. Deleting one does not bring it back, because the address stays the same.
+  const [missing, setMissing] = useState('')
+  useEffect(() => {
+    if (!store.ready || !place.pool || !storyOf(place.pool) || store.find(place.pool)) return
+    setMissing('opening')
+    void store.addExample(place.pool).then(() => setMissing(''), (e: Error) => setMissing(e.message))
+  }, [store.ready, place.pool])
   const busy = session.open && (engine.running || engine.stale) && engine.status === 'ready' && !engine.invalid
 
   const shown = store.ready || place.page !== 'home'
@@ -139,11 +146,12 @@ export function App() {
         {place.page === 'pick' && <PickPage engine={engine} />}
         {place.page === 'models' && <ModelsPage engine={engine} />}
         {place.page === 'examples' && store.ready && <ExamplesPage store={store} />}
-        {place.page === 'new' && store.ready && <NewPool store={store} />}
+        {place.page === 'new' && store.ready && <NewPool store={store} engine={engine} />}
         {place.page === 'home' && store.ready && <Home store={store} />}
         {!store.ready && store.slow && ['examples', 'new', 'home', 'pool'].includes(place.page) && <main className="plain-page"><p role="status">Opening your saved pools.</p></main>}
         {place.page === 'pool' && store.ready && (pool
           ? <PoolPage key={pool.id} pool={pool} story={storyOf(pool.id)} tab={place.tab} store={store} engine={engine} session={session} demand={demand} setDemand={setDemand} />
+          : missing && storyOf(place.pool!) ? <main className="plain-page"><p role="status">{missing === 'opening' ? 'Opening the example.' : missing}</p></main>
           : store.unread ? <main className="plain-page"><h1>Your saved pools could not be opened</h1><p>The browser did not give access to them. Nothing was deleted. Reload the page to try again.</p></main>
           : <main className="plain-page"><h1>This pool is not here</h1><p>It was deleted, or it was made in another browser. <a href="#">See all pools</a></p></main>)}
       </div>

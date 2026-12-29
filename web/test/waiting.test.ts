@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import line from '../src/generated/examples/example-line.json'
 import full from '../src/generated/examples/example-full.json'
-import { readBackup, WAITING, waitingAsk, waitingKey, type Pool } from '../src/pools'
+import { chosenPart } from '../src/importer'
+import { current, readBackup, WAITING, waitingAsk, waitingKey, type Pool } from '../src/pools'
 import { EXAMPLE } from '../src/useEngine'
 import { hasStarts } from '../src/waiting'
 import type { Diagnosed } from '../src/types'
@@ -45,4 +46,26 @@ test('settings survive a backup and broken ones are refused', () => {
 
 test('no page names a user', () => {
   expect(readFileSync(new URL('../src/waiting.tsx', import.meta.url)).toString()).not.toMatch(/\buser(s|_)?\b(?! names)/)
+})
+
+test('a diagnosis counts only for the engine it came from', () => {
+  const view = line.diagnosis as unknown as Diagnosed
+  expect(current({ id: 'a', key: waitingKey('h', waitingAsk(pool())!), view })).toBe(true)
+  expect(current({ id: 'a', key: 'old.whl|h|{}', view })).toBe(false)
+})
+
+test('guess ranges, a GPU type and slices are kept in a backup and part of the question', () => {
+  const p = pool({ scenario: { ...EXAMPLE, workload: { kind: 'import', gpu_type: 'a100', no_slices: true } }, waiting: { ...WAITING, share_range: [.2, .4], idle_range: [.02, .02] } })
+  expect(readBackup(backup(p)).pools[0]).toEqual(p)
+  expect(JSON.parse(waitingAsk(p)!)).toMatchObject({ gpu_type: 'a100', no_slices: true, share_range: [.2, .4] })
+  expect(() => readBackup(backup({ ...p, waiting: { ...p.waiting, share_range: [.4, .2] } }))).toThrow('damaged')
+})
+
+test('the pool size is suggested once everything is picked', () => {
+  const part = { name: 'gpu', jobs: 3, gpu_hours: 9, peak_gpus: 32, types: [{ name: 'a100', jobs: 2, peak_gpus: 20 }, { name: 'v100', jobs: 1, peak_gpus: 12 }], slices: [{ name: '1g.10gb', jobs: 5 }] }
+  const info = { error: null, hash: '', format: 'slurm', rows_read: 3, partitions: [part] }
+  expect(chosenPart(info, { kind: 'import', no_slices: true }).peak).toBeNull()
+  expect(chosenPart(info, { kind: 'import', gpu_type: 'a100' }).done).toBe(false)
+  expect(chosenPart(info, { kind: 'import', gpu_type: 'v100', no_slices: true }).peak).toBe(12)
+  expect(chosenPart(info, { kind: 'import', gpu_type: 'all', no_slices: true }).peak).toBe(32)
 })

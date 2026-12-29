@@ -2,16 +2,16 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import { assignColors, complete, cutoffOf, demandTitle, ENOUGH, exact, download, formatName, formats, gridIndex, hours, leadOf, money, rate, readScenario, short, smallEnough, when } from './format'
 import { WorkloadSource } from './importer'
-import { Inputs, Locked } from './inputs'
+import { HOUR_HELP, Inputs, Locked, NumberField } from './inputs'
 import { baseOf, fixFirst, headline, mainAnswer, type Pool, type Pools, type Run } from './pools'
 import type { Story } from './examples'
 import { BacktestView, BreakEven, DecisionMap, MarginalView, Outcomes } from './results'
 import type { Scenario, View } from './types'
-import { EXAMPLE, type Engine } from './useEngine'
+import { ENGINE, EXAMPLE, type Engine } from './useEngine'
 import { optionMap } from './picture'
 import { SaveImage } from './save-image'
 import { FixFirst, gain, Verdict } from './verdict'
-import { FixTab, hasStarts, WhyTab, type Costs, type WaitingState } from './waiting'
+import { caveats, FixTab, hasStarts, WhyTab, type Costs, type WaitingState } from './waiting'
 import { Watch } from './watch'
 import { Button, buttonClass, Choice, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
 
@@ -109,8 +109,8 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
           : !session.open ? null
             : tab === 'why' ? <WhyTab main={main} pool={pool} store={store} state={session.waiting} edit={() => setInputs(true)} />
               : tab === 'fix' ? <FixTab main={main} pool={pool} store={store} engine={engine} state={session.waiting} costs={session.costs} />
-            : view ? <Results tab={tab} pool={pool} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} editOptions={editOptions} />
-              : !lost && !engine.invalid && status !== 'failed' && <FirstRun engine={engine} />}
+            : view ? <Results warn={caveats(session.waiting.view)} tab={tab} pool={pool} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} editOptions={editOptions} />
+              : !lost && !engine.invalid && status !== 'failed' && <FirstRun engine={engine} old={pool.old === true} />}
         </TabsContent>
         </Tabs>
       </main>
@@ -145,8 +145,8 @@ function Name({ name, rename }: { name: string; rename: (name: string) => void }
   )
 }
 
-function FirstRun({ engine: e }: { engine: Engine }) {
-  const step = e.status === 'loading' ? 'Loading the engine' : e.readingLog ? 'Reading the job log' : 'Simulating the first years of this queue'
+function FirstRun({ engine: e, old }: { engine: Engine; old: boolean }) {
+  const step = old ? 'Updating this report' : e.status === 'loading' ? 'Loading the engine' : e.readingLog ? 'Reading the job log' : 'Simulating the first years of this queue'
   return (
     <div className="first-run" role="status">
       <h1>{step}</h1>
@@ -156,8 +156,8 @@ function FirstRun({ engine: e }: { engine: Engine }) {
   )
 }
 
-function Results({ tab, pool, view, engine, explore, setExplore, demand, setDemand, change, editOptions }: {
-  tab: Tab; pool: Pool; view: View; engine: Engine; explore: boolean; setExplore: (x: boolean) => void
+function Results({ warn, tab, pool, view, engine, explore, setExplore, demand, setDemand, change, editOptions }: {
+  warn: string[]; tab: Tab; pool: Pool; view: View; engine: Engine; explore: boolean; setExplore: (x: boolean) => void
   demand: string; setDemand: (d: string) => void; change: (s: Scenario) => void; editOptions: () => void
 }) {
   const { scenario } = pool
@@ -179,6 +179,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
           {first ? <FixFirst lead={first} pool={pool.id} second={view.advice === 'full' ? view.action?.[k]?.do ?? null : null} />
             : view.advice === 'full' ? <Verdict view={view} k={k} edit={editOptions} />
             : <h1>{view.advice === 'results' ? 'Rough match only' : 'No dollar advice for this log'}</h1>}
+          {first && warn.map((x) => <p className="line" key={x}><b>{x}</b></p>)}
           {view.advice === 'full' && view.faster?.[k] && <p className="without">{view.faster[k]}</p>}
           <p className="line">
             {view.advice === 'full' ? view.answer[k]
@@ -237,6 +238,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
           <label htmlFor="at">Future demand</label>
           <Choice id="at" value={s.name} onChange={setDemand} options={view.scenarios.map((x) => [x.name, x.name === 'same' ? 'Same as today' : `${x.name} jobs`])} />
         </div>
+        {scenario.workload.kind === 'import' && <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={scenario.v} min={0} max={1e6} onChange={(v) => change({ ...scenario, v })} help={HOUR_HELP} />}
         <Outcomes view={view} s={s} k={k} colors={colors} />
         <MarginalView view={view} s={s} k={k} />
       </> : <Notice>Dollar results are hidden. This log does not support them. Open Accuracy for the reason.</Notice>)}
@@ -318,7 +320,7 @@ function History({ runs, current, store, restore }: { runs: Run[]; current: Scen
           <li key={r.id}>
             <time dateTime={new Date(r.at).toISOString()}>{when(r.at)}</time>
             <div>
-              <h2>{headline(x)}</h2>
+              <h2>{headline(x)}</h2>{r.engine !== ENGINE && <p className="note">From an earlier version of G-PUGGs. The answer now may differ.</p>}
               {x.advice === 'full' && x.assumes && <p className="note">{x.assumes}</p>}
               {x.advice === 'full' && x.move && <p>
                 {x.overloaded ? `Adds ${money(x.cash!)} a month in cost, with a ${hours(x.wait!)} average wait.`

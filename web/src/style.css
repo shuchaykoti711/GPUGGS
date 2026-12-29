@@ -66,6 +66,7 @@ a.button, label.button { cursor: pointer; }
 li .fields { padding-top: 0; flex: 1; }
 .field { display: grid; gap: 3px; min-width: 0; }
 .field label { font-size: 14px; }
+.field > .openui-button-base { justify-self: start; width: auto; }
 .from { margin-left: 8px; color: var(--ink-2); font-size: 12px; font-weight: 400; }
 .fields > h3 { margin-top: 10px; }
 .runs { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
@@ -529,7 +530,7 @@ main.method { padding: 32px 32px 96px; font-size: 17px; line-height: 1.6; }
   .stack, .stack tbody, .stack tr, .stack th { display: block; }
   .stack tr { padding: 10px 12px; }
   .stack th, .stack td, .models .stack th, .models .stack td { border: 0; padding: 3px 0; }
-  .stack tbody th { font-weight: 600; }
+  .stack tbody th { font-weight: 600; white-space: normal; }
   .stack td { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); column-gap: 12px; }
   .stack td::before { content: attr(data-label); color: var(--ink-2); text-align: left; grid-row: 1 / 4; }
   .worded td:last-child { text-align: right; padding-left: 0; }
