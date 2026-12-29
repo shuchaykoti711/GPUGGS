@@ -1,5 +1,6 @@
 import { cutoffOf, rate, short } from './format'
 import type { ChoiceInputs, ChoiceResult } from './choice'
+import type { PickResult } from './pick'
 import type { View } from './types'
 
 // A result as a picture to share. It is drawn on a canvas in this tab and saved as a file. Nothing is sent anywhere.
@@ -129,4 +130,32 @@ export const modelMap = ({ map, models }: ChoiceResult, { limits }: ChoiceInputs
     c.beginPath(); c.arc(x + side + limits.tasks / most_tasks * right, top + limits.energy / most_energy * down, 8, 0, 7)
     c.fillStyle = ink('--ink'); c.fill(); c.lineWidth = 3; c.strokeStyle = ink('--page'); c.stroke()
   }
+}
+
+/** How the tasks are shared out, and the likely range of each score. */
+export const planChart = ({ models, counts, undone }: PickResult): Draw => (c, x, y, w) => {
+  const soft = ink('--ink-2'), all = counts.reduce((a, b) => a + b, undone), n = (v: number) => v.toLocaleString('en-US')
+  put(c, 'The plan', x, y + 16, `600 20px ${TEXT}`, ink('--ink'))
+  let from = x
+  const parts = [...models.map((m, j) => [m.name, counts[j], `--series-${j + 1}`] as const), ['Left undone', undone, '--bay'] as const].filter(([, k]) => k)
+  parts.forEach(([, k, color]) => {
+    const to = from + w * k / all
+    c.fillStyle = ink(color); c.fillRect(from, y + 34, Math.max(2, to - from - 2), 40)
+    from = to
+  })
+  parts.forEach(([name, k, color], i) => {
+    c.fillStyle = ink(color); c.fillRect(x, y + 94 + i * 26, 13, 13)
+    put(c, `${name}: ${n(k)}`, x + 22, y + 106 + i * 26, `400 18px ${TEXT}`, ink('--ink'), 'left', w - 22)
+  })
+  const top = y + 94 + parts.length * 26 + 44
+  put(c, 'Likely range of each score', x, top, `600 20px ${TEXT}`, ink('--ink'))
+  const gap = Math.min(56, (y + 460 - top - 10) / models.length)
+  models.forEach((m, j) => {
+    const row = top + 28 + j * gap, whole = Math.round
+    put(c, m.name, x, row, `400 17px ${TEXT}`, ink('--ink'), 'left', w - 210)
+    put(c, `${whole(m.rate * 100)}%, likely ${whole(m.low * 100)}% to ${whole(m.high * 100)}%`, x + w, row, `400 17px ${TEXT}`, soft, 'right', 205)
+    c.fillStyle = ink('--bay'); c.fillRect(x, row + 12, w, 8)
+    c.fillStyle = ink(`--series-${j + 1}`); c.fillRect(x + w * m.low, row + 12, w * (m.high - m.low), 8)
+    c.beginPath(); c.arc(x + w * m.rate, row + 16, 8, 0, 7); c.fillStyle = ink('--ink'); c.fill()
+  })
 }
