@@ -59,6 +59,7 @@ export interface Session {
   diagnose_step(): { toJs(): number[]; destroy(): void } | undefined
   diagnosed(): string
   why_report(text: string): string
+  why_costs(text: string): string
   export(text: string): string
   replay(options: string): string
   report(format: string): string

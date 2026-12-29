@@ -1,8 +1,8 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { count, formatName, formats, saveResult } from './format'
+import { count, formatName, formats, money, saveResult } from './format'
 import { NumberField } from './inputs'
-import { WAITING, waitingAsk, waitingKey, type Diagnosis, type Pool, type Pools, type Waiting } from './pools'
-import type { Format, Diagnosed } from './types'
+import { WAITING, waitingAsk, waitingKey, type Diagnosis, type Pool, type Pools, type Staff, type Waiting } from './pools'
+import type { Format, Diagnosed, FixCosts } from './types'
 import type { Engine } from './useEngine'
 
 /** What is known about why the open pool waits. old: it belongs to earlier inputs. */
@@ -125,6 +125,28 @@ function Sizes({ settings, set }: { settings: Waiting; set: (before: Waiting['be
   )
 }
 
+/** The cost of each fix. The ones that came with the result hold until someone changes a price. */
+function useCosts(pool: Pool, view: Diagnosed | null, engine: Engine, wait: boolean) {
+  const { ask, status } = engine
+  const rows = view?.fixes?.rows, came = view?.fixes?.costs
+  const { staff, scenario } = pool
+  const prices = JSON.stringify({ ownership: scenario.ownership, wage: staff?.wage ?? null, hours: staff?.hours ?? {} })
+  const same = !!came && !staff && JSON.stringify(came.ownership) === JSON.stringify(scenario.ownership)
+  const [priced, setPriced] = useState<{ rows: unknown; prices: string; costs: FixCosts | null; problem: string } | null>(null)
+  useEffect(() => {
+    if (same || !rows?.length || wait || status !== 'ready') return
+    let live = true
+    void ask('why_costs', JSON.stringify({ rows, prices: JSON.parse(prices) })).then((text) => {
+      if (!live || text === null) return
+      const got = JSON.parse(text) as { error: string } | { error: null; costs: FixCosts }
+      setPriced({ rows, prices, costs: got.error === null ? got.costs : null, problem: got.error ?? '' })
+    })
+    return () => { live = false }
+  }, [same, rows, prices, wait, status, ask])
+  if (same) return { costs: came, problem: '' }
+  return priced?.rows === rows && priced?.prices === prices ? priced : { costs: null, problem: '' }
+}
+
 export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pools; engine: Engine; state: WaitingState }) {
   const { view, problem, old, done, fraction } = state
   const settings = pool.waiting ?? WAITING
@@ -133,8 +155,13 @@ export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pool
   const rows = fixes?.rows ?? []
   const most = Math.max(...rows.map((r) => Math.abs(r.cut)), 1e-9)
   const working = !!view && !problem && engine.status === 'ready' && (old || !done)
+  const { costs, problem: unpriced } = useCosts(pool, view, engine, working)
+  const month = (id: string) => costs?.rows.find((r) => r.id === id)?.month
+  const staffed = costs?.rows.filter((r) => r.id in costs.hours) ?? []
+  const setStaff = (patch: Partial<Staff>) => store.setStaff(pool.id, { ...pool.staff, ...patch })
   const save = async (form: Format) => {
-    const text = await engine.ask('why_report', JSON.stringify({ view, name: `${pool.scenario.name}${(pool.base ?? pool.id).startsWith('example') ? ' (made-up data)' : ''}`, form }))
+    const now = view && fixes ? { ...view, fixes: { ...fixes, costs: costs ?? undefined } } : view
+    const text = await engine.ask('why_report', JSON.stringify({ view: now, name: `${pool.scenario.name}${(pool.base ?? pool.id).startsWith('example') ? ' (made-up data)' : ''}`, form }))
     if (text) saveResult('why-jobs-wait', form, text)
   }
   return (
@@ -144,22 +171,52 @@ export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pool
         <div className="answer">
           <h1>{fixes ? fixes.answer : view.finished ? 'No savings are shown for this log' : 'Replaying your log'}</h1>
           {!fixes && view.finished && <p className="line">The replay does not match what happened, so any saving would be a guess. <a href={`#pool/${pool.id}/why`}>Why jobs waited</a> still holds, because it uses recorded times only.</p>}
+          {costs && !working && <>
+            <p className="line">{costs.line}</p>
+            {costs.note && <p className="note">{costs.note} <button className="link" onClick={() => document.getElementById('staff-title')?.scrollIntoView()}>Edit the hours</button></p>}
+            <p className="next">Next: {costs.next}</p>
+          </>}
+          {unpriced && <p className="notice bad" role="alert">{unpriced}</p>}
           {working && <p className="progress" role="status"><progress value={old ? undefined : fraction} max={1} aria-label="Replays" />Replaying your log with each fix.</p>}
         </div>
         <Match view={view} pool={pool} />
         {rows.length > 0 && fixes && <>
           <section aria-labelledby="rank-title">
             <h2 id="rank-title">Change in total waiting</h2>
-            <p className="note">Your own jobs, replayed with one thing changed at a time. Longer bars mean a bigger change.</p>
+            <p className="note">Your own jobs, replayed with one thing changed at a time. Longer bars mean a bigger change. The cost is what each adds a month.</p>
             <div className="legend"><span><i className="swatch fix" />A fix</span><span><i className="swatch grow" />More GPUs</span>{rows.some((r) => r.cut < 0 && !/no change/.test(r.words)) && <span><i className="swatch worse" />More waiting</span>}</div>
             <ul className="ranked">{rows.map((r) => (
               <li key={r.id}>
                 <span>{r.name}</span>
                 <i aria-hidden="true" className={r.cut < 0 ? 'worse' : r.gpus ? 'grow' : 'fix'} style={{ '--part': Math.abs(r.cut) / most } as CSSProperties} title={`${r.name}: ${r.words}`} />
-                <b>{r.words}</b>
+                <span className="cost"><b>{r.words}</b>{month(r.id) !== undefined && <small>{money(month(r.id)!)} a month</small>}</span>
               </li>
             ))}</ul>
+            {rows.filter((r) => r.trade).map((r) => <p key={r.id}>{r.name}: {r.trade}</p>)}
           </section>
+          {costs && <section aria-labelledby="fix-cost-title">
+            <h2 id="fix-cost-title">What each fix costs</h2>
+            <table className="data stack worded">
+              <thead><tr><th scope="col">Fix</th><th scope="col">Waiting</th><th scope="col">Cost a month</th><th scope="col">What that covers</th></tr></thead>
+              <tbody>{costs.rows.map((r) => (
+                <tr key={r.id}><th scope="row">{r.name}</th><td data-label="Waiting">{r.drop}</td><td data-label="Cost a month">{money(r.month)}</td><td data-label="What that covers">{r.covers}</td></tr>
+              ))}</tbody>
+            </table>
+            {staffed.length > 0 && <>
+              <h3 id="staff-title">Staff time</h3>
+              <p className="note">These hours are guesses. Put in your own. The price of a GPU is under Edit inputs, Prices.</p>
+              <fieldset className="plain assume" disabled={engine.status !== 'ready'}>
+                <NumberField label="Staff time" unit="$ / hour" value={costs.wage} min={0} max={100000} onChange={(wage) => setStaff({ wage })} />
+                {staffed.map((r) => [['to set up', 0], ['a month', 1]].map(([what, i]) => (
+                  <NumberField key={`${r.id}${i}`} label={`${r.name}, ${what}`} unit="hours" value={costs.hours[r.id][i as number]} min={0} max={100000} onChange={(x) => {
+                    const pair = [...costs.hours[r.id]] as [number, number]
+                    pair[i as number] = x
+                    setStaff({ hours: { ...pool.staff?.hours, [r.id]: pair } })
+                  }} />
+                )))}
+              </fieldset>
+            </>}
+          </section>}
           <section aria-labelledby="size-title">
             <h2 id="size-title">Small and large jobs</h2>
             <table className="data stack">

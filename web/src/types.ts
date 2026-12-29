@@ -102,6 +102,13 @@ export interface View {
 export interface Fix {
   id: string; name: string; gpus: boolean; words: string; waited_h: number; cut: number; low: number; high: number; draws: number
   one_cut: number; many_cut: number; worse: number; ceiling: boolean
+  /** GPUs added, and what sharing saves and adds. Missing in results saved by older builds. */
+  add?: number; trade?: string
+}
+/** src/gpuggs/fixcost.py: what each fix costs a month. */
+export interface FixCosts {
+  rows: { id: string; name: string; cut: number; drop: string; month: number; covers: string }[]
+  line: string; next: string; note: string; wage: number; hours: Record<string, [number, number]>; ownership: Scenario['ownership']
 }
 export interface Diagnosed {
   error: null; gpus: number; policy: string; finished: boolean
@@ -112,7 +119,7 @@ export interface Diagnosed {
     held: { known: boolean; words: string }; cannot: string[]; next: string
   }
   fixes: {
-    answer: string; rows: Fix[]; periods?: number; effort?: { name: string; words: string }[]
+    answer: string; rows: Fix[]; costs?: FixCosts; periods?: number; effort?: { name: string; words: string }[]
     left_out?: { name: string; words: string }[]; assumed?: string[]; caution?: string | null
   } | null
   limits: string[]; warnings: string[]; credit: string
@@ -124,7 +131,7 @@ export interface ReplayPool { id: string; gpus: number; jobs: [number, number | 
 export interface Replay { hours: number; crowded: boolean; pools: ReplayPool[] }
 
 /** Questions the engine answers without a pool. */
-export type Question = 'choose' | 'summaries' | 'pick' | 'results' | 'why_report' | 'export'
+export type Question = 'choose' | 'summaries' | 'pick' | 'results' | 'why_report' | 'why_costs' | 'export'
 export type Format = 'html' | 'md' | 'json' | 'csv'
 export type ToWorker =
   | { type: 'init'; base: string; wheel: string; outcomes: string; example: string }

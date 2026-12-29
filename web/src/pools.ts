@@ -14,7 +14,7 @@ export interface Summary {
   net: number | null; cash: number | null; wait: number | null; waitNow: number | null
   assumes?: string | null; cutoff?: number
 }
-export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null; /** The example a copy was made from. */ base?: string; waiting?: Waiting }
+export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null; /** The example a copy was made from. */ base?: string; waiting?: Waiting; staff?: Staff }
 export interface Run { id: string; pool: string; at: number; scenario: Scenario; summary: Summary; changes: string[]; note: string; logName: string | null }
 /** Finished simulations of a pool, and the inputs and engine they came from. */
 export interface Saved { id: string; view: View; results: string | null; scenario: Scenario; engine: string }
@@ -23,6 +23,8 @@ interface Log { id: string; file: File }
 /** What the diagnosis assumes, and the sizes the pool had before some dates. */
 export interface Waiting { before: [string, number][]; won_back: number; share: number; slower: number }
 export const WAITING: Waiting = { before: [], won_back: .03, share: .5, slower: 1.2 }
+/** What someone changed about the cost of a fix: the hourly rate, and hours to set up and hours a month. */
+export interface Staff { wage?: number; hours?: Record<string, [number, number]> }
 /** A finished diagnosis. key names the log, the settings and the engine it came from. */
 export interface Diagnosis { id: string; key: string; view: Diagnosed }
 export const waitingAsk = ({ scenario: s, waiting = WAITING }: Pick<Pool, 'scenario' | 'waiting'>) => (s.workload.kind !== 'import' ? null
@@ -130,10 +132,15 @@ export function readBackup(text: string): Backup {
     before: Array.isArray(x?.before) && x.before.length <= 50 ? x.before.map(([date, n]) => [/^\d{4}-\d\d-\d\d$/.test(word(date)) ? date : damaged(), within(n, 1, 100_000)]) : damaged(),
     won_back: within(x.won_back, 0, .5), share: within(x.share, 0, 1), slower: within(x.slower, 1, 3),
   })
+  const staff = (x: Staff): Staff => ({
+    ...(x.wage !== undefined && { wage: within(x.wage, 0, 1e5) }),
+    ...(x.hours && { hours: Object.fromEntries(Object.entries(x.hours).slice(0, 10).map(([k, pair]) => [id(k),
+      Array.isArray(pair) && pair.length === 2 ? [within(pair[0], 0, 1e5), within(pair[1], 0, 1e5)] as [number, number] : damaged()])) }),
+  })
   if (data.pools.length > 1000 || data.runs.length > 20_000) damaged()
   const pools = data.pools.map((p): Pool => ({
     id: id(p?.id), scenario: scenario(p.scenario), created: time(p.created), updated: time(p.updated), summary: p.summary ? summary(p.summary) : null,
-    logName: words(p.logName), ...(p.base !== undefined && { base: id(p.base) }), ...(p.waiting && { waiting: waiting(p.waiting) }),
+    logName: words(p.logName), ...(p.base !== undefined && { base: id(p.base) }), ...(p.waiting && { waiting: waiting(p.waiting) }), ...(p.staff && { staff: staff(p.staff) }),
   }))
   const runs = data.runs.map((r): Run => ({
     id: id(r?.id), pool: id(r.pool), at: time(r.at), scenario: scenario(r.scenario), summary: summary(r.summary), note: word(r.note ?? '', 5000), logName: words(r.logName),
@@ -265,6 +272,7 @@ export function usePools() {
         if (find(id)) void write(() => db.put('results', { id: whyId(id), key, view } satisfies Diagnosis))
       },
       setWaiting: (id: string, waiting: Waiting) => set(id, { waiting, updated: Date.now() }),
+      setStaff: (id: string, staff: Staff) => set(id, { staff, updated: Date.now() }),
       keepLog(id: string, file: File) {
         set(id, { logName: file.name })
         void write(() => db.put('logs', { id, file } as Log))
