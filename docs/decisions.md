@@ -159,5 +159,12 @@ Readings chosen where the spec left room, newest section last.
 - **Startup lab** has made-up numbers. Renting beats free backfill there by about 6% at $5 an hour, so the page shows fixing, renting and buying side by side and not only the winner.
 - With `start` and `end` but no run time, a job without an end counts as still running. Its size is unknown, so it counts as an average job when deciding if too much of the log is missing.
 
+## Costs and names
+- **Staff hours** are guesses, chosen by hand, and the page says so. The rate is the $100 already used for faster code.
+- **Cost never triggers a replay.** The waiting saved is worked out once, and a new price only changes the money.
+- **A price per prompt wins over watts** when both are entered, so an API is never charged twice.
+- **The 4-GPU example** is a pool with 5% more work than it can do. That is what makes jobs wait for days, and stopping idle jobs brings it back under.
+- **AI Model Economics is now Balancing models.** Addresses, saved comparisons and files keep their old names inside, so they still open.
+
 ## Repository
 - The README was left out at first and added before launch, at the owner's request. Details are in docs/usage.md.

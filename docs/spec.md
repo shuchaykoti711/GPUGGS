@@ -110,7 +110,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 
 **Watch.** One simulated week played back, the current pool beside one option with the same jobs. Each block is a GPU. It shows who is waiting and the hours spent waiting so far. Play, pause, speed and a slider. The jobs and starts come from the engine (`src/gpuggs/replay.py`).
 
-**Examples.** Nine made-up pools with a plain story, Traffic jam first, reachable from the opening page and the new pool form. They open on Watch with finished results. Two come with a made-up job log and open on Why we wait: one where waiting is mostly not a shortage, one where it is. A made-up job log can be loaded to try the import.
+**Examples.** Five real questions with made-up numbers come first, and each opens on its answer and ends with what to do next: jobs stuck beside free GPUs, 4-GPU jobs that wait for days, buy or rent, a local model or an API, and a bigger model overnight. `tests/test_rightcost.py` checks that each answer still fits its story. Then the other made-up pools, Traffic jam first. They open on Watch with finished results, or on Why we wait when they have a job log. A made-up job log can be loaded to try the import.
 
 **History.** Each finished result with the inputs that changed, a note, and a button to go back to those inputs. Trying several values of an hour in a row makes one entry.
 
@@ -152,17 +152,19 @@ Use argparse. File access lives only in cli.py. The scenario JSON is the same ob
 - A Slurm export and a CSV both import, and a broken file explains what is wrong.
 - docs/usage.md lets a new user run the app, the CLI and the Helios study.
 
-## 10. AI model comparison
-A second mode, approved on 28 December 2026: which AI model to use when tasks, energy, money or machine time run out. The full specification is [bigger-model.md](bigger-model.md). It shares the app shell and the browser engine with the pools. It does not touch the queue simulation.
+## 10. Balancing models
+The page is called Balancing models, with "Split the work between a big model and a small one." A second mode, approved on 28 December 2026: which AI model to use when tasks, energy, money or machine time run out. The full specification is [bigger-model.md](bigger-model.md). It shares the app shell and the browser engine with the pools. It does not touch the queue simulation.
 
 ## 11. Which model should you run
 A third mode, approved on 28 December 2026: which of 2 to 4 models to run on a batch of tasks, and whether the test scores are enough to choose. Code in `modelpick.py`, formulas in [math.md](math.md). It reuses `whole_tasks`, the Wilson range and the Intelligence Per Watt importer.
 
 **For** running the same kind of task many times. Not for casual chat. The score is correct answers, never dollars.
 
-**Inputs.** For each model: name, number right, number tested, average seconds per prompt. For the job: tasks and hours. Under More options: price per prompt, watts, a money limit, an energy limit, and two boxes, for different prompts and for an AI judge. A number is needed only when its limit is set. Missing is never zero. Results can be typed, or loaded from a CSV with `prompt, model, right, seconds` or from one summary.json for each model.
+**Inputs.** For each model: name, number right, number tested, average seconds per prompt. For the job: tasks and hours. Under Prices, power and more: price per prompt, watts, a price per kWh, a money limit, an energy limit, and two boxes, for different prompts and for an AI judge. A number is needed only when its limit is set. Missing is never zero. Results can be typed, or loaded from a CSV with `prompt, model, right, seconds` or from one summary.json for each model.
 
 **Answer, in this order.** The plan and what is left undone. Whether to test more. The risk, in correct answers. One next action. For two models, whether one is clearly better. When one model is at least as good on everything entered, and faster, cheaper or lower power, it just says to use it. No statistics words above How this works.
+
+**Cost.** With a price or watts, the cost per 1,000 right answers for each model. For two, "Each extra right answer costs about $X and Y seconds", and that the difference may not be real when the scores are too close to call. People enter their own API prices.
 
 **Warnings.** Fewer than 20 prompts, different prompts, an AI judge. A line always says the test prompts must look like the real tasks.
 
@@ -172,6 +174,8 @@ A third mode, approved on 28 December 2026: which of 2 to 4 models to run on a b
 Approved on 28 December 2026. Code in `waiting.py`, `fixes.py`, `jobstats.py` and `diagnose.py`, formulas in [math.md](math.md). For any log with start times.
 
 **Why we wait** uses recorded times only. Each wait over a minute is split into time when too few GPUs were free and time when enough were free. Jobs that held GPUs and barely used them are a part of the first, shown only when the log has GPU use. Without it the page says this could not be checked. The page says what the log cannot show, then what to do next. It never says to buy first when most waiting happened with enough GPUs free.
+
+**What a fix costs** (`fixcost.py`). GPUs use the ownership formula. Other fixes cost staff time: setup hours and hours a month at the hourly rate, marked as a guess, with an edit link. Say "no new hardware", never "free". One line names the cheapest fix that cuts waiting by 5% or more, and the biggest drop. Sharing shows the running time it adds beside the waiting it saves. No match, no savings and no costs.
 
 **Pool size.** Earlier sizes can be entered with dates. If more GPUs were in use than the pool has, stop and ask for the right size.
 

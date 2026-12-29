@@ -70,8 +70,24 @@ A pool with a log that has start times opens on **Why we wait**. It splits past 
 | `--won-back 0.03` | GPU time held by idle jobs, when the log has no GPU use |
 | `--share 0.5` | One-GPU jobs that would share a GPU |
 | `--slower 1.2` | How much longer a shared job runs |
+| `--gpu-price 33000` | Price of one GPU. Resale, running costs and years stay at the example values |
+| `--wage 100` | An hour of staff time |
+| `--hours idle=24,8` | Staff hours for a fix: to set up, and a month after that. Also `share`, `limits` and `backfill` |
 
 If the log shows more GPUs in use than you entered, it stops and asks for the right size. If the replay is off by more than 2x, it still explains the waits but shows no savings. On the Helios logs, with estimated run times, 68% of windows were within 2x, so expect that for about a third of them.
+
+### What a fix costs
+
+More GPUs use the ownership formula. Other fixes need no new hardware, so they cost staff time. Setup is spread over the same years as a GPU. The default hours are guesses:
+
+| Fix | To set up | A month |
+| --- | --- | --- |
+| Use backfill | 8 h | 1 h |
+| Better time limits | 16 h | 4 h |
+| Stop idle jobs | 24 h | 8 h |
+| Let small jobs share a GPU | 40 h | 8 h |
+
+Change them on Which fix, under Staff time. A fix counts as helping when it cuts waiting by 5% or more. When the replay does not match, no savings and no costs are shown.
 
 ### Files to keep
 
@@ -157,7 +173,9 @@ On a Mac with Google Chrome, this records the Traffic jam replay as a 12 second 
 2. Open Pick a model. Enter the number right, the number tested and the average seconds per prompt for 2 to 4 models, then the number of tasks and the hours you have.
 3. Read the plan, whether to test more, and what you could lose by going ahead now.
 
-Leave hours blank for no time limit. Money and energy limits are under More options. A money limit needs a price per prompt. An energy limit needs watts and seconds.
+Leave hours blank for no time limit. Prices, watts and the money and energy limits are under Prices, power and more. A money limit needs a price per prompt, or watts, seconds and a price per kWh. An energy limit needs watts and seconds.
+
+With a price or watts, the page shows what 1,000 right answers cost on each model, and with two models what each extra right answer costs. A local model costs watts x seconds x the price per kWh. That leaves out the computer. A price per prompt is used first when both are entered. Local and API models can sit side by side. No API prices are built in.
 
 Load results takes one CSV:
 
@@ -169,9 +187,9 @@ Load results takes one CSV:
 
 Prompts are only used to match rows. They are not saved and are not in links.
 
-## Comparing AI models
+## Balancing models
 
-The AI models page answers "Is the bigger model worth it?" for tasks like coding or office work done by AI models. It opens on published results from [Joules to GDP](https://arxiv.org/abs/2610.30858v2), Table 23, with 1,000 tasks and 55.6 kWh (200 MJ) a day. Energy is typed in kWh. Exported files and links hold it in MJ and kJ.
+This page splits the work between a big model and a small one, for tasks like coding or office work done by AI models. It was called AI Model Economics before. Old links still work. It opens on published results, measured on large servers, from [Joules to GDP](https://arxiv.org/abs/2610.30858v2), Table 23, with 1,000 tasks and 55.6 kWh (200 MJ) a day. Energy is typed in kWh. Exported files and links hold it in MJ and kJ.
 
 1. Enter what you have in a day: tasks, energy, budget, machine-hours. Leave a limit blank if you never reach it.
 2. The first line says how many whole tasks to give each model. Under it is what that assumes and what runs out. It says so when the answer is not proved best.

@@ -116,6 +116,17 @@ Hand-checked, with Big 21/24 at 40 s, Small 18/24 at 12 s and 8 hours:
 
 These are ranges, not probabilities. Two models at opposite ends of their ranges at once is unlikely, so the check is cautious.
 
+**Cost per right answer.**
+
+    cost of a task    = price per prompt, or watts x seconds / 3,600,000 x price per kWh
+    per 1,000 right   = 1000 x cost of a task / score
+    each extra right  = (cost A - cost B) / (score A - score B), and the same for seconds
+
+| Check | Per 1,000 right | Each extra right answer |
+| --- | --- | --- |
+| API, 80% at $0.002 and 90% at $0.02 | $2.50 and $22.22 | $0.18 |
+| Local, 300 W, $0.17 per kWh, 21/24 at 40 s and 18/24 at 12 s | $0.648 and $0.227 | $0.0032 and 224 s, too close to call |
+
 ## Why jobs waited
 Only recorded times are used. At time t the free GPUs are the pool size at t less the GPUs of every job then running. For a job that asked for g GPUs and waited more than 60 seconds, its wait is split at every moment the free count changes:
 
@@ -138,6 +149,12 @@ Each period is replayed with the jobs and arrival times as recorded, then again 
 - More GPUs: 5% and 10%, rounded, at least 1.
 
 Savings are shown only when the replayed average wait is within 2x of the recorded one.
+
+## What a fix costs
+    GPUs a month  = GPUs added x monthly ownership cost
+    staff a month = payment(setup hours x pay) + hours a month x pay
+
+payment spreads a one-time cost over the years a GPU is kept, at the same discount rate. Example: 24 hours to set up, 8 a month, $100 an hour, 10% and 3 years give $76.96 + $800 = $876.96. One GPU is $1,116.60.
 
 ## Error factor
     exp(|ln((1 + simulated minutes) / (1 + recorded minutes))|)
