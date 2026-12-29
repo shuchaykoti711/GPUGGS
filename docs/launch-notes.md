@@ -8,12 +8,16 @@ Use them. `sacct` has the records, `sdiag` shows how the scheduler is doing, and
 ## Why trust a simulation?
 Not on faith. Every result from a log starts with the real average wait next to the replayed one. If they are more than 2x apart, no savings are shown.
 
-On 251 four-week windows of the public Helios logs, the typical miss was 1.29x with estimated run times, and 68% of windows were within 2x. So it would show no savings for about a third of them. The worst was off by 328x. This says how well past queues are repeated. It does not show that a purchase or a new setting will work. I have no before and after case yet.
+On 251 four-week windows of the public Helios logs, the typical miss was 1.29x with estimated run times, and 68% of windows were within 2x. So it would show no savings for about a third of them. The worst was off by 328x. On a second cluster, CC-IN2P3, the typical miss was 1.31x and 10 of 12 periods were within 2x. This says how well past queues are repeated. It does not show that a purchase or a new setting will work. I have no before and after case yet.
 
 Why jobs waited uses recorded times only and does not depend on the simulation.
 
 ## How do you handle priority and fairshare?
 They are not modeled. User limits, preemption and node placement are left out too. If they decide most of your queue, the replay should miss, and the tool then shows no savings. A match is not proof that they do not matter, so the page always says they are not modeled.
+
+I did try it. I replayed 34,486 jobs from CC-IN2P3 in an order based on age and fairshare, with the weights they published, and set the pass rule before looking at any waiting time. It did not match better by that rule: a typical miss of 1.21x against 1.31x for plain arrival order with backfill, but within 2x in 8 of 12 periods against 10. So I left it out.
+
+That does not show that fairshare never matters. Their real shares are not public, so I gave everyone an equal one. It also reserved time only for the first waiting job and counted GPU time, where Slurm normally counts CPU time. And 12 periods is a small sample. [The study](../studies/slurm_order/README.md) has all of it.
 
 ## Did AI write this?
 Yes, mostly. I built it with Claude Code. I chose what to build and what it may claim. The checks are open: 809 automated tests, a slower simulator written separately that must give every job the same start time, and studies on public data that one command repeats. Please report anything that looks wrong.

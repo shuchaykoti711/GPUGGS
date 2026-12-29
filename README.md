@@ -41,9 +41,9 @@ It also shows what one job cost everyone else. Here, one 10-GPU job added about 
 
 No log? Enter your GPUs, how many people share them, how busy they are and a typical job length. You get fixing, renting and buying side by side in dollars a month. That is less certain than using a log.
 
-## What three studies found
+## What the studies found
 
-All use Helios, a public record of real GPU clusters.
+These three use Helios, a public record of real GPU clusters. A fourth, on another cluster, is under [How accurate it is](#how-accurate-it-is).
 
 [Were GPUs free while jobs waited?](studies/why_waiting/README.md) Mostly not: for 82% of the time jobs spent waiting, too few GPUs were free. In about 1 busy period in 10, at least half of the waiting happened with enough GPUs free.
 
@@ -51,7 +51,7 @@ All use Helios, a public record of real GPU clusters.
 
 [What does one job cost everyone else?](studies/job_cost/README.md) Of the largest jobs, 63% cost others almost nothing. In the typical busy period, the costliest one accounted for 31% of all the waiting.
 
-The last two are exploratory, because their plans were written after a first look at the same data.
+The second and third are exploratory, because their plans were written after a first look at the same data.
 
 ## How accurate it is
 
@@ -67,6 +67,20 @@ I replayed 251 four-week windows from 73 Helios pools. The table shows how far t
 **It often says no.** When the replay is off by more than 2x, no savings or costs are shown. With estimated run times, 68% of these windows were within 2x, so it would show no savings for about a third of them.
 
 **The worst window was off by 328x.** The pool was 98% busy. Jobs that asked for a quarter of it or more had room about 0.4% of the time, yet 99% of them started within a minute. People may have waited before they submitted, or the record may show submission late. The log cannot say which.
+
+**A second cluster.** I also replayed 34,486 jobs from CC-IN2P3, a computing center in France, and tried ordering them by age and fairshare as Slurm does. The plan and the pass rule were written first. These are the 12 periods kept for the test, with time limits as the estimates:
+
+| Order | Typical miss | Within 2x |
+| --- | --- | --- |
+| Arrival order with backfill, as in the app | 1.31x | 10 of 12 |
+| Slurm style, Fair Tree by user | 1.21x | 8 of 12 |
+| Slurm style, Fair Tree by account | 1.28x | 9 of 12 |
+| Slurm style, classic by user | 1.33x | 7 of 12 |
+| Slurm style, classic by account | 1.30x | 8 of 12 |
+
+The Slurm-style order did not pass. It had to have a lower typical miss and at least as many periods within 2x. It is not in the app. It also differs from real Slurm in three ways: it reserves time only for the first waiting job, it counts GPU time instead of CPU time, and everyone has an equal share on one level because the real shares are not public.
+
+12 periods is a small sample. Over all 23, arrival order had 1.33x and 17 of 23, and jobs that need several GPUs were matched much worse. The sharing rule was not tested on this data. [The study](studies/slurm_order/README.md) has the rest.
 
 This checks past queues. It does not check a forecast or a purchase.
 
@@ -118,6 +132,7 @@ G-PUGGs is not connected to any of these authors. None of them made, reviewed or
 **Built on**
 - [Plenty of Room in the Middle](https://arxiv.org/abs/2610.36329), Sheinberg et al., 2026. The fixes follow its suggestions.
 - [Helios traces](https://github.com/S-Lab-System-Group/HeliosData), Hu et al., SC 2021, CC BY 4.0. The test data.
+- [CC-IN2P3 2024 Workload Dataset](https://zenodo.org/records/18668107), Cochard and Simon, 2026, CC BY 4.0, described in [their paper](https://arxiv.org/abs/2606.05914). The second cluster.
 - [EASY backfill](https://doi.org/10.1007/3-540-60153-8_35), Lifka, 1995. The default queue rule.
 - [Smallest area first](https://hal.science/hal-02237895), Carastan-Santos et al., CCGrid 2019. The rule behind smallest jobs first. I read its abstract, not the full paper.
 - [Joules-to-GDP](https://arxiv.org/abs/2610.30858v2), Zeinali et al., 2026, and [Intelligence Per Watt](https://arxiv.org/abs/2511.07885), Saad-Falcon et al., 2025. For the AI model tools.

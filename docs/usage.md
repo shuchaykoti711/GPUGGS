@@ -141,6 +141,7 @@ Each is one command. The first run of any of them downloads 36 MB of Helios data
 | Smallest jobs first | `python studies/which_fix/orders.py` | about half a minute on 8 cores |
 | Other run time guesses | `python studies/which_fix/guesses.py` | about a minute on 8 cores |
 | What does one job cost everyone else? | `python studies/job_cost/run.py` | about half a minute on 8 cores |
+| Does the replay match a second cluster? | `python studies/slurm_order/run.py` | seconds, after an 885 MB download |
 
 ## Add a scheduling rule
 

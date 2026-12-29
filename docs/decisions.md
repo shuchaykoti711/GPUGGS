@@ -217,3 +217,6 @@ Readings chosen where the spec left room, newest section last.
 - Tables, buttons, notices and checkboxes use OpenUI's React components, at the owner's request. Only these were copied, with the license, because the full package adds more than 300 others.
 - The components are unchanged. `web/src/theme.css` gives them this app's colors, and turns their shadows off.
 - The decision map, charts, tabs, number fields, menus and text links are still the app's own.
+
+## A second cluster, and Slurm-style order (29 December 2026)
+- Arrival order with backfill held up on CC-IN2P3. A Slurm-style order did not pass the rule set beforehand, so it stays out of the app. Its code is in `studies/slurm_order/`, not in the package.
