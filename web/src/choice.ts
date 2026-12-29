@@ -54,11 +54,17 @@ export const blank = (): ModelInput => ({ name: '', machine: '', success: null, 
 export const API = 'API'
 export const apiModel = (): ModelInput => ({ ...blank(), machine: API })
 
-/** Every input, as text that is safe in an address. */
-export function toLink(inputs: ChoiceInputs) {
-  const bytes = new TextEncoder().encode(JSON.stringify(inputs))
+/** Any plain data, as text that is safe in an address. */
+export function pack(data: unknown) {
+  const bytes = new TextEncoder().encode(JSON.stringify(data))
   return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
+/** Throws when the text is damaged. */
+export function unpack(text: string): unknown {
+  const bytes = Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))
+  return JSON.parse(new TextDecoder().decode(bytes))
+}
+export const toLink = (inputs: ChoiceInputs) => pack(inputs)
 
 const number = (x: unknown) => typeof x === 'number' && Number.isFinite(x)
 const maybe = (x: unknown) => x === undefined || x === null || number(x)
@@ -81,10 +87,7 @@ export function checked(data: unknown): ChoiceInputs {
 }
 
 /** Reads a link. Throws when it is damaged. */
-export function fromLink(text: string): ChoiceInputs {
-  const bytes = Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))
-  return checked(JSON.parse(new TextDecoder().decode(bytes)))
-}
+export const fromLink = (text: string): ChoiceInputs => checked(unpack(text))
 
 // Files
 
