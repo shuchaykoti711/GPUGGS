@@ -26,7 +26,7 @@ Only recorded times are used. Nothing is simulated. Free GPUs at a moment are th
 - The log cannot say why a job waited when enough GPUs were free. It could be job order, priorities, user limits, or free GPUs spread across machines.
 - Each job is judged alone. Two waiting jobs may count the same free GPUs.
 - In 49 of the 153 windows with 20 or more big jobs, those jobs started within a minute at least 50 points more often than there was room for them. People there may have waited before submitting, so real waiting could be higher.
-- In one window a few more GPUs were in use than the pool is listed with. It is kept.
+- In one window up to 240 GPUs were in use in a pool listed with 216. It is kept, with no GPUs counted as free at those times.
 - One company, 2020.
 
 `python studies/why_waiting/run.py` repeats it in about 15 seconds after the 36 MB Helios download (CC BY 4.0). Every window is in `results/windows.csv`.
