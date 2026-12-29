@@ -29,3 +29,31 @@ Ranges come from drawing whole pools again, since windows from one pool are rela
 - More small jobs means more to share, so part of question 2 is expected. The useful part is where sharing starts to backfire.
 - Sharing is optimistic: it ignores which halves sit on the same GPU, and memory.
 - Demand is held fixed. Shorter waits may bring more jobs.
+
+# Smallest jobs first
+
+Added on 29 December 2026, before this part was run here.
+
+**This is exploratory too.** It had already been tried on the same 100 windows, and those numbers were known before this plan was written. They are used as check values. The idea comes from Carastan-Santos et al., CCGrid 2019 (hal.science/hal-02237895), who tested it on other clusters.
+
+## Question
+How much waiting would a different job order remove, and who would wait longer for it?
+
+## Rules
+Size is the expected run time x GPUs. Expected run times are guessed from each user's earlier jobs, as above. The first job in line gets a reservation, and the rest may start if they do not delay it, tried in the same order.
+
+- **Smallest first, 24 hour limit.** Smallest size first. A job that has waited over 24 hours goes ahead of all others, oldest first.
+- **Smallest first, no limit.**
+- **Shortest first, 24 hour limit.** The same with expected run time alone.
+- **Only reorder the backfill.** The oldest job keeps its reservation. The others are tried smallest first.
+- **Smallest first, 24 hour limit, true run times.** For the order and for the backfill. A ceiling that nobody reaches.
+
+The order is looked at again whenever a job arrives or ends.
+
+## Measures
+The same as above, on the same 100 windows: total waiting, the median change per window, windows made worse, and ranges from drawing whole pools again. Also, for jobs that ask for a quarter of the pool or more, the change in their total waiting, and the longest wait of any job.
+
+## What could go wrong
+- Big jobs pay for this, so their waiting is always shown next to the average.
+- People could split jobs or ask for less time to move up.
+- Every window starts from the recorded state, with jobs already in line.
