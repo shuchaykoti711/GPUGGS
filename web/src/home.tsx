@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { download, hours, money, percent, smallEnough, when } from './format'
-import { LEAD } from './examples'
+import { exampleUrl, LEAD } from './examples'
 import { HowShort, Star } from './how'
 import { NOT_MODELED } from './importer'
 import { HOUR_HELP, NumberField } from './inputs'
@@ -18,7 +18,11 @@ export function Home({ store }: { store: Pools }) {
   const { pools, runs } = store
   const first = pools.every((p) => p.id.startsWith('example'))
   const latest = runs.slice(0, 6)
+  const [opening, setOpening] = useState(false)
+  // Fetched early, so the main button opens at once on a slow connection.
+  useEffect(() => { void fetch(exampleUrl(LEAD)).catch(() => {}) }, [])
   const open = async (id: string, tab: string) => {
+    setOpening(true)
     try { await store.addExample(id); location.hash = `#pool/${id}/${tab}` } catch { location.hash = '#examples' }
   }
   const name = (id: string) => pools.find((p) => p.id === id)?.scenario.name
@@ -47,7 +51,7 @@ export function Home({ store }: { store: Pools }) {
       <section aria-labelledby="lab-title">
         <h2 id="lab-title">Our startup shares a few GPUs</h2>
         <p>No log needed. Enter GPUs, people, how busy and a typical job length. Compare fixing the queue, renting and buying in dollars a month.</p>
-        <a href="#new">Enter four numbers</a>
+        <a href="#new">Enter a few numbers</a>
         <button className="link" onClick={() => void open('example-lab', 'overview')}>See a made-up startup lab</button>
       </section>
       <section aria-labelledby="solo-title">
@@ -80,7 +84,7 @@ export function Home({ store }: { store: Pools }) {
             <h1>Find the cheapest way to shorten your GPU queue.</h1>
             <p>See why jobs are waiting, and which fix would help most, next to buying more GPUs. Free, no account, and nothing is uploaded.</p>
             <div className="go">
-              <button className="main" onClick={() => void open(LEAD, 'why')}>Open an example report</button>
+              <button className="main" disabled={opening} onClick={() => void open(LEAD, 'why')}>{opening ? 'Opening' : 'Open an example report'}</button>
               <a href="#examples">All examples</a>
             </div>
           </div>
