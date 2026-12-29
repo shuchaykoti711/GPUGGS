@@ -73,11 +73,17 @@ export function download(name: string, type: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
 }
 
+/** Before reading a chosen file into memory. */
+export function smallEnough(file: File, most = 30) {
+  if (file.size > most * 1e6) throw new Error(`This file is over ${most} MB, too large to be one of ours.`)
+}
+
 /** Accepts a saved scenario file. The engine checks the fields; this only checks that it is one. */
 export function readScenario(text: string): Scenario {
   let data: unknown
   try { data = JSON.parse(text) } catch { throw new Error('This file is not valid JSON.') }
   if (!data || typeof data !== 'object' || !('schema_version' in data)) throw new Error('This file is not a G-PUGGs scenario: schema_version is missing.')
+  if (data.schema_version !== 1) throw new Error('This scenario comes from another version of G-PUGGs.')
   return data as Scenario
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { assignColors, complete, cutoffOf, demandTitle, exact, download, gridIndex, hours, money, rate, readScenario, short, when } from './format'
+import { assignColors, complete, cutoffOf, demandTitle, exact, download, gridIndex, hours, money, rate, readScenario, short, smallEnough, when } from './format'
 import { WorkloadSource } from './importer'
 import { Inputs } from './inputs'
 import { baseOf, headline, type Pool, type Pools, type Run } from './pools'
@@ -37,7 +37,7 @@ export function PoolPage({ pool, story, tab, store, engine, session, demand, set
 
   const loadFile = async (file?: File) => {
     if (!file) return
-    try { change({ ...complete(readScenario(await file.text()), EXAMPLE), name: scenario.name }); setFileProblem('') } catch (e) { setFileProblem((e as Error).message) }
+    try { smallEnough(file); change({ ...complete(readScenario(await file.text()), EXAMPLE), name: scenario.name }); setFileProblem('') } catch (e) { setFileProblem((e as Error).message) }
   }
   /** Open the inputs at the options, where the assumed speedup is. */
   const editOptions = () => {
