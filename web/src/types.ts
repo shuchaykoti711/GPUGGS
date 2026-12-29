@@ -84,6 +84,8 @@ export interface View {
   break_even?: { demand: string; best: string | null; gpu: Record<'below' | 'above', Turn | null>; cloud: Record<'below' | 'above', Turn | null> }[][]
   /** Between which demand levels the best option changes. */
   turns?: string[][]
+  /** What to do today and what that assumes. Missing in results saved by older builds. */
+  action?: ({ do: string; if: string } | null)[]
   /** What the best option today takes for granted, when it is faster code. */
   speedup: ({ if: string; without: string } | null)[]
   marginal: Record<string, Marginal[]>

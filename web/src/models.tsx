@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { API, apiModel, blank, EXAMPLES, fromFile, fromLink, isPublished, MOST, PAPER, save, saved, sourceOf, START, toFile, toLink, type Change, type ChoiceInputs, type ChoiceResult, type Imported, type Limit, type ModelInput } from './choice'
 import { count, download, percent, smallEnough } from './format'
 import { NumberField } from './inputs'
+import { modelMap } from './picture'
+import { SaveImage } from './save-image'
 import type { Engine } from './useEngine'
 
 const PAPER_URL = 'https://arxiv.org/abs/2610.30858v2'
@@ -386,6 +388,11 @@ export function ModelsPage({ engine }: { engine: Engine }) {
           {(inputs === START || inputs === PAPER) && <p className="line">{inputs === START
             ? <a href="#models/paper">See it with {energy(PAPER.limits.energy!)}</a> : <a href="#models/energy">See it with {energy(START.limits.energy!)}</a>}</p>}
         </>}
+        {result && <SaveImage name="models" disabled={working || !!problem} picture={() => ({
+          tool: 'AI Model Economics', action: result.action, assumes: result.assumes, chart: modelMap(result, of, blend),
+          fact: `${result.why} ${result.turn} ${dollars(result.whole.worth)} a day, estimated from benchmark tasks. This is not income.`.trim(),
+          tag: EXAMPLES.some((x) => x.inputs === of) ? 'Example data, from arXiv 2610.30858' : of.models === PAPER.models ? 'Published results, arXiv 2610.30858' : of.models.some(isPublished) ? 'Published and entered numbers' : 'Entered numbers',
+        })} />}
         {problem && <p className="notice bad" role="alert">{problem}</p>}
         {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so only the example works.{of !== inputs && ' The results shown are not for your numbers.'} {failure}</p>}
         <p className="line"><button className="link" onClick={() => own.current?.scrollIntoView()}>Use your own numbers</button></p>

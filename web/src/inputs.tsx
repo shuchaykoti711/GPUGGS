@@ -184,7 +184,7 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
       </Group>
 
       <Group title="Value of time" open>
-        <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={s.v} min={0} max={1e6} onChange={(v) => change({ ...s, v })} help={HOUR_HELP} from={origin(s.v, base.v)} />
+        <div id="hour"><NumberField label="Value of getting one job's result an hour sooner" unit="$" value={s.v} min={0} max={1e6} onChange={(v) => change({ ...s, v })} help={HOUR_HELP} from={origin(s.v, base.v)} /></div>
       </Group>
 
       <Group title="Options to compare" id="options">

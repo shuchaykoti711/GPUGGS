@@ -26,7 +26,7 @@ export function short(id: string, kind: OptionInput['kind']) {
 /** An option as an instruction. */
 export function move({ id, kind }: Pick<Row, 'id' | 'kind'>) {
   if (kind === 'keep') return 'Change nothing'
-  if (kind === 'reschedule') return 'Turn on backfill'
+  if (kind === 'reschedule') return 'Switch to backfill'
   return id.replace('Rent after', 'Rent cloud after').replace('Optimize code', 'Speed up code').replace(/^Buy (\d+) GPU/, 'Buy $1 more GPU')
 }
 

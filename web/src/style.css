@@ -260,7 +260,8 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
 .assumes, .without { margin-top: 10px; max-width: 62ch; }
 .does small { font: 400 13px/1.35 'Sofia Sans Variable', sans-serif; }
 .answer > button { margin-top: 12px; }
-.answer h1 { font-size: 64px; line-height: 1; font-weight: 700; }
+.answer h1 { font-size: 52px; line-height: 1.04; font-weight: 700; max-width: 26ch; text-wrap: balance; }
+.save-image { margin-top: 14px; }
 .sum { font-size: 20px; line-height: 1.45; margin-top: 12px; max-width: 48ch; }
 .sum b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .line { margin-top: 12px; max-width: 64ch; text-wrap: pretty; }
@@ -351,7 +352,7 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
   .tabs a:not(.button) { font-size: 15px; }
   .history > li { grid-template-columns: minmax(0, 1fr); }
   .history > li > button { justify-self: start; }
-  .answer h1 { font-size: 46px; }
+  .answer h1 { font-size: 40px; }
   .sum { font-size: 18px; }
   .pick { font-size: 28px; }
   .choice-map text { font-size: 26px; }

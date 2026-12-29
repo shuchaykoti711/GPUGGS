@@ -6,7 +6,9 @@ import { baseOf, headline, type Pool, type Pools, type Run } from './pools'
 import { BacktestView, BreakEven, DecisionMap, MarginalView, Outcomes } from './results'
 import type { Scenario, View } from './types'
 import { EXAMPLE, type Engine } from './useEngine'
-import { Verdict } from './verdict'
+import { optionMap } from './picture'
+import { SaveImage } from './save-image'
+import { gain, Verdict } from './verdict'
 import { Watch } from './watch'
 
 export const TABS = [['overview', 'Overview'], ['watch', 'Watch'], ['compare', 'Compare'], ['history', 'History'], ['accuracy', 'Accuracy'], ['report', 'Report']] as const
@@ -39,10 +41,12 @@ export function PoolPage({ pool, story, tab, store, engine, session, demand, set
     if (!file) return
     try { smallEnough(file); change({ ...complete(readScenario(await file.text()), EXAMPLE), name: scenario.name }); setFileProblem('') } catch (e) { setFileProblem((e as Error).message) }
   }
-  /** Open the inputs at the options, where the assumed speedup is. */
+  /** Open the inputs at what the answer assumes: the speedup, or the value of an hour. */
   const editOptions = () => {
     setInputs(true)
     setTimeout(() => {
+      const hour = document.querySelector<HTMLInputElement>('#hour input')
+      if (hour && view && !view.speedup?.[gridIndex(view, scenario.v)]) return hour.focus()
       const group = document.querySelector<HTMLDetailsElement>('#options')
       if (!group) return
       group.open = true
@@ -157,6 +161,9 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
           {view.advice === 'none' && !explore && <button onClick={() => setExplore(true)}>Explore anyway</button>}
           {view.advice === 'none' && explore && <p className="line">Exploration only. Do not base a purchase on these numbers.</p>}
           <Progress engine={engine} view={view} />
+          {view.advice === 'full' && view.action?.[k] && <SaveImage name={scenario.name} disabled={old || !!engine.invalid || rough(engine, view)} picture={() => ({
+            tool: `GPU Planning: ${scenario.name}`, action: view.action![k]!.do, assumes: view.action![k]!.if, fact: gain(view, k), tag: madeFrom(pool), chart: optionMap(view, k, colors),
+          })} />}
         </div>
         {dollars && <>
           <DecisionMap view={view} k={k} demand={s.name} colors={colors} onSelect={(d, v) => { setDemand(d); if (v !== scenario.v) change({ ...scenario, v }) }} />
@@ -219,6 +226,12 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
       </section>}
     </div>
   )
+}
+
+/** Where a pool's numbers come from, for a picture that travels without the page. */
+function madeFrom({ id, base, scenario }: Pool) {
+  if ((base ?? id).startsWith('example')) return 'Example data'
+  return `${scenario.workload.kind === 'import' ? 'From a job log' : 'Jobs described by hand'}${scenario.prices_are_example ? ', example prices' : ''}`
 }
 
 /** Before the first full batch the averages rest on very few simulated years. */
