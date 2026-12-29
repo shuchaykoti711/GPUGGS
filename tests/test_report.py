@@ -79,8 +79,9 @@ def test_text_from_files_is_escaped():
     assert "script" not in Tags(html).tags and "&lt;script&gt;" in html
     assert "<script>" not in md and "[a](" not in md
     tables = [line for line in md.splitlines() if line.startswith("|")]
-    # An unescaped bar would add a column. Input tables have 3 bars per row, result tables 11.
-    assert {line.replace("\\|", "").count("|") for line in tables} == {3, 11}
+    # An unescaped bar would add a column. The input table has 4 bars per row, results 11,
+    # break-even prices 5, and prices and reproduce 3.
+    assert {line.replace("\\|", "").count("|") for line in tables} == {3, 4, 5, 11}
 
 
 def test_no_dollar_advice_without_support():

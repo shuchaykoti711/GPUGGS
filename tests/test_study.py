@@ -254,3 +254,141 @@ def test_missing_sections_are_reported():
 
 def test_input_hash_follows_the_inputs():
     assert small().input_hash == small().input_hash != small(v=2).input_hash
+
+
+# Advanced settings. All are optional, and a scenario without them gives what it always gave.
+
+RENT = [{"kind": "rent", "max_wait_h": 4}]
+
+
+@pytest.fixture(scope="module")
+def ran():
+    """One finished run. Prices, cutoffs and values of an hour can be changed on it without simulating."""
+    return Study(small()).run()
+
+
+def test_writing_out_the_advanced_defaults_changes_nothing():
+    plain = Study(small()).run()
+    spelled = Study(small(pool__cutoff=.95, cloud__max_gpus=None, cloud__speed=1, price_range=None)).run()
+    assert plain.outcomes == spelled.outcomes and plain.price() == spelled.price()
+
+
+def test_a_limited_cloud_takes_less_and_leaves_longer_waits():
+    tight, free = (Study(small(options=RENT, cloud__max_gpus=most, demand=[{"name": "+25%", "multiplier": 1.25}])).run().price()
+                   ["scenarios"][0]["options"][1] for most in (2, None))
+    assert tight["cloud_gpu_hours"] < free["cloud_gpu_hours"] and tight["wait_h"] > free["wait_h"]
+
+
+def test_a_cloud_too_small_for_the_extra_demand_is_never_recommended():
+    # Load 1.4 on 8 GPUs is 11.2 GPUs of work. One cloud GPU leaves 10.2 for the pool, so the queue grows forever.
+    s = small(options=RENT, cloud__max_gpus=1, demand=[{"name": "+100%", "multiplier": 2}], v_grid=[1])
+    study = Study(s).run()
+    d = study.price()["scenarios"][0]
+    assert study.hopeless(("rent", 4), 2) and d["options"][1]["load"] == pytest.approx(1.4 - 1 / 8)
+    assert d["options"][1]["level"] == "over" and d["cells"][0]["best"] is None
+    assert not Study(small(options=RENT, cloud__max_gpus=1, cloud__speed=5)).hopeless(("rent", 4), 2)
+
+
+def test_faster_cloud_gpus_shorten_the_bill_and_the_turnaround():
+    slow, fast = (Study(small(options=RENT, cloud__speed=x)).run() for x in (1, 2))
+    a, b = (s.price()["scenarios"][1]["options"][1] for s in (slow, fast))
+    assert b["cloud_gpu_hours"] == pytest.approx(a["cloud_gpu_hours"] / 2)       # unlimited cloud, so the same jobs go
+    assert b["cash"] == pytest.approx(a["cash"] / 2) and b["wait_h"] == a["wait_h"] and b["turnaround_h"] < a["turnaround_h"]
+
+
+def test_the_cutoff_decides_what_can_be_recommended_without_simulating(ran):
+    strict = ran.update(small(v_grid=[1], pool__cutoff=.6))
+    assert strict.outcomes is ran.outcomes and not strict.tasks(3)
+    for d in strict.price()["scenarios"]:
+        for r in d["options"]:
+            assert r["carries"] == (r["load"] < .6)
+        best = {r["id"]: r for r in d["options"]}.get(d["cells"][0]["best"])
+        assert best is None or best["load"] < .6
+    today = strict.price()
+    assert today["scenarios"][1]["overloaded"] and "is past your 60% cutoff" in today["answer"][0]
+    assert "95%" not in " ".join(today["answer"]) and today["cutoff"] == .6
+
+
+@pytest.mark.parametrize("path, bad", [("pool__cutoff", 1), ("pool__cutoff", .3), ("cloud__max_gpus", 0), ("cloud__max_gpus", 2.5),
+                                       ("cloud__speed", 0), ("price_range", {"gpu": [40000, 50000]}), ("price_range", {"cloud": [1]}),
+                                       ("price_range", {"gpu": [1, "x"]}), ("price_range", [])])
+def test_bad_advanced_settings_name_the_field(path, bad):
+    with pytest.raises(ScenarioError, match=path.split("__")[-1]):
+        scenario(**{path: bad})
+
+
+# Speedups from measured runs
+
+def tuned(**more):
+    return [{"kind": "optimize", "speedup": 1.2, "share": 1, "hours": 80, "wage": 100, **more}]
+
+
+def test_a_measured_speedup_is_total_time_before_over_after():
+    s = scenario(options=tuned(measured=[[10, 5], [2, 4], [6, 4.5]]))
+    assert s.options[1].speedup == 1.33                       # 18 / 13.5 = 1.3333, rounded down. Not the mean of ratios, 1.28
+    assert s.options[1].label == "Optimize code 1.33x"
+    typed = scenario(options=tuned(speedup=1.33))
+    a, b = (Study(small(options=x.raw["options"])).run().price()["scenarios"][1]["options"][1]["by_v"] for x in (s, typed))
+    assert a == b
+
+
+def test_one_time_costs_add_to_the_hours():
+    base, more = (Study(small(options=tuned(**x))).run().price()["scenarios"][1]["options"][1]["cash"]
+                  for x in ({}, {"other_cost": 8000}))
+    assert more == pytest.approx(2 * base)                    # 80 h at $100 is $8,000 too
+
+
+def test_the_note_says_where_a_measured_speedup_comes_from():
+    view = Study(small(v_grid=[1], options=tuned(measured=[[12, 10], [6, 4]], other_cost=500))).run().price()
+    assert view["speedup"][0]["if"] == ("Only if every job gains what the 2 you measured did: 1.28x in total, 1.20x to 1.50x each. "
+                                        "It takes 80 hours of work and $500.")
+    assert view["options"][1]["measured"] == {"speedup": 1.28, "runs": 2, "low": 1.2, "high": 1.5}
+
+
+@pytest.mark.parametrize("runs", [[[5, 5]], [[5, 6], [2, 1]], [[5, 0]], [[5]], [["5", 4]], [], "5 4"])
+def test_runs_that_show_no_speedup_or_are_broken_are_refused(runs):
+    with pytest.raises(ScenarioError):
+        scenario(options=tuned(measured=runs))
+
+
+# Price ranges and break-even points
+
+def test_low_and_high_prices_replace_the_standard_steps(ran):
+    s = small(v_grid=[1], price_range={"gpu": [20000, 70000], "cloud": None})
+    rows = ran.update(s).price()["prices"][0]
+    assert [(r["case"], r["price"]) for r in rows if r["what"] == "GPU"] == [
+        ("Low", "$20,000"), ("Base", "$33,000"), ("High", "$70,000")]
+    assert [r["case"] for r in rows if r["what"] == "Cloud"] == [None] * 5
+
+
+@pytest.mark.parametrize("what, path", [("gpu", "ownership__price"), ("cloud", "cloud__price_per_gpu_hour")])
+def test_the_best_option_changes_exactly_at_the_break_even_price(what, path, ran):
+    study = ran.update(small(v_grid=[.25, 1, 5]))
+    base, checked = study.price(), 0
+    for k, rows in enumerate(base["break_even"]):
+        for i, row in enumerate(rows):
+            for side, out in (("below", -1), ("above", 1)):
+                if row[what][side]:
+                    at = row[what][side]["at"]
+                    at_price = lambda p: study.update(small(v_grid=[.25, 1, 5], **{path: p})).price()["scenarios"][i]["cells"][k]
+                    before, after = (at_price(at * (1 + e))["best"] for e in (-1e-6 * out, 1e-6 * out))
+                    assert (before, after) == (row["best"], row[what][side]["id"])
+                    checked += 1
+    assert checked >= 5
+
+
+def test_no_break_even_means_no_price_changes_the_answer(ran):
+    study = ran.update(small(v_grid=[1]))
+    for i, row in enumerate(study.price()["break_even"][0]):
+        for side, prices in (("below", (0, 5000, 20000)), ("above", (60000, 1e6))):
+            if not row["gpu"][side]:
+                for p in prices:
+                    assert study.update(small(v_grid=[1], ownership__price=p)).price()[
+                        "scenarios"][i]["cells"][0]["best"] == row["best"]
+
+
+def test_demand_turns_match_the_map(ran):
+    view = ran.price()
+    for k, turns in enumerate(view["turns"]):
+        best = [d["cells"][k]["best"] for d in view["scenarios"]]
+        assert len(turns) == sum(a != b for a, b in zip(best, best[1:]))

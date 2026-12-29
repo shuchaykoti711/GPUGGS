@@ -41,9 +41,9 @@ def replay(study: Study, ids: list[str]) -> dict:
         result = study.play(option.physics, jobs)
         at = lambda t: None if t >= end else round((t - begin) / HOUR, 4)
         rows = []
-        for i, (job, start, cloud) in enumerate(zip(jobs, result.starts, result.cloud)):
-            if start + job.runtime > begin:
+        for i, (job, start, end_, cloud) in enumerate(zip(jobs, result.starts, result.ends, result.cloud)):
+            if end_ > begin:
                 left = start - study.scenario.cloud.provision if cloud else start
-                rows.append([i, at(job.submit), at(left), at(start), at(start + job.runtime), job.gpus, int(cloud)])
+                rows.append([i, at(job.submit), at(left), at(start), at(end_), job.gpus, int(cloud)])
         pools.append({"id": option.label, "gpus": result.gpus, "jobs": rows})
     return {"hours": WEEK / HOUR, "crowded": crowded, "pools": pools}

@@ -5,9 +5,9 @@ import re
 from html import escape
 
 from . import __version__
-from .economics import busy
-from .scenario import SOURCES, Scenario, default_price
-from .study import demand_words
+from .economics import MARGIN, busy, percent
+from .scenario import DEFAULT, SOURCES, Scenario, default_price
+from .study import demand_words, tight
 
 PURPOSE = "When buying, renting, rescheduling or optimizing GPUs becomes worthwhile, by future demand."
 STYLE = """:root{color-scheme:dark}
@@ -34,30 +34,46 @@ def _inputs(s: Scenario, view: dict) -> list[list[str]]:
         w = raw["workload"]
         jobs = (f"Synthetic, {w['load']:.0%} load, median runtime {w['median_runtime_h']:g} h, sigma {w['sigma']:g}, "
                 f"at most {w['max_runtime_h']:g} h")
-    optimize = [f"{o.label}: {o.hours:g} engineering hours at ${o.wage:g} an hour" for o in s.options if o.kind == "optimize"]
-    return [["Workload", jobs], ["Pool", f"{s.gpus} GPUs, policy {s.policy}"],
-            ["Value of an hour", f"${s.v:,g} per job-hour of earlier results"],
-            ["Prices", f"{kind}, as of {raw['prices_as_of']}"],
+    optimize = [[f"{o.label}: {o.hours:g} engineering hours at ${o.wage:g} an hour"
+                 + (f", plus ${o.other:,.0f} once" if o.other else "")
+                 + (f". Speedup from {len(o.measured)} jobs you measured" if o.measured else ""),
+                 "Measured" if o.measured else "Assumed"]
+                for o in s.options if o.kind == "optimize"]
+    origin = lambda *names: "Assumed" if all(raw[n] == DEFAULT[n] for n in names) else "Entered"
+    wide = lambda key, unit: f"${s.price_range[key][0]:,g} to ${s.price_range[key][1]:,g}{unit}"
+    return [["Workload", jobs, "Measured" if q else origin("workload")],
+            ["Pool", f"{s.gpus} GPUs, policy {s.policy}, never recommended at {percent(s.margin)} busy or more", origin("pool")],
+            ["Value of an hour", f"${s.v:,g} per job-hour of earlier results", origin("v")],
+            ["Prices", f"{kind}, as of {raw['prices_as_of']}", ""],
             *(row for name, x in SOURCES.items() if default_price(raw, name) for row in (
-                ["Price source", x["text"]],
-                *(["Listing", f"{i['seller']}: {i['item']}, {i['price']}. {i['status']}, seen {i['seen']}. {i['url']}"]
+                ["Price source", x["text"], "Assumed" if name == "gpu" else "Published"],
+                *(["Listing", f"{i['seller']}: {i['item']}, {i['price']}. {i['status']}, seen {i['seen']}. {i['url']}",
+                   "Published"]
                   for i in x["listings"]))),
             ["Owned GPU", f"${own['price']:,g} with {own['resale_share']:.0%} resale, ${own['yearly_cost']:,g} a year to run, "
-                          f"{own['discount_rate']:.1%} discount rate, {own['years']} years: ${s.gpu_month:,.2f} a month"],
+                          f"{own['discount_rate']:.1%} discount rate, {own['years']} years: ${s.gpu_month:,.2f} a month",
+             origin("ownership")],
             ["Cloud", f"${cloud['price_per_gpu_hour']:,.2f} per GPU-hour, ${cloud['fee_per_job']:,.2f} per job, "
-                      f"{cloud['provision_min']:g} minutes to start"],
-            *(["Optimization", x] for x in optimize),
-            ["Induced demand", f"on, elasticity {s.elasticity:g} (experimental)" if s.elasticity else "off"]]
+                      f"{cloud['provision_min']:g} minutes to start, "
+                      + ("no limit on GPUs" if s.cloud.max_gpus is None else f"at most {s.cloud.max_gpus:,} GPUs at once")
+                      + f", {s.cloud.speed:g}x your speed",
+             "Entered" if raw["cloud"] != DEFAULT["cloud"] else "Published price, rest assumed"],
+            *([f"{name} price range", wide(key, unit), "Entered"]
+              for key, name, unit in (("gpu", "GPU", ""), ("cloud", "Cloud", " an hour")) if key in s.price_range),
+            *(["Optimization", *x] for x in optimize),
+            ["Induced demand", f"on, elasticity {s.elasticity:g} (experimental)" if s.elasticity else "off", "Assumed"]]
 
 
-def too_busy(row: dict) -> str:
+def too_busy(row: dict, margin: float) -> str:
     """Why an option is not recommended."""
     if row["level"] == "over":
         return "Demand exceeds capacity, the queue keeps growing"
+    if margin < MARGIN:
+        return f"Past the {percent(margin)} cutoff"
     return "Little headroom" if row["kind"] == "rent" else "Very long waits, little headroom"
 
 
-def _table(d: dict, k: int, dollars: bool) -> tuple:
+def _table(d: dict, k: int, dollars: bool, margin: float) -> tuple:
     over = d["overloaded"]
     head = ["Option", *([] if not dollars else ["Total cost / month"] if over else ["Net benefit / month"]),
             *(["Cash / month"] if dollars else []), "Mean wait", "Mean turnaround", "Cloud GPU-hours / month",
@@ -66,7 +82,7 @@ def _table(d: dict, k: int, dollars: bool) -> tuple:
     for r in d["options"]:
         name = r["id"] + (" (best)" if dollars and r["id"] == d["cells"][k]["best"] else "")
         if not (r["carries"] and r["by_v"]):
-            rows.append([name, too_busy(r), *[""] * (len(head) - 3), busy(r["load"])])
+            rows.append([name, too_busy(r, margin), *[""] * (len(head) - 3), busy(r["load"], margin)])
             continue
         p = r["by_v"][k]
         first = [money(p["total_cost"] if over else p["net"]), money(r["cash"])] if dollars else []
@@ -78,6 +94,12 @@ def _table(d: dict, k: int, dollars: bool) -> tuple:
     return "table", head, rows
 
 
+def _turn(ends: dict, places: int) -> str:
+    """Break-even points of one price in words."""
+    parts = [f"{side} ${ends[side]['at']:,.{places}f}: {ends[side]['id']}" for side in ("below", "above") if ends[side]]
+    return "; ".join(parts) or "no change"
+
+
 def blocks(s: Scenario, view: dict) -> list[tuple]:
     k = min(range(len(s.v_grid)), key=lambda i: abs(s.v_grid[i] - s.v))
     grade, q, dollars = view["reliability"], view["quality"], view["advice"] != "none"
@@ -85,37 +107,47 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
               "results": "The engine reproduces this pool only roughly, so there is no headline recommendation.",
               "none": "This log does not support dollar advice."}[view["advice"]]
     note = view["speedup"][k] if view["advice"] == "full" else None
-    assumed = [("p", f"{note['if']} That speedup is an input, not something G-PUGGs measured. {note['without']}")] if note else []
+    assumed = [("p", f"{note['if']} G-PUGGs did not measure this speedup itself. {note['without']}")] if note else []
     out = [("h1", f"G-PUGGs report: {s.name}"), ("p", PURPOSE), ("answer", answer), *assumed,
            ("h2", "Reliability"), ("p", f"{grade['label']}. {grade['reason']}"), ("p", grade["note"])]
     if q:
         dropped = ", ".join(f"{name}: {n:,}" for name, n in q["dropped"].items()) or "none"
         out.append(("ul", [f"{q['rows_kept']:,} of {q['rows_read']:,} rows used. Dropped rows: {dropped}. "
                            f"{q['gpu_hours_dropped_share']:.1%} of GPU-hours dropped.", *q["warnings"]]))
-    out += [("h2", "Inputs"), ("table", ["Input", "Value"], _inputs(s, view)), ("h2", "Results")]
-    out.append(("p", f"Each option was simulated for {view['replicates']} separate years." + (
+    out += [("h2", "Inputs"), ("table", ["Input", "Value", "Origin"], _inputs(s, view)), ("h2", "Results")]
+    out.append(("p", f"All waits and costs below are simulated, {view['replicates']} separate years for each option." + (
         ' "Pays off" is the share of those years with a net benefit above zero, not a probability of the future.' if dollars else "")))
     for d in view["scenarios"]:
         words = demand_words(d["name"], d["multiplier"])
         out.append(("h3", words[0].upper() + words[1:]))
         if d["overloaded"]:
             load = d["options"][0]["load"]
-            why = (f"The current pool is asked for {busy(load)} of its GPU-hours. Demand exceeds capacity, so the queue keeps growing."
+            why = (f"The current pool is asked for {busy(load, s.margin)} of its GPU-hours. "
+                   "Demand exceeds capacity, so the queue keeps growing."
                    if d["level"] == "over" else
-                   f"The current pool would be {busy(load)} busy, with very long waits and little headroom.")
+                   f"The current pool would be {busy(load, s.margin)} busy. It {tight(s.margin)}.")
             out.append(("p", why
                         + (" Options are ranked by total cost: cash plus the value of all turnaround hours." if dollars else "")))
-        out.append(_table(d, k, dollars))
+        out.append(_table(d, k, dollars, s.margin))
     if dollars:
         safe = view["safest"][k]
-        words = "No listed option stays below 95% busy in every scenario."
+        below = f"below {percent(s.margin)} busy"
+        words = f"No listed option stays {below} in every scenario."
         if safe["id"]:
-            words = (f"{safe['id']}. It stays below 95% busy in every scenario and is never more than "
+            words = (f"{safe['id']}. It stays {below} in every scenario and is never more than "
                      f"{money(safe['max_regret'])} a month behind the best option.")
         out += [("h2", "Safest option"), ("p", words), ("h2", "What would change the answer"), ("ul", view["changes"][k]),
                 ("h3", "If prices change"),
                 ("table", ["Price", *(d["name"] if d["multiplier"] != 1 else "Today" for d in view["scenarios"])],
-                 [[f"{x['what']} {x['price']}", *(b or "None below 95% busy" for b in x["best"])] for x in view["prices"][k]])]
+                 [[f"{x['what']} {x['price']}" + (f" ({x['case'].lower()})" if x["case"] else ""),
+                   *(b or f"None {below}" for b in x["best"])]
+                  for x in view["prices"][k]]),
+                ("h3", "Break-even prices"), ("p", "Where the best option changes if one price moves and everything else stays."),
+                ("table", ["Demand", "Best now", "GPU price", "Cloud price an hour"],
+                 [["Today" if x["demand"] == "same" else x["demand"], x["best"] or f"None {below}",
+                   _turn(x["gpu"], 0), _turn(x["cloud"], 2)]
+                  for x in view["break_even"][k]]),
+                *([("ul", view["turns"][k])] if view["turns"][k] else [])]
     out += [("h2", "Limits"), ("ul", view["limits"]), ("h2", "Reproduce"),
             ("table", ["Item", "Value"], [["G-PUGGs version", __version__], ["Seed", str(s.seed)], ["Input hash", s.input_hash],
                                           *([["Log hash", q["hash"]]] if q else [])])]
@@ -129,7 +161,7 @@ def _html(items: list[tuple], title: str) -> str:
             out.append("<ul>" + "".join(f"<li>{escape(x)}</li>" for x in body[0]) + "</ul>")
         elif kind == "table":
             row = lambda cells, tag: "<tr>" + "".join(f"<{tag}>{escape(c)}</{tag}>" for c in cells) + "</tr>"
-            facts = ' class="facts"' if len(body[0]) == 2 else ""
+            facts = ' class="facts"' if body[0][:2] in (["Input", "Value"], ["Item", "Value"]) else ""
             out.append(f'<div class="scroll"><table{facts}><thead>{row(body[0], "th")}</thead><tbody>'
                        + "".join(row(r, "td") for r in body[1]) + "</tbody></table></div>")
         else:

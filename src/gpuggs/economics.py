@@ -6,9 +6,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from math import floor
 
 MONTH_HOURS = 730
-MARGIN = .95   # chosen safety margin: an option this busy or more is never recommended
+MARGIN = .95   # default safety cutoff: an option this busy or more is never recommended. A scenario may set its own
 
 
 def monthly_payment(present_cost: float, rate: float, years: int) -> float:
@@ -30,10 +31,25 @@ def ownership_cost(price: float, resale: float, yearly: float, rate: float, year
     return monthly_payment(present, rate, years)
 
 
-def engineering_cost(hours: float, wage: float, rate: float, years: int) -> float:
-    if hours < 0 or wage < 0:
-        raise ValueError("engineering hours and wage cannot be negative")
-    return monthly_payment(hours * wage, rate, years)
+def engineering_cost(hours: float, wage: float, rate: float, years: int, other: float = 0) -> float:
+    """other is any one-time cost besides the hours, such as licenses or test runs."""
+    if hours < 0 or wage < 0 or other < 0:
+        raise ValueError("engineering hours, wage and other costs cannot be negative")
+    return monthly_payment(hours * wage + other, rate, years)
+
+
+def measured_speedup(runs: Sequence[tuple[float, float]]) -> float:
+    """Total time before over total time after, rounded down to two decimals.
+
+    Totals, not the average of the ratios: the simulation divides every runtime by one number, and only the ratio
+    of totals keeps the hours saved on these jobs right.
+    """
+    if not runs or any(not (before > 0 and after > 0) for before, after in runs):
+        raise ValueError("measured runtimes must be above 0, before and after")
+    speedup = floor(sum(b for b, _ in runs) / sum(a for _, a in runs) * 100 + 1e-9) / 100
+    if speedup <= 1:
+        raise ValueError("the measured jobs are less than 1% faster in total, so there is no speedup to compare")
+    return speedup
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +57,8 @@ class Cloud:
     price: float          # dollars per GPU-hour
     fee: float = 0        # dollars per job sent to cloud
     provision: float = 600  # seconds
+    max_gpus: int | None = None  # most in use at once. None is unlimited
+    speed: float = 1        # runtime there is the local runtime divided by this
 
     def __post_init__(self) -> None:
         if self.price < 0 or self.fee < 0 or self.provision < 0:
@@ -61,6 +79,8 @@ class Option:
     share: float = 1      # share of jobs the speedup reaches
     hours: float = 0      # engineering hours, once
     wage: float = 0
+    other: float = 0      # one-time costs besides the hours
+    measured: tuple[tuple[float, float], ...] = ()   # hours before and after, where speedup comes from if given
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -71,8 +91,8 @@ class Option:
             raise ValueError("rent needs a waiting limit of 0 hours or more")
         if self.kind == "reschedule" and self.policy != "easy":
             raise ValueError("the only policy to switch to is easy; hindsight policies are not options")
-        if self.kind == "optimize" and not (self.speedup > 1 and 0 < self.share <= 1 and self.hours >= 0 and self.wage >= 0):
-            raise ValueError("optimize needs speedup above 1, share above 0 and up to 1, and hours and wage of 0 or more")
+        if self.kind == "optimize" and not (self.speedup > 1 and 0 < self.share <= 1 and min(self.hours, self.wage, self.other) >= 0):
+            raise ValueError("optimize needs speedup above 1, share above 0 and up to 1, and hours, wage and other costs of 0 or more")
 
     @property
     def label(self) -> str:
@@ -97,7 +117,7 @@ class Option:
         if self.kind == "rent":
             return cloud.price * cloud_gpu_hours + cloud.fee * cloud_jobs
         if self.kind == "optimize":
-            return engineering_cost(self.hours, self.wage, rate, years)
+            return engineering_cost(self.hours, self.wage, rate, years, self.other)
         return 0.0
 
 
@@ -106,24 +126,28 @@ def net_benefit(v: float, tau_now: float, tau_option: float, jobs_now: float, jo
     return v * (tau_now - tau_option) * (jobs_now + jobs_option) / 2 - cash
 
 
-def carries(load: float) -> bool:
-    return load < MARGIN
+def carries(load: float, margin: float = MARGIN) -> bool:
+    return load < margin
 
 
-def level(load: float) -> str:
-    """normal below 95% busy. tight up to 100%: very long waits, little headroom. over: the queue keeps growing."""
-    return "normal" if load < MARGIN else "tight" if load < 1 else "over"
+def level(load: float, margin: float = MARGIN) -> str:
+    """normal below the cutoff. tight up to 100%. over: the queue keeps growing."""
+    return "normal" if load < margin else "tight" if load < 1 else "over"
 
 
-def busy(load: float) -> str:
+def percent(margin: float) -> str:
+    return f"{margin * 100:g}%"
+
+
+def busy(load: float, margin: float = MARGIN) -> str:
     """A load in percent that never rounds up into the next level."""
-    edge = next((x for x in (MARGIN, 1) if x - .005 <= load < x), None)
-    return f"just under {edge:.0%}" if edge else f"{load:.0%}"
+    edge = next((x for x in (margin, 1) if x - .005 <= load < x), None)
+    return f"just under {percent(edge)}" if edge else f"{load:.0%}"
 
 
-def best_by_net_benefit(options: Mapping[str, tuple[float, float]]) -> str | None:
+def best_by_net_benefit(options: Mapping[str, tuple[float, float]], margin: float = MARGIN) -> str | None:
     """Highest value among options that carry the demand. Input: name to (value, load). Ties go to the first."""
-    able = {k: value for k, (value, load) in options.items() if carries(load)}
+    able = {k: value for k, (value, load) in options.items() if carries(load, margin)}
     return max(able, key=able.get) if able else None
 
 

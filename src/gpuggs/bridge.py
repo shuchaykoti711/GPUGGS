@@ -8,6 +8,7 @@ import json
 from typing import NamedTuple
 
 from .demand import MIN_WEEKS
+from .economics import MARGIN, percent
 from .importer import ImportProblem, RawLog, prepare, read_log
 from .ipw import read_summaries
 from .modelchoice import ChoiceError, analyze
@@ -155,11 +156,22 @@ def advice(reliability: dict, weeks: int | None) -> str:
     return {"supported": "full", "example": "full", "caution": "results"}.get(reliability["grade"], "none")
 
 
+def cloud_words(scenario: Scenario) -> str:
+    """What the results take for granted about the cloud."""
+    cloud = scenario.cloud
+    speed = "at the same speed there" if cloud.speed == 1 else f"{cloud.speed:g}x as fast there"
+    if cloud.max_gpus is None:
+        return f"Cloud capacity is unlimited and jobs run {speed}."
+    return (f"At most {cloud.max_gpus:,} cloud GPUs run at once. A job that finds none free stays in line for "
+            f"your GPUs or the cloud, whichever is free first. Jobs run {speed}.")
+
+
 def limits(scenario: Scenario) -> list[str]:
     """What every result assumes."""
     out = ["One pool of identical GPUs. No priorities, node placement, preemption or GPU sharing.",
-           "Cloud capacity is unlimited and jobs run at the same speed there.",
-           "Options that leave the GPUs 95% busy or more are not recommended. That cutoff is a chosen safety margin.",
+           cloud_words(scenario),
+           f"Options that leave the GPUs {percent(scenario.margin)} busy or more are not recommended. "
+           "That cutoff is a chosen safety margin" + (f", and you moved it from {percent(MARGIN)}." if scenario.margin != MARGIN else "."),
            "G-PUGGs compares options under demand you choose. It does not predict demand or the return on a purchase."]
     if scenario.imported:
         out.append("Added demand repeats recorded jobs within 12 hours of the original. That makes busy periods busier than "

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from math import isfinite
 
-from .economics import Cloud, Option, ownership_cost
+from .economics import MARGIN, Cloud, Option, measured_speedup, ownership_cost
 from .engine import POLICIES
 from .synthetic import Workload
 
@@ -36,6 +36,13 @@ DEFAULT = {
     "v_grid": [.25, .5, 1, 2, 5, 10],
     "induced": {"on": False, "elasticity": .5},
 }
+# Advanced fields a scenario may leave out. Without them results are the same as before the fields existed.
+#   pool.cutoff            GPUs this busy or more are never recommended (default .95)
+#   cloud.max_gpus         most cloud GPUs at once (default null, unlimited)
+#   cloud.speed            cloud GPU speed relative to yours (default 1)
+#   price_range            {"gpu": [low, high], "cloud": [low, high]}, either may be null
+#   options[].other_cost   one-time cost of an optimize option besides its hours (default 0)
+#   options[].measured     [[hours before, hours after], ...]. Its speedup replaces options[].speedup
 
 
 # Where the two default prices come from. Both are for one card, the NVIDIA H100 PCIe 80GB. listings is what sellers showed.
@@ -97,6 +104,8 @@ class Scenario:
     v: float
     v_grid: tuple[float, ...]      # always contains v
     elasticity: float              # 0 when induced demand is off
+    margin: float                  # the safety cutoff
+    price_range: dict              # "gpu" and "cloud" to (low, high), where given
     raw: dict
 
     @property
@@ -106,7 +115,7 @@ class Scenario:
     @property
     def physics(self) -> tuple:
         """Everything simulations depend on, apart from the option and demand. Prices are not here."""
-        return (self.workload, self.gpus, self.policy, self.cloud.provision, self.seed)
+        return (self.workload, self.gpus, self.policy, self.cloud.provision, self.cloud.max_gpus, self.cloud.speed, self.seed)
 
     @property
     def input_hash(self) -> str:
@@ -134,6 +143,10 @@ class _Fields:
         if not low <= x <= high:
             raise ScenarioError(f"{where} must be between {low:g} and {high:g}, got {x:g}")
         return int(x) if whole else x
+
+    def maybe(self, key, default, low, high, *, whole=False):
+        """An optional number. Missing and null both mean the default."""
+        return default if self.data.get(key) is None else self.number(key, low, high, whole=whole)
 
     def text(self, key, choices=None):
         x, where = self._get(key)
@@ -186,10 +199,40 @@ def _option(f: _Fields) -> Option:
     if kind == "rent":
         return Option(kind, max_wait_h=f.number("max_wait_h", 0, 10_000))
     if kind == "optimize":
+        runs = _runs(f)
         return _guard(f.path, lambda: Option(
-            kind, speedup=f.number("speedup", 1, 1000), share=f.number("share", 0, 1),
-            hours=f.number("hours", 0, 1e6), wage=f.number("wage", 0, 1e5)))
+            kind, speedup=measured_speedup(runs) if runs else f.number("speedup", 1, 1000), share=f.number("share", 0, 1),
+            hours=f.number("hours", 0, 1e6), wage=f.number("wage", 0, 1e5), other=f.maybe("other_cost", 0, 0, 1e9), measured=runs))
     return Option(kind)
+
+
+def _pair(f: _Fields, key, low, high) -> tuple[float, float]:
+    x, where = f._get(key)
+    if not isinstance(x, (list, tuple)) or len(x) != 2:
+        raise ScenarioError(f"{where} must be two numbers")
+    pair = _Fields(dict(enumerate(x)), where)
+    return pair.number(0, low, high), pair.number(1, low, high)
+
+
+def _runs(f: _Fields) -> tuple[tuple[float, float], ...]:
+    if f.data.get("measured") is None:
+        return ()
+    rows, where = f.items("measured", 50)
+    rows = _Fields(dict(enumerate(rows)), where)
+    return tuple(_pair(rows, i, 1e-6, 1e5) for i in rows.data)
+
+
+def _price_range(f: _Fields, now: dict) -> dict:
+    if f.data.get("price_range") is None:
+        return {}
+    given, out = f.part("price_range"), {}
+    for key, price in now.items():
+        if given.data.get(key) is not None:
+            low, high = _pair(given, key, 0, 1e7)
+            if not low <= price <= high:
+                raise ScenarioError(f"price_range.{key} must go from a low to a high price with your price of {price:g} in between")
+            out[key] = low, high
+    return out
 
 
 def parse(data: dict) -> Scenario:
@@ -235,5 +278,8 @@ def parse(data: dict) -> Scenario:
         name=f.text("name"), seed=f.number("seed", 0, 1e9, whole=True), replicates=f.number("replicates", 1, 200, whole=True),
         workload=workload, partition=partition, gpus=gpus, policy=policy, gpu_month=gpu_month, rate=rate, years=years,
         cloud=Cloud(cloud.number("price_per_gpu_hour", 0, 1e4), cloud.number("fee_per_job", 0, 1e5),
-                    cloud.number("provision_min", 0, 1e5) * 60),
-        options=tuple(options), demand=tuple(demand), v=v, v_grid=v_grid, elasticity=elasticity if on else 0, raw=data)
+                    cloud.number("provision_min", 0, 1e5) * 60, cloud.maybe("max_gpus", None, 1, 1e5, whole=True),
+                    cloud.maybe("speed", 1, .1, 10)),
+        options=tuple(options), demand=tuple(demand), v=v, v_grid=v_grid, elasticity=elasticity if on else 0,
+        margin=pool.maybe("cutoff", MARGIN, .5, .99),
+        price_range=_price_range(f, {"gpu": price, "cloud": cloud.number("price_per_gpu_hour", 0, 1e4)}), raw=data)
