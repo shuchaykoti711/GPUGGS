@@ -1,0 +1,24 @@
+/* The values OpenUI's components read, set to this app's dark colors, type and corners. */
+:root {
+  --openui-foreground: var(--surface); --openui-sunk: var(--bay); --openui-highlight-subtle: #1d1b1a; --openui-highlight: #45413d;
+  --openui-text-neutral-primary: var(--ink); --openui-text-neutral-secondary: var(--ink-2); --openui-text-neutral-tertiary: #7d7770;
+  --openui-border-default: var(--line); --openui-border-interactive: var(--axis); --openui-border-interactive-emphasis: var(--ink-2); --openui-border-interactive-selected: var(--accent);
+  --openui-interactive-accent-default: var(--accent); --openui-interactive-accent-hover: #f0d3a4; --openui-interactive-accent-pressed: #d3ae76; --openui-interactive-accent-disabled: #7d6b50;
+  --openui-text-accent-primary: var(--accent-ink); --openui-border-accent: transparent;
+  --openui-interactive-destructive-accent-default: var(--bad); --openui-interactive-destructive-accent-hover: #ffa3a3; --openui-interactive-destructive-accent-pressed: #e87777; --openui-interactive-destructive-accent-disabled: #7d4c4c;
+  --openui-interactive-destructive-default: transparent; --openui-interactive-destructive-hover: #3a2424; --openui-interactive-destructive-disabled: transparent;
+  --openui-text-danger-inverted-primary: #2a0d0d; --openui-text-danger-primary: var(--bad); --openui-text-danger-tertiary: #7d4c4c;
+  --openui-danger-background: #2b1c1c; --openui-border-danger: #5a3333; --openui-border-danger-emphasis: var(--bad);
+  --openui-info-background: var(--surface); --openui-text-info-primary: var(--ink); --openui-border-info-emphasis: var(--axis);
+  --openui-alert-background: #2a2418; --openui-text-alert-primary: var(--accent); --openui-border-alert-emphasis: var(--accent);
+  --openui-success-background: var(--surface); --openui-text-success-primary: var(--ink); --openui-border-success-emphasis: var(--axis);
+  --openui-space-000: 0; --openui-space-3xs: 2px; --openui-space-2xs: 4px; --openui-space-xs: 6px; --openui-space-s: 8px; --openui-space-s-m: 10px; --openui-space-m: 12px;
+  --openui-radius-3xs: 1px; --openui-radius-xs: 3px; --openui-radius-s: 4px; --openui-radius-m: 4px; --openui-radius-l: 5px; --openui-radius-2xl: 8px; --openui-radius-full: 999px;
+  --openui-shadow-s: none; --openui-shadow-m: none;
+  --openui-font-variation-regular: normal; --openui-font-variation-medium: normal;
+  --openui-text-body-sm: 400 14px/1.45 'Sofia Sans Variable', sans-serif; --openui-text-body-sm-letter-spacing: 0;
+  --openui-text-body-default: 400 15px/1.45 'Sofia Sans Variable', sans-serif; --openui-text-body-default-letter-spacing: 0;
+  --openui-text-body-default-heavy: 600 15px/1.45 'Sofia Sans Variable', sans-serif; --openui-text-body-default-heavy-letter-spacing: 0;
+  --openui-text-label-sm: 500 14px/1.4 'Sofia Sans Variable', sans-serif; --openui-text-label-sm-letter-spacing: 0;
+  --openui-text-label-default: 500 15px/1.4 'Sofia Sans Variable', sans-serif; --openui-text-label-default-letter-spacing: 0;
+}
