@@ -210,7 +210,22 @@ export function NewPool({ store }: { store: Pools }) {
         <TryExamples />
         <p className="note">Prices and options start from the example. You can change them in the pool's inputs.</p>
       </form>
-      <PugOnRack gpus={gpus} load={own ? null : load / 100} />
+      <div>
+        <PugOnRack gpus={gpus} load={own ? null : load / 100} />
+        <div className="fit">
+          <section aria-labelledby="fit-title">
+            <h2 id="fit-title">Good fit</h2>
+            <p>One pool of similar GPUs with a shared queue.</p>
+          </section>
+          <section aria-labelledby="unfit-title">
+            <h2 id="unfit-title">Not a good fit</h2>
+            <ul className="plain-list">
+              <li>Mixed GPUs. <a href="https://github.com/deionchaudhary1/compute-scope" target="_blank" rel="noreferrer">ComputeScope</a> simulates those.</li>
+              <li>Heavy use of priorities or fairshare.</li>
+            </ul>
+          </section>
+        </div>
+      </div>
     </main>
   )
 }
