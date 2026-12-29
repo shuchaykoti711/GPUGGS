@@ -1,6 +1,6 @@
 import { Crew } from './crew'
 import { breathe, drain, loadSession, type Session } from './engine'
-import type { FromWorker, LogInfo, Task, ToWorker } from './types'
+import type { FromWorker, LogInfo, Question, Task, ToWorker } from './types'
 
 const post = (message: FromWorker) => self.postMessage(message)
 const ROUGH = 2     // simulated years behind the first, rough result
@@ -10,7 +10,7 @@ let session: Session | null = null
 let crew: Crew | undefined
 let current = 0
 let lastLog = 0
-let lastChoice = 0
+const latest: Partial<Record<Question, number>> = {}
 
 const LIMIT = 90_000
 const tooLong = () => new Promise<never>((_, reject) =>
@@ -98,10 +98,10 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   }
   if (data.type === 'ask') {
     const { id, what, text } = data
-    if (what === 'choose') lastChoice = id
+    latest[what] = id
     await ready.catch(() => {})
     await breathe()      // a slider sends many, and only the newest is worth working out
-    post({ type: 'reply', id, text: !session || (what === 'choose' && lastChoice !== id) ? null : session[what](text) })
+    post({ type: 'reply', id, text: !session || ((what === 'choose' || what === 'pick') && latest[what] !== id) ? null : session[what](text) })
     return
   }
   if (data.type === 'replay') {

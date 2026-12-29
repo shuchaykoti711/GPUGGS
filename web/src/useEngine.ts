@@ -4,7 +4,7 @@ import outcomes from './generated/outcomes.json?url'
 import wheel from './generated/gpuggs.whl?url'
 import { download } from './format'
 import type { Saved } from './pools'
-import type { FromWorker, LogInfo, Scenario, ToWorker, View } from './types'
+import type { FromWorker, LogInfo, Question, Scenario, ToWorker, View } from './types'
 
 export const EXAMPLE = example.scenario as unknown as Scenario
 /** Which build of the engine this is. Saved simulations from another build are not reused. */
@@ -38,7 +38,7 @@ export interface Engine {
   askReplay(options: string[]): void
   replay: string | null
   /** A question about AI models, answered at once. null when a newer one replaced it. */
-  ask(what: 'choose' | 'summaries', text: string): Promise<string | null>
+  ask(what: Question, text: string): Promise<string | null>
 }
 
 /** finished is called with the results after each batch, and once more with final when a run ends. */

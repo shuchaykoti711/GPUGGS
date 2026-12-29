@@ -100,6 +100,8 @@ export interface View {
 export interface ReplayPool { id: string; gpus: number; jobs: [number, number | null, number | null, number | null, number | null, number, number][] }
 export interface Replay { hours: number; crowded: boolean; pools: ReplayPool[] }
 
+/** Questions the engine answers without a pool. */
+export type Question = 'choose' | 'summaries' | 'pick' | 'results'
 export type ToWorker =
   | { type: 'init'; base: string; wheel: string; outcomes: string; example: string }
   | { type: 'scenario'; id: number; scenario: string; marginal: number | null; saved: { scenario: string; results: string } | null }
@@ -107,7 +109,7 @@ export type ToWorker =
   | { type: 'close' }
   | { type: 'replay'; id: number; options: string[] }
   | { type: 'report'; format: 'html' | 'md' }
-  | { type: 'ask'; id: number; what: 'choose' | 'summaries'; text: string }
+  | { type: 'ask'; id: number; what: Question; text: string }
 
 export type FromWorker =
   | { type: 'ready' }

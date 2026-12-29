@@ -59,6 +59,8 @@ export interface Session {
   report(format: string): string
   choose(inputs: string): string
   summaries(files: string): string
+  pick(inputs: string): string
+  results(files: string): string
 }
 
 export function openSession(py: PyodideAPI, wheel: ArrayBuffer): Session {
