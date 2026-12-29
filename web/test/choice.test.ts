@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { loadPyodide } from 'pyodide'
 import { beforeAll, expect, test } from 'vitest'
-import { blank, fromFile, fromLink, isPublished, PAPER, PAPER_RESULT, sourceOf, toFile, toLink, type ChoiceInputs, type ChoiceResult, type Imported } from '../src/choice'
+import { apiModel, blank, EXAMPLES, fromFile, fromLink, isPublished, PAPER, PAPER_RESULT, sourceOf, START, toFile, toLink, type ChoiceInputs, type ChoiceResult, type Imported } from '../src/choice'
 import { openSession, type Session } from '../src/engine'
 import { blend } from '../src/models'
 
@@ -85,4 +85,20 @@ test('every row says where its numbers come from', () => {
   const row = PAPER.models[0]
   expect([row, { ...row, cost: 1, range: null }, { ...blank(), from: 'measured' as const }, { ...blank(), from: 'edited' as const }].map(sourceOf))
     .toEqual(['Published', 'You entered', 'Measured', 'Measured, with your edits'])
+})
+
+test('the page opens on the 200 MJ example and keeps the 500 MJ one', () => {
+  expect([START.limits.tasks, START.limits.energy, START.models]).toEqual([1000, 200, PAPER.models])
+  expect(EXAMPLES.find((x) => x.id === 'paper')!.inputs).toBe(PAPER)
+  expect(PAPER.limits.energy).toBe(500)
+  for (const x of EXAMPLES) expect(choose(x.inputs)).toEqual({ error: null, result: x.result })
+})
+
+test('an API model needs a name, a price and a success rate, and its energy stays unknown', () => {
+  const api = apiModel()
+  expect([api.energy_kj, api.seconds, api.cost, api.success]).toEqual([null, null, null, null])
+  const { error, result } = choose({ ...START, models: [...PAPER.models, { ...api, name: 'Mine', cost: 0.5, success: 0.6 }] })
+  expect(error).toBeNull()
+  expect(result.models[5].energy_kj).toBeNull()
+  expect(result.off.energy).toContain('Mine')
 })
