@@ -128,6 +128,14 @@ def test_a_clearly_better_model_is_just_used():
     assert ask(tasks=1000, models=[model("New", 27, 30, 8, .001), model("Old", 22, 30, 20)])["state"] != "best"
 
 
+def test_says_why_the_top_scorer_does_not_get_everything():
+    assert ask()["expect"].endswith("There is not enough time to use Big for all of it.")
+    assert ask(tasks=500)["expect"].endswith("going by your test.")
+    rows = [model("Cheap", 160, 200, price=.002), model("Better", 180, 200, price=.02)]
+    money = ask(models=rows, tasks=10000, hours=None, budget=50)
+    assert money["expect"].endswith("There is not enough money to use Better for all of it.")
+
+
 def test_same_score_takes_the_faster_one():
     for order in (1, -1):
         got = ask(tasks=1000, models=[model("Slow", 160, 200, 20), model("Fast", 160, 200, 10)][::order])

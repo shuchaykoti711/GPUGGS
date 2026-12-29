@@ -78,6 +78,7 @@ class Job:
     tasks: int
     use: tuple[tuple[Fraction, ...], ...]      # one row per limit, one amount per model
     cap: tuple[Fraction, ...]
+    scarce: tuple[str, ...]                    # what each limit is, in a word
     matched: tuple[int, int] | None            # prompts only the first model got right, and only the second
 
     def plan(self, rates: Sequence[Fraction]):
@@ -181,18 +182,21 @@ def parse(raw: dict) -> Job:
                 raise PickError(f"{m.name}: enter the {what}, or clear the {limit}.")
         return [getattr(m, key) for m in models]
 
-    use, cap = [(Fraction(1),) * len(models)], [tasks]
+    use, cap, scarce = [(Fraction(1),) * len(models)], [tasks], ["tasks"]
     if (hours := _number(raw, "hours", "Hours available", high=1e6)) is not None:
         use.append(tuple(each("seconds", "seconds per prompt", "hours available")))
         cap.append(hours * 3600)
+        scarce.append("time")
     if (budget := _number(raw, "budget", "Money limit")) is not None:
         use.append(tuple(each("price", "price per prompt", "money limit")))
         cap.append(budget)
+        scarce.append("money")
     if (energy := _number(raw, "energy", "Energy limit")) is not None:
         watts, seconds = each("watts", "watts", "energy limit"), each("seconds", "seconds per prompt", "energy limit")
         use.append(tuple(w * s for w, s in zip(watts, seconds)))
         cap.append(energy * JOULES_PER_KWH)
-    return Job(tuple(models), int(tasks), tuple(use), tuple(cap), _matched(raw, models))
+        scarce.append("energy")
+    return Job(tuple(models), int(tasks), tuple(use), tuple(cap), tuple(scarce), _matched(raw, models))
 
 
 def _matched(raw: dict, models: list[Tested]) -> tuple[int, int] | None:
@@ -234,7 +238,7 @@ def _gap(job: Job) -> dict | None:
     least = f"{low * 100:.1f}" if low >= .0005 else "just above 0"
     scored = f"{a.name} scored {points:.1f} points higher"
     if not points:
-        words = f"Too close to call. {a.name} and {b.name} scored the same."
+        words = f"{a.name} and {b.name} scored the same, so the test does not say which is better."
     elif p is not None:
         won, lost = max(job.matched), min(job.matched)
         verdict = f"{a.name} is clearly better." if clear else "Too close to call."
@@ -270,6 +274,16 @@ def _action(job: Job, counts: Sequence[int]) -> str:
         name, n = used[0]
         return f"Use {name} for all of it." if not left else f"Use only {name}. It gets through {n:,} and leaves {left:,} undone."
     return f"Give {_join([f'{n:,} to {name}' for name, n in used])}.{f' {left:,} are left undone.' if left else ''}"
+
+
+def _why_not_top(job: Job, counts: Sequence[int]) -> str:
+    """Why work goes to a model that did not score highest."""
+    best = max(m.rate for m in job.models)
+    if all(m.rate == best for n, m in zip(counts, job.models) if n):
+        return ""
+    top = next(j for j, m in enumerate(job.models) if m.rate == best)
+    short = [word for word, row, cap in zip(job.scarce, job.use, job.cap) if row[top] * job.tasks > cap]
+    return f" There is not enough {' or '.join(short)} to use {job.models[top].name} for all of it." if short else ""
 
 
 def _why_best(job: Job, i: int) -> str:
@@ -350,7 +364,7 @@ def analyze(raw: dict) -> dict:
             next_step += f" By your test scores alone, {_short(job, job.measured)} would do better, but it has more to lose."
     return {
         "state": state, "action": action, "verdict": verdict, "risk": risk, "next": next_step,
-        "expect": f"About {round(right):,} of {tasks} right, going by your test." if sum(counts) else "",
+        "expect": f"About {round(right):,} of {tasks} right, going by your test.{_why_not_top(job, counts)}" if sum(counts) else "",
         "short": f"{_short(job, counts)}{f', {left:,} left undone' if left else ''}",
         "counts": list(counts), "undone": left, "right": float(right), "at_risk": float(most), "other": _short(job, other),
         "more": more, "gap": _gap(job), "warnings": _warnings(raw, job),
