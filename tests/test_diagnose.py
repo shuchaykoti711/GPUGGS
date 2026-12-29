@@ -139,9 +139,10 @@ def test_command_line(tmp_path, capsys):
     path.write_text(csv_text(jobs, starts))
     assert main(["diagnose", str(path), "--gpus", "8"]) == 0
     text = capsys.readouterr().out
-    assert "real shortage" in text and "Which fix would help most" in text and "Stop idle jobs" in text and "What could not be checked" in text
+    assert all(x in text for x in ("real shortage", "Which fix would help most", "Stop idle jobs", "What could not be checked"))
     assert main(["diagnose", str(path), "--gpus", "8", "-o", str(page)]) == 0
     assert "Which fix would help most" in page.read_text()
     for wrong, words in ((["--gpus", "4"], "Enter the right size"), (["--gpus", "8", "--before", "May"], "DATE=GPUS"),
-                         (["--gpus", "8", "-o", "x.pdf"], "must end in"), (["--gpus", "8", "--before", "2026-02-01=7"], "Enter the right size")):
+                         (["--gpus", "8", "-o", "x.pdf"], "must end in"),
+                         (["--gpus", "8", "--before", "2026-02-01=7"], "Enter the right size")):
         assert main(["diagnose", str(path), *wrong]) == 2 and words in capsys.readouterr().err

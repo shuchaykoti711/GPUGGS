@@ -162,7 +162,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="GPU time idle jobs hold, when the log has no usage (default: 0.03)")
     d.add_argument("--share", type=float, default=.5, metavar="SHARE",
                    help="one-GPU jobs that would share a GPU (default: 0.5)")
-    d.add_argument("--slower", type=float, default=1.2, metavar="TIMES", help="how much longer a job runs when it shares (default: 1.2)")
+    d.add_argument("--slower", type=float, default=1.2, metavar="TIMES",
+                   help="how much longer a job runs when it shares (default: 1.2)")
     d.add_argument("-o", "--output", metavar="FILE", help="save the report as report.html or report.md")
     d.set_defaults(go=diagnose)
     for name, go, words in (("run", run, "simulate a scenario and print results as JSON"),
