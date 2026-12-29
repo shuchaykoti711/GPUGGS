@@ -92,7 +92,8 @@ def sample_log():
 def example_log(x, gpus, policy):
     """A made-up job log for one example. idle is the share of the longer jobs that never touch their GPUs.
 
-    With light, only one-GPU jobs sit idle, and that share of them uses a GPU a little.
+    With light, only one-GPU jobs sit idle, and that share of them uses a GPU a little. Such a log also has peak memory on an
+    80 GB GPU, where a third of the light jobs need too much to share.
     """
     padding, idle, rng = tuple(x["padding"]), x.get("idle"), Random(5)
     jobs = generate(Workload(gpus, x["load"], x["days"], x["median_runtime_h"] * 3600, x["sigma"], x["max_runtime_h"] * 3600,
@@ -110,7 +111,14 @@ def example_log(x, gpus, policy):
             return f"{rng.randint(6, 18)},{rng.randint(5, 18)}" if j.gpus == 1 and rng.random() < light else busy()
 
         used = small if light else lambda j: "0,2" if j.runtime > 7200 and rng.random() < idle else busy()
-        rows = [f"{row},{used(j)}" for row, j in zip(rows, jobs)]
+        use = [used(j) for j in jobs]
+        rows = [f"{row},{u}" for row, u in zip(rows, use)]
+        if light:
+            draw = Random(6)            # its own draws, so the other columns stay as they were
+            head += ",gpu_mem_gb"
+            peak = lambda average: average * .8 if average < 2.5 else draw.uniform(66, 79) if draw.random() < 1 / 3 or average > 18 \
+                else draw.uniform(average * .8, 34)
+            rows = [f"{row},{peak(int(u.split(',')[1])):.1f}" for row, u in zip(rows, use)]
     return "\n".join([head, *rows]) + "\n"
 
 

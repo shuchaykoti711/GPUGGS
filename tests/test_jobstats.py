@@ -4,7 +4,7 @@ from base64 import b64encode
 
 import pytest
 
-from gpuggs.jobstats import MOST, usage
+from gpuggs.jobstats import MOST, memory, usage
 
 
 def pack(data):
@@ -35,3 +35,11 @@ def test_memory_may_be_missing():
 ])
 def test_anything_else_is_unknown_never_zero(text):
     assert usage(text) is None
+
+
+def test_peak_memory_is_the_fullest_gpu_in_gb():
+    gb = 2 ** 30
+    text = pack(node(a={"gpu_utilization": {"0": 10, "1": 30}, "gpu_used_memory": {"0": 30 * gb, "1": 41 * gb},
+                        "gpu_total_memory": {"0": 80 * gb, "1": 80 * gb}}))
+    assert memory(text) == (41, 80)
+    assert memory(pack(node(a={"gpu_utilization": {"0": 0}}))) is None and memory("JS1:Short") is None

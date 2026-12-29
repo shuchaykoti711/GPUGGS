@@ -165,3 +165,21 @@ def test_the_shipped_diagnoses_are_current(name):
     for _ in d.steps():
         pass
     assert json.loads(json.dumps(d.view())) == data["diagnosis"] and text_hash(text) == data["hash"]
+
+
+def test_sharing_says_whether_memory_was_checked():
+    """Six one-GPU jobs of two hours on two GPUs. With peaks, 30 and 40 GB fit together and 75 GB never does."""
+    rows = [(1, 1 + 2 * (i // 2), 2, 1) for i in range(6)]
+    plain = log(*rows)
+    v = ask(plain, 2)
+    words = "Memory was not checked, so this may be too optimistic."
+    assert v["fixes"]["memory"]["words"] == words and words in saved(v, "x", "md") and "memory limits" in v["limits"][-1]
+    head, *lines = plain.strip().split("\n")
+    peaks = "\n".join([head + ",gpu_mem_gb", *(f"{x},{p}" for x, p in zip(lines, (75, 30, 40, 75, 75, 30, "")))]) + "\n"
+    v = ask(peaks, 2, share=1)
+    m = v["fixes"]["memory"]
+    assert (m["checked"], m["could"], m["ones"], m["from"]) == (True, 3, 6, "guess") and "72 GB" in m["words"]
+    assert "1 have no memory data" in m["words"] and words not in saved(v, "x", "md") and "peak memory" in v["limits"][-1]
+    v = ask(peaks, 2, share=1, gpu_gb=200)
+    assert v["fixes"]["memory"]["could"] == 5 and v["settings"]["gpu_gb"] == 200
+    assert "gpu_gb must be" in ask(peaks, 2, gpu_gb=0)["error"] and "fill must be" in ask(peaks, 2, fill=2)["error"]

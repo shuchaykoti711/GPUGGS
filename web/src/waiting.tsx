@@ -216,6 +216,7 @@ export function FixTab({ pool, store, engine, state, costs: { costs, problem: un
               </li>
             ))}</ul>
             {rows.filter((r) => r.trade).map((r) => <p key={r.id}>{r.name}: {r.trade}</p>)}
+            {fixes.memory && <p><b>Sharing a GPU.</b> {fixes.memory.words}</p>}
             {rows.filter((r) => r.pays).map((r) => <p key={r.id}><b>{r.name}{r.hindsight && ', a ceiling'}.</b> {r.pays}</p>)}
             <p className="note">A fix with no new hardware leads when it gets {exact(costs?.enough ?? ENOUGH)} of the biggest drop. You can change that under Edit inputs, Advanced settings.</p>
           </section>
@@ -269,6 +270,10 @@ export function FixTab({ pool, store, engine, state, costs: { costs, problem: un
             <NumberField label="GPU time held by idle jobs" unit="%" value={settings.won_back * 100} min={0} max={50} onChange={(x) => set({ won_back: x / 100 })} help="Used only when the log has no GPU use. A Princeton cluster measured 2.8%." />
             <NumberField label="One-GPU jobs that would share" unit="%" value={settings.share * 100} min={0} max={100} onChange={(x) => set({ share: x / 100 })} />
             <NumberField label="How much longer a shared job runs" unit="x" value={settings.slower} min={1} max={3} onChange={(x) => set({ slower: x })} help="1.2 is a guess. Measure two of your own jobs together." />
+            {fixes?.memory?.checked && <>
+              <NumberField label="Memory of one GPU" unit="GB" value={Math.round(settings.gpu_gb ?? fixes.memory.gpu_gb)} min={1} max={100000} onChange={(x) => set({ gpu_gb: x })} help="Taken from your log when it says." />
+              <NumberField label="Memory two jobs may use together" unit="%" value={(settings.fill ?? .9) * 100} min={10} max={100} onChange={(x) => set({ fill: x / 100 })} help="Of one GPU, at the peak of each job." />
+            </>}
             <NumberField label="Longest a job may wait before it goes ahead of smaller ones" unit="hours" value={settings.patience ?? 24} min={1} max={10000} onChange={(x) => set({ patience: x })} help="Used by smallest jobs first." />
           </fieldset>
         </section>

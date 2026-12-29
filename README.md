@@ -73,7 +73,7 @@ This checks past queues. It does not check a forecast or a purchase.
 ## Limits
 
 - One pool of identical GPUs. Priorities, fairshare, user limits, node placement and preemption are not modeled.
-- GPU sharing is modeled only in Which fix, in a simple, optimistic way. It ignores memory, and which halves sit on the same GPU.
+- GPU sharing is modeled only in Which fix. Two jobs share only if their peak memory fits, when the log has it. Without it, memory is not checked and the result may be too optimistic.
 - People may submit more once waits fall, so real gains are probably smaller.
 - A log cannot say why a job waited while enough GPUs were free.
 - The dollar comparison does not predict demand. You choose the levels to compare.

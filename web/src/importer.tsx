@@ -73,7 +73,7 @@ export function WorkloadSource({ scenario: s, change, engine, synthetic, chooseL
           <pre tabIndex={0}>{SACCT}</pre>
           <button onClick={() => { void navigator.clipboard.writeText(SACCT).then(() => setCopied(true)) }}>{copied ? 'Copied' : 'Copy command'}</button>
           <p className="note">AdminComment holds GPU use at sites that run Jobstats. Leave it out elsewhere.</p>
-          <p className="note">CSV needs a header with submit, gpus and runtime_s, or start and end in place of runtime_s. Optional: job_id, start, user, estimate_s, state, gpu_util, gpu_mem (average percent). Times are ISO 8601 or Unix seconds.</p>
+          <p className="note">CSV needs a header with submit, gpus and runtime_s, or start and end in place of runtime_s. Optional: job_id, start, user, estimate_s, state, gpu_util, gpu_mem_gb, gpu_mem (average percent). Times are ISO 8601 or Unix seconds.</p>
         </details>
       </>}
     </>

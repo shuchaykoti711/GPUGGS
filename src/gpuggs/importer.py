@@ -13,7 +13,7 @@ from math import isfinite
 from .backtest import Record, with_history_estimates
 from .demand import MIN_WEEKS, full_weeks
 from .job import Job
-from .jobstats import usage
+from .jobstats import summary
 from .study import Log
 
 DAY = 86400
@@ -39,7 +39,8 @@ class Row:
     user: str              # hashed
     limit: float | None
     partition: str
-    usage: tuple[float, float | None] | None = None     # average percent of compute and of memory used
+    usage: tuple[float, float | None] | None = None     # percent of compute and of memory used
+    memory: tuple[float, float | None] | None = None    # peak GB used on one GPU, and the GB that GPU has
 
 
 @dataclass(slots=True)
@@ -109,6 +110,8 @@ class Ready:
     history_estimates: bool
     quality: dict
     usage: dict[int, tuple[float, float | None]]        # by id of the record, only where known
+    peaks: dict[int, float] = field(default_factory=dict)       # peak GB of GPU memory, the same way
+    gpu_gb: float | None = None                         # memory of one GPU, when the log says
 
 
 def gpus_in(tres: str) -> int:
@@ -194,7 +197,7 @@ def _slurm(r: dict, log: RawLog):
     if submit is None:
         submit = _moment(r.get("Submit"), log)
     return Row(submit, start, runtime, gpus, _hash(r.get("User") or ""), seconds_of_limit(r.get("Timelimit") or ""),
-               (r.get("Partition") or "").strip(), usage((r.get("AdminComment") or "").strip()))
+               (r.get("Partition") or "").strip(), *summary((r.get("AdminComment") or "").strip()))
 
 
 def _csv(r: dict, log: RawLog):
@@ -213,7 +216,7 @@ def _csv(r: dict, log: RawLog):
         return "zero runtime", 0
     limit = float(r.get("estimate_s") or 0)
     limit = limit if limit > 0 and isfinite(limit) else None
-    return Row(_moment(r["submit"], log), start, runtime, gpus, _hash(r.get("user") or ""), limit, "", _use(r))
+    return Row(_moment(r["submit"], log), start, runtime, gpus, _hash(r.get("user") or ""), limit, "", _use(r), _peak(r))
 
 
 def _use(r: dict) -> tuple[float, float | None] | None:
@@ -225,6 +228,15 @@ def _use(r: dict) -> tuple[float, float | None] | None:
             return None
         return x if 0 <= x <= 100 else None
     return None if percent("gpu_util") is None else (percent("gpu_util"), percent("gpu_mem"))
+
+
+def _peak(r: dict) -> tuple[float, None] | None:
+    """The gpu_mem_gb column: the most memory the job had in use on one GPU, in GB."""
+    try:
+        x = float(r.get("gpu_mem_gb") or "nan")
+    except ValueError:
+        return None
+    return (x, None) if 0 <= x <= 100_000 else None
 
 
 def _sane(r: Row) -> bool:
@@ -357,4 +369,7 @@ def prepare(log: RawLog, gpus: int, partition: str | None = None) -> Ready:
                "estimates_from_limits": from_limits, "estimates_from_history": len(fits) - from_limits, "warnings": warnings,
                "hash": sha256(repr([(r.submit, r.start, r.runtime, r.gpus, r.limit) for r in fits]).encode()).hexdigest()[:12]}
     used = {id(record): r.usage for r, record in zip(fits, records) if r.usage}
-    return Ready(records, Log(tuple(r.job for r in records), origin, weeks), has_starts, from_limits < len(fits), quality, used)
+    peaks = {id(record): r.memory[0] for r, record in zip(fits, records) if r.memory}
+    sizes = Counter(r.memory[1] for r in fits if r.memory and r.memory[1])
+    return Ready(records, Log(tuple(r.job for r in records), origin, weeks), has_starts, from_limits < len(fits), quality, used,
+                 peaks, sizes.most_common(1)[0][0] if sizes else None)

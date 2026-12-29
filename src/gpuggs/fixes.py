@@ -13,13 +13,15 @@ from statistics import mean
 from .backtest import Record, window_jobs
 from .engine import simulate
 from .job import Job
+from .sharing import FILL, can_share, replay_shared
 from .smallest import smallest_first
 
 IDLE_AFTER = 2 * 3600        # seconds an idle job may run before it is stopped
 SMALL = 20                   # percent of compute and of memory below which a job may share
+GPU_GB = 80                  # memory of one GPU, assumed when neither the log nor the person says
 IDLE_DRAWS, SHARE_DRAWS = 20, 5
 GROWTH = (.05, .10)
-Usage = tuple[float, float | None]      # average percent of compute and of memory a job used
+Usage = tuple[float, float | None]      # percent of compute and of memory a job used
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +32,7 @@ class Window:
     real: list[float]               # recorded waits of the new ones
     gpus: int
     usage: list[Usage | None]       # one for each job, None where unknown
+    peaks: list[float | None] | None = None     # GB of GPU memory each job needed at most. None when the log has none at all
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,12 +41,16 @@ class Settings:
     share: float = .5               # share of the one-GPU jobs that may share which do
     slower: float = 1.2             # how much longer a job runs when it shares
     patience: float = 24            # hours after which a job goes ahead of the smallest
+    gpu_gb: float | None = None     # memory of one GPU. None takes it from the log, or GPU_GB
+    fill: float = FILL              # part of it that two jobs may use together
 
 
-def window(records: Sequence[Record], begin: float, end: float, gpus: int, usage: dict[int, Usage] | None = None) -> Window:
-    """usage is keyed by id(record)."""
+def window(records: Sequence[Record], begin: float, end: float, gpus: int, usage: dict[int, Usage] | None = None,
+           peaks: dict[int, float] | None = None) -> Window:
+    """usage and peaks are keyed by id(record)."""
     jobs, sources, warm, _ = window_jobs(records, begin, end, gpus)
-    return Window(jobs, warm, [r.wait for r in sources[warm:]], gpus, [(usage or {}).get(id(r)) for r in sources])
+    return Window(jobs, warm, [r.wait for r in sources[warm:]], gpus, [(usage or {}).get(id(r)) for r in sources],
+                  [peaks.get(id(r)) for r in sources] if peaks else None)
 
 
 def stop_idle(w: Window, target: float, rng: Random) -> tuple[list[Job], float]:
@@ -69,13 +76,18 @@ def stop_idle(w: Window, target: float, rng: Random) -> tuple[list[Job], float]:
 
 
 def may_share(w: Window, i: int) -> bool:
-    """One-GPU jobs. With usage data, only the ones known to use little."""
+    """One-GPU jobs. With usage data, only the ones known to use little. Memory is left to fitting() when its peaks are known."""
     if i < w.warm or w.jobs[i].gpus > 1:
         return False
     if not any(w.usage[w.warm:]):
         return True
     use = w.usage[i]
-    return use is not None and use[0] < SMALL and use[1] is not None and use[1] < SMALL
+    return use is not None and use[0] < SMALL and (w.peaks is not None or (use[1] is not None and use[1] < SMALL))
+
+
+def fitting(w: Window, gpu_gb: float, fill: float) -> list[bool]:
+    """With known peaks: the jobs that may share and fit on one GPU with at least one other of them."""
+    return can_share([p if may_share(w, i) else None for i, p in enumerate(w.peaks)], gpu_gb, fill)
 
 
 def share_gpus(w: Window, share: float, slower: float, rng: Random) -> tuple[list[Job], float]:
@@ -88,6 +100,19 @@ def share_gpus(w: Window, share: float, slower: float, rng: Random) -> tuple[lis
         else:
             jobs.append(replace(j, gpus=j.gpus * 2))
     return jobs, added
+
+
+def share_checked(w: Window, settings: Settings, policy: str, rng: Random) -> tuple[list[float], float]:
+    """Share only where peak memory fits. Returns the waits in seconds and the running that sharing adds."""
+    jobs, peaks, added = list(w.jobs), [None] * len(w.jobs), 0.0
+    for i, ok in enumerate(fitting(w, settings.gpu_gb, settings.fill)):
+        if ok and rng.random() < settings.share:
+            j = jobs[i]
+            jobs[i] = replace(j, runtime=j.runtime * settings.slower, estimate=j.estimate and j.estimate * settings.slower)
+            peaks[i] = w.peaks[i]
+            added += j.runtime * (settings.slower - 1)
+    starts = replay_shared(jobs, w.gpus, peaks, settings.gpu_gb, settings.fill, policy)
+    return [s - j.submit for s, j in zip(starts, jobs)], added
 
 
 def growth(gpus: int, share: float) -> int:
@@ -127,7 +152,9 @@ class Fixes:
     """Every fix over every window, one simulation at a time."""
 
     def __init__(self, windows: Sequence[Window], policy: str, settings: Settings, seed: int = 0) -> None:
-        self.windows, self.policy, self.settings, self.seed = windows, policy, settings, seed
+        self.windows, self.policy, self.seed = windows, policy, seed
+        self.settings = settings if settings.gpu_gb else replace(settings, gpu_gb=GPU_GB)
+        self.checked = any(w.peaks is not None for w in windows)        # memory decides who shares
         self.known = any(any(w.usage[w.warm:]) for w in windows)
         self.left_out: dict[str, str] = {}
         self.got: dict[tuple[str, int, int], tuple[tuple[float, float], float]] = {}
@@ -152,7 +179,12 @@ class Fixes:
             self.left_out["idle"] = "No job ran over 2 hours."
         elif self.known or self.settings.won_back > 0:
             draws["idle"] = 1 if self.known else IDLE_DRAWS
-        if not any(may_share(w, i) for w, i in new):
+        self.ones = sum(w.jobs[i].gpus == 1 for w, i in new)
+        self.could = (sum(sum(fitting(w, self.settings.gpu_gb, self.settings.fill)) for w in self.windows if w.peaks is not None)
+                      if self.checked else sum(may_share(w, i) for w, i in new))
+        if self.checked and not self.could:
+            self.left_out["share"] = "No two one-GPU jobs are known to fit on one GPU together."
+        elif not self.could:
             self.left_out["share"] = (f"No one-GPU job is known to use under {SMALL}% of compute and memory."
                                       if self.known else "No job asked for one GPU.")
         elif self.settings.share > 0:
@@ -173,6 +205,9 @@ class Fixes:
             both, self.payers[fix, k] = split_waits(w, got.waits)
             return both, 0.0
         rng, jobs, gpus, policy, extra = Random(f"{self.seed} {fix} {draw} {k}"), w.jobs, w.gpus, self.policy, 0.0
+        if fix == "share" and w.peaks is not None:
+            got, extra = share_checked(w, self.settings, policy, rng)
+            return split_waits(w, got)[0], extra
         if fix == "idle":
             jobs, extra = stop_idle(w, self.settings.won_back, rng)
         elif fix == "share":

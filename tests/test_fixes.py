@@ -111,3 +111,25 @@ def test_same_seed_same_answer_and_draws_differ():
     w = pool(*(job(rng.random() * 100, rng.random() * 12 + .1) for _ in range(150)), gpus=8)
     (_, a), (_, b) = total(w), total(w)
     assert a == b and a["idle"]["draws"] == IDLE_DRAWS and a["idle"]["low"] < a["idle"]["high"]
+
+
+def test_with_peak_memory_only_pairs_that_fit_share():
+    """An 80 GB GPU at 90%. 30 + 40 fits, 40 + 40 does not, and 75 can never share."""
+    def run(*peaks, **settings):
+        w = pool(*(job(0, 1) for _ in peaks))
+        f, out = total(Window(w.jobs, 0, w.real, 1, w.usage, list(peaks)), share=1, slower=1.2, **settings)
+        return f, out.get("share")
+    f, got = run(30, 40)
+    assert f.could == 2 and got["one"] == 0 and got["extra"] == pytest.approx(.4 * HOUR)
+    for peaks in ((40, 40), (75, 10), (30, None)):
+        f, got = run(*peaks)
+        assert f.could == 0 and got is None and "fit" in f.left_out["share"]
+    assert run(40, 40, gpu_gb=100)[0].could == 2 and run(40, 40, fill=1)[0].could == 2
+    f, got = run(30, 40, 75)
+    assert f.could == 2 and f.ones == 3 and got["one"] == pytest.approx(1.2)       # the third waits for both
+
+
+def test_busy_jobs_do_not_share_even_when_memory_fits():
+    w = pool(job(0, 1), job(0, 1), usage=[(90, 10), (5, 90)])
+    f, _ = total(Window(w.jobs, 0, w.real, 1, w.usage, [10, 10]), share=1)
+    assert f.could == 0

@@ -183,6 +183,17 @@ def test_usage_comes_from_columns_or_jobstats_and_missing_is_unknown():
     assert [ready.usage.get(id(r)) for r in ready.records] == [(7, None), None, None]
 
 
+def test_peak_memory_from_a_column_or_jobstats():
+    from test_jobstats import node, pack
+    text = "submit,start,runtime_s,gpus,gpu_mem_gb\n" + "".join(f"0,0,100,1,{x}\n" for x in ("30", "", "-1", "nan", "x"))
+    ready = prepare(read_log(text), 8)
+    assert [ready.peaks.get(id(r)) for r in ready.records] == [30, None, None, None, None] and ready.gpu_gb is None
+    use = {"gpu_utilization": {"0": 7}, "gpu_used_memory": {"0": 30 * 2 ** 30}, "gpu_total_memory": {"0": 80 * 2 ** 30}}
+    text = f"Submit|Start|ElapsedRaw|AllocTRES|AdminComment\n2026-01-01|2026-01-01|100|gres/gpu=1|{pack(node(a=use))}\n"
+    ready = prepare(read_log(text), 8)
+    assert list(ready.peaks.values()) == [30] and ready.gpu_gb == 80
+
+
 def test_start_and_end_stand_in_for_a_missing_run_time():
     jobs, starts = history(days=30)
     plain = csv_text(jobs, starts, columns=("submit", "start", "runtime_s", "gpus", "user")).splitlines()

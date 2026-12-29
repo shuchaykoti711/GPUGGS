@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from bisect import bisect_right
 from collections.abc import Iterator
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from math import inf, isfinite
 
@@ -19,13 +19,14 @@ from .engine import POLICIES
 from .export import export
 from .fixcost import PARTS as PARTS
 from .fixcost import cost
-from .fixes import GROWTH, IDLE_AFTER, SMALL, Fixes, Settings, growth, window
+from .fixes import GPU_GB, GROWTH, IDLE_AFTER, SMALL, Fixes, Settings, growth, window
 from .importer import ImportProblem, RawLog, prepare
 from .job import Job
 from .jobcost import JobCosts
 from .metrics import rounded
 from .reliability import by_size
 from .report import draw, match_table
+from .sharing import FILL
 from .waiting import DELAY, Pool, Sizes, split
 
 DAY = 86400
@@ -62,6 +63,9 @@ LIMITS = (
     "Low use is not always waste.",
     "Sharing is optimistic. It ignores which halves sit on the same GPU, and memory limits.",
 )
+CHECKED = ("Sharing uses each job's own peak memory. Jobs change, so check again before you turn it on. How much two jobs slow each "
+           "other is still a guess.")
+UNCHECKED = "Memory was not checked, so this may be too optimistic."
 CREDIT = (
     'The fixes follow "Plenty of Room in the Middle" (Sheinberg, Gupta, Plazonic, Halverson, Li, arXiv 2610.36329), which measured '
     "one Princeton cluster and suggested them. G-PUGGs is not connected to its authors."
@@ -113,7 +117,8 @@ def read_ask(raw: dict) -> Ask:
     if len({t for t, _ in before}) < len(before):
         raise ImportProblem("The same date is listed twice.")
     settings = Settings(
-        number("won_back", 0, 0.5, 0.03), number("share", 0, 1, 0.5), number("slower", 1, 3, 1.2), number("patience", 1, 10_000, 24)
+        number("won_back", 0, 0.5, 0.03), number("share", 0, 1, 0.5), number("slower", 1, 3, 1.2), number("patience", 1, 10_000, 24),
+        None if raw.get("gpu_gb") is None else number("gpu_gb", 1, 100_000, None), number("fill", 0.1, 1, FILL),
     )
     # A pool told to see true run times is replayed with the estimates a real scheduler would have.
     return Ask(gpus, "fcfs" if policy == "fcfs" else "easy", raw.get("partition"), tuple(sorted(before)), settings)
@@ -176,9 +181,11 @@ class Diagnosis:
         self.waiting = split(ready.records, ask.sizes, self.begin, self.end, self.pool)
         if not sum(self.waiting.jobs):
             raise ImportProblem("No job was submitted after the first one ended, so there is nothing to measure.")
-        self.windows = [window(ready.records, a, b, n, ready.usage) for a, b, n in self._periods()]
+        self.windows = [window(ready.records, a, b, n, ready.usage, ready.peaks) for a, b, n in self._periods()]
         self.windows = [w for w in self.windows if w.real]
-        self.fixes = Fixes(self.windows, ask.policy, ask.settings)
+        self.gb_from = "you" if ask.settings.gpu_gb else "log" if ready.gpu_gb else "guess"
+        settings = replace(ask.settings, gpu_gb=ask.settings.gpu_gb or ready.gpu_gb or GPU_GB)
+        self.fixes = Fixes(self.windows, ask.policy, settings)
         self.jobs = JobCosts(self.windows, ask.policy)
         self.done = 0
 
@@ -395,8 +402,27 @@ class Diagnosis:
             ],
             "left_out": [{"name": NAMES[k], "words": x} for k, x in self.fixes.left_out.items()],
             "assumed": self._assumed(totals),
+            "memory": self.memory() if "share" in totals or self.fixes.checked else None,
             "caution": self._caution() if "share" in totals else None,
         }
+
+    def memory(self) -> dict | None:
+        """How many one-GPU jobs could really share, or that nobody checked. None when no job asked for one GPU."""
+        f, s = self.fixes, self.fixes.settings
+        if not f.ones:
+            return None
+        size = {"checked": f.checked, "ones": f.ones, "could": f.could, "gpu_gb": s.gpu_gb, "fill": s.fill, "from": self.gb_from}
+        if not f.checked:
+            return size | {"words": UNCHECKED}
+        source = {"you": "you entered", "log": "in the log", "guess": "is a guess, so put in your own"}[self.gb_from]
+        have = sum(p is not None and j.gpus == 1 for w in self.windows for p, j in list(zip(w.peaks or [], w.jobs))[w.warm:])
+        words = (f"{f.could:,} of {f.ones:,} one-GPU jobs could really share: "
+                 + (f"they use under {SMALL}% of compute, and " if f.known else "")
+                 + f"their peak memory and another such job's add up to no more than {s.fill * s.gpu_gb:.0f} GB, {s.fill:.0%} of one "
+                 f"GPU's {s.gpu_gb:.0f} GB. " + (f"The {s.gpu_gb:.0f} GB {source}." if self.gb_from != "you" else ""))
+        if have < f.ones:
+            words += f" {f.ones - have:,} have no memory data and are kept apart."
+        return size | {"words": words.strip()}
 
     def _assumed(self, totals: dict) -> list[str]:
         s, out = self.ask.settings, []
@@ -415,9 +441,11 @@ class Diagnosis:
             )
         if "share" in totals:
             x = totals["share"]
-            who = f"one-GPU jobs that use under {SMALL}% of compute and memory" if self.fixes.known else "one-GPU jobs"
+            who = ("one-GPU jobs that could really share" if self.fixes.checked else
+                   f"one-GPU jobs that use under {SMALL}% of compute and memory" if self.fixes.known else "one-GPU jobs")
             out.append(
-                f"Sharing: {s.share:.0%} of {who} share, two to a GPU, and run {s.slower:g}x as long. "
+                f"Sharing: {s.share:.0%} of {who} share, two to a GPU, and run {s.slower:g}x as long"
+                f"{', even when nobody joins them' if self.fixes.checked else ''}. "
                 f"That adds {x['extra'] / 3600:,.0f} hours of running."
             )
         if "small" in totals:
@@ -462,12 +490,12 @@ class Diagnosis:
             "fixes": self.fix(),
             "ranked": ranked,
             "one_job": self.jobs.view() if match and self._replay_helps() else None,
-            "limits": list(LIMITS),
+            "limits": [*LIMITS[:-1], CHECKED if self.fixes.checked else LIMITS[-1]],
             "credit": CREDIT,
             "finished": finished,
             "seed": self.fixes.seed,
             "settings": {"gpus": self.ask.gpus, "policy": self.ask.policy, "partition": self.ask.partition,
-                         "before": [[day(t), n] for t, n in self.ask.before], **asdict(self.ask.settings)},
+                         "before": [[day(t), n] for t, n in self.ask.before], **asdict(self.fixes.settings)},
         }
         return rounded(view)
 
@@ -543,6 +571,7 @@ def blocks(v: dict, name: str) -> list[tuple]:
                ("table", ["Fix", "Waiting", "Cost a month", "What that covers"],
                 [[r["name"], r["drop"], f"${r['month']:,.0f}", r["covers"]] for r in costs["rows"]]),
                ("p", costs["note"]), ("p", f"Next: {costs['next']}")] if costs else []),
+            *([("p", f"Sharing: {fixes['memory']['words']}")] if fixes.get("memory") else []),
             ("ul", [*fixes["assumed"], *(f"{x['name']}: {x['words']}" for x in fixes["left_out"])]),
         ]
         if fixes["caution"]:

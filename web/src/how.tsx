@@ -281,7 +281,7 @@ export const How = () => (
     <h2>Left out</h2>
     <p>
       The model has one pool of identical GPUs. It ignores priorities, fairshare, user limits, node placement and preemption. GPU
-      sharing is modeled only in Which fix, in a simple, optimistic way that ignores memory. It does not forecast demand, and matching past queues does not prove that a purchase will pay off.
+      sharing is modeled only in Which fix. Two jobs share when their peak memory adds up to at most 90% of the GPU, if the log has it. If not, memory is not checked and the result may be too optimistic. It does not forecast demand, and matching past queues does not prove that a purchase will pay off.
     </p>
 
     <h2>Sources</h2>

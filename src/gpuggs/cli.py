@@ -93,7 +93,8 @@ def diagnose(args) -> None:
     except ValueError as problem:
         raise Problem(str(problem)) from None
     ask = {"gpus": args.gpus, "policy": args.policy, "partition": args.partition, "before": before,
-           "won_back": args.won_back, "share": args.share, "slower": args.slower, "patience": args.patience}
+           "won_back": args.won_back, "share": args.share, "slower": args.slower, "patience": args.patience,
+           "gpu_gb": args.gpu_memory, "fill": args.memory_fill}
     try:
         d = Diagnosis(read_log(_read(args.log)), read_ask(ask))
     except ImportProblem as problem:
@@ -131,6 +132,8 @@ def diagnose(args) -> None:
         print(f"  {costs['line']}\n  {costs['note']}".rstrip())
         if trade := next((r["trade"] for r in fixes["rows"] if r["trade"]), ""):
             print(f"  Sharing: {trade}")
+        if fixes.get("memory"):
+            print(f"  Sharing: {fixes['memory']['words']}")
         for r in fixes["rows"]:
             if r.get("pays"):
                 print(f"  {r['name']}: {r['pays']}")
@@ -199,6 +202,10 @@ def main(argv: list[str] | None = None) -> int:
                    help="one-GPU jobs that would share a GPU (default: 0.5)")
     d.add_argument("--slower", type=float, default=1.2, metavar="TIMES",
                    help="how much longer a job runs when it shares (default: 1.2)")
+    d.add_argument("--gpu-memory", type=float, metavar="GB",
+                   help="memory of one GPU, to check that two jobs fit (default: from the log, or 80)")
+    d.add_argument("--memory-fill", type=float, default=.9, metavar="SHARE",
+                   help="part of it that two jobs may use together, at their peaks (default: 0.9)")
     d.add_argument("--patience", type=float, default=24, metavar="HOURS",
                    help="with smallest jobs first, how long a job waits before it goes ahead (default: 24)")
     d.add_argument("--enough", type=float, default=ENOUGH, metavar="SHARE",
