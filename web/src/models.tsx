@@ -16,7 +16,12 @@ const dollars = (x: number) => `${x < 0 ? '-' : ''}$${Math.abs(x).toLocaleString
 const amount = (x: number, unit: string) =>
   unit === '$' ? dollars(x) : unit === '$/kWh' ? `${dollars(x)} / kWh` : unit === 'x' ? `${plain(x)}x` : unit === 'share' ? `${(x * 100).toFixed(1)}%` : `${plain(x)} ${unit}`
 
-const linked = () => location.hash.slice(1).split('/')[1] ?? ''
+// Kept for this tab, so visiting a pool and coming back does not lose the numbers.
+const KEPT = 'gpuggs-models'
+const kept = () => { try { return sessionStorage.getItem(KEPT) ?? '' } catch { return '' } }
+const keep = (text: string) => { try { sessionStorage.setItem(KEPT, text) } catch { /* storage is blocked */ } }
+
+const linked = () => location.hash.slice(1).split('/')[1] || kept()
 function read(): { inputs: ChoiceInputs; damaged: boolean } {
   const text = linked()
   if (!text) return { inputs: PAPER, damaged: false }
@@ -257,8 +262,10 @@ export function ModelsPage({ engine }: { engine: Engine }) {
   // The address always holds every input, so reloading or sharing it gives the same page.
   useEffect(() => {
     setCopied('')
+    const text = inputs === PAPER ? '' : toLink(inputs)
+    keep(text)
     const timer = setTimeout(() => {
-      if (/^#models(\/|$)/.test(location.hash)) history.replaceState(null, '', inputs === PAPER ? '#models' : `#models/${toLink(inputs)}`)
+      if (/^#models(\/|$)/.test(location.hash)) history.replaceState(null, '', text ? `#models/${text}` : '#models')
     }, 150)
     return () => clearTimeout(timer)
   }, [inputs])
