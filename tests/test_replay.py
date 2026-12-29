@@ -57,16 +57,25 @@ def test_jobs_leave_the_line_before_they_start_in_the_cloud():
 
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda p: p.stem)
 def test_shipped_examples_match_the_engine(path):
-    shipped = json.loads(path.read_text())
-    s = Study(parse(shipped["scenario"]))
+    """Examples made from a job log ship that log next to their results."""
+    shipped, log = json.loads(path.read_text()), path.with_suffix(".csv")
+    assert log.exists() == (shipped["scenario"]["workload"]["kind"] == "import")
+
+    def opened():
+        session = Session()
+        if log.exists():
+            assert json.loads(session.read_log(log.read_text()))["error"] is None
+        assert json.loads(session.set_scenario(json.dumps(shipped["scenario"])))["error"] is None
+        return session
+
+    s = opened().study
     rows = {(json.dumps(p), m, r): x for p, m, r, x in shipped["results"][0]}
     for physics, demand in s._cells(None):
         s.outcome(physics, demand, 0)
     assert all(rows[json.dumps(p), m, r] == x for p, m, r, x in dump(s))
-    session = Session()
-    session.set_scenario(json.dumps(shipped["scenario"]))
+    session = opened()
     session.merge(json.dumps(shipped["results"]))
-    again = view(session.study, SYNTHETIC)
+    again = view(session.study, session.checked if log.exists() else SYNTHETIC)
     assert {**again, "simulations": 0} == {**shipped["view"], "simulations": 0} and again["settled"]
 
 
