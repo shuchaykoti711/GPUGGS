@@ -120,6 +120,7 @@ export function Home({ store }: { store: Pools }) {
           </ul>
         </section>
       )}
+      {first && <HowShort />}
       <section aria-labelledby="data-title">
         <h2 id="data-title">Your data</h2>
         <p className="note">
@@ -136,7 +137,7 @@ export function Home({ store }: { store: Pools }) {
         </div>
         {message && <p className={message.bad ? 'problem' : ''} role={message.bad ? 'alert' : 'status'}>{message.text}</p>}
       </section>
-      {first && <HowShort />}
+      {!first && <HowShort />}
     </main>
   )
 }
