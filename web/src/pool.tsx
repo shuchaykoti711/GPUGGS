@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { assignColors, complete, demandTitle, download, gridIndex, hours, money, rate, readScenario, when } from './format'
+import { assignColors, complete, demandTitle, download, gridIndex, hours, money, rate, readScenario, short, when } from './format'
 import { WorkloadSource } from './importer'
 import { Inputs } from './inputs'
 import { headline, type Pool, type Pools, type Run } from './pools'
@@ -138,6 +138,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
   const colorsBefore = useRef<Record<string, number>>({})
   const colors = useMemo(() => (colorsBefore.current = assignColors(colorsBefore.current, view.options)), [view.options])
   const dollars = view.advice !== 'none' || explore
+  const name = (id: string | null) => (id ? short(id, view.options.find((o) => o.id === id)!.kind) : 'None')
   const old = engine.stale && !engine.invalid
   const best = s.options.find((o) => o.id === s.cells[k].best)
   return (
@@ -180,7 +181,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
                 <tbody>{view.prices[k].map((x) => (
                   <tr key={x.what + x.price}>
                     <th scope="row">{x.what} {x.price}{x.now && <small className="never">Now</small>}</th>
-                    {x.best.map((b, i) => <td key={i}>{b === view.scenarios[i].cells[k].best ? b ?? 'None' : <b>{b ?? 'None'}</b>}</td>)}
+                    {x.best.map((b, i) => <td key={i}>{b === view.scenarios[i].cells[k].best ? name(b) : <b>{name(b)}</b>}</td>)}
                   </tr>
                 ))}</tbody>
               </table>

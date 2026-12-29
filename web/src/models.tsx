@@ -141,17 +141,17 @@ function Measures({ result }: { result: ChoiceResult }) {
     <div className="scroll">
       <table className="data">
         <thead><tr>
-          <th scope="col">Model and machine</th><th scope="col">Per task</th><th scope="col">Per machine-hour</th><th scope="col">Per MJ</th>
-          {ranges && <th scope="col">Published range per MJ</th>}<th scope="col">Tasks a day</th><th scope="col">If tasks could be split</th>
+          <th scope="col">Model and machine</th><th scope="col">Tasks a day</th><th scope="col">If tasks could be split</th><th scope="col">Per task</th><th scope="col">Per machine-hour</th><th scope="col">Per MJ</th>
+          {ranges && <th scope="col">Published range per MJ</th>}
         </tr></thead>
         <tbody>
           {models.map((m, j) => (
             <tr key={m.label}>
               <th scope="row"><span className="swatch" style={{ background: color(j) }} />{m.label}{m.never && <small className="never">Never the best pick</small>}</th>
+              <td>{m.whole ? <b>{count(m.whole)}</b> : 0}</td>
+              <td className="theory">{exactly(m.tasks)}</td>
               {cell('task', j)}{cell('hour', j)}{cell('mj', j)}
               {ranges && <td>{m.range ? `$${m.range[0].toFixed(1)} to $${m.range[1].toFixed(1)}` : ''}</td>}
-              <td>{m.whole ? <b>{count(m.whole)}</b> : 0}</td>
-              <td className="theory">{plain(m.tasks)}</td>
             </tr>
           ))}
         </tbody>
