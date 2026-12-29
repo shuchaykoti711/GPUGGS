@@ -12,7 +12,21 @@ const ALL = [
 ]
 export const storyOf = (id: string) => ALL.find((x) => x.id === id) ?? null
 
-export function ExampleList({ store }: { store: Pools }) {
+/** Published models under one tight limit. Their results ship with the app. */
+export const MODEL_STORIES = [
+  { id: 'energy', name: 'Power runs short', kind: 'AI models', story: '1,000 tasks a day, and 200 MJ of energy to do them with. The biggest model cannot do them all.' },
+  { id: 'spending', name: 'Money runs short', kind: 'AI models', story: '1,000 tasks a day on $500. No model on the list is cheap enough to finish them.' },
+]
+const ModelRows = () => MODEL_STORIES.map((x) => (
+  <li key={x.id}>
+    <span><b>{x.name}</b><small>{x.kind}</small></span>
+    <p>{x.story}</p>
+    <a className="button" href={`#models/${x.id}`} aria-label={`Open ${x.name}`}>Open</a>
+  </li>
+))
+
+/** Pools to watch, then model comparisons. only limits it to one pool. */
+export function ExampleList({ store, only }: { store: Pools; only?: string }) {
   const [opening, setOpening] = useState<string | null>(null)
   const [problem, setProblem] = useState('')
   const open = async (id: string) => {
@@ -21,13 +35,14 @@ export function ExampleList({ store }: { store: Pools }) {
   }
   return <>
     <ul className="examples">
-      {ALL.map((x) => (
+      {ALL.filter((x) => !only || x.id === only).map((x) => (
         <li key={x.id}>
           <span><b>{x.name}</b><small>{x.gpus} GPUs</small></span>
           <p>{x.story}</p>
           <button disabled={opening !== null} aria-label={`Watch ${x.name}`} onClick={() => void open(x.id)}>{opening === x.id ? 'Opening' : 'Watch'}</button>
         </li>
       ))}
+      <ModelRows />
     </ul>
     {problem && <p className="problem" role="alert">{problem}</p>}
   </>
@@ -38,7 +53,8 @@ export const ExamplesPage = ({ store }: { store: Pools }) => (
     <h1>Examples</h1>
     <p>
       A GPU is the chip that trains AI models and renders film. Teams often share a few, so jobs wait in line. Each example is a
-      made-up team. Press Watch to see a week of its line, next to the same week after the best fix.
+      made-up team. Press Watch to see a week of its line, next to the same week after the best fix. The last two compare AI
+      models instead, using published results.
     </p>
     <ExampleList store={store} />
     <p><a href="#new">Add your own GPUs</a> when you are ready. You can also change any number inside an example.</p>

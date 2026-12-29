@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { blank, fromLink, isPublished, MOST, PAPER, PAPER_RESULT, toLink, type Change, type ChoiceInputs, type ChoiceResult, type Imported, type Limit, type ModelInput } from './choice'
+import { blank, EXAMPLES, fromLink, isPublished, MOST, PAPER, PAPER_RESULT, toLink, type Change, type ChoiceInputs, type ChoiceResult, type Imported, type Limit, type ModelInput } from './choice'
 import { count, percent } from './format'
 import { NumberField } from './inputs'
 import type { Engine } from './useEngine'
@@ -19,7 +19,7 @@ const amount = (x: number, unit: string) =>
 
 interface Shown { of: ChoiceInputs; result: ChoiceResult | null; problem: string }
 /** Results already worked out, by their inputs. */
-const answers = new Map<string, Omit<Shown, 'of'>>()
+const answers = new Map<string, Omit<Shown, 'of'>>(EXAMPLES.map((x) => [JSON.stringify(x.inputs), { result: x.result, problem: '' }]))
 
 // Kept for this tab, so visiting a pool and coming back does not lose the numbers.
 const KEPT = 'gpuggs-models'
@@ -30,6 +30,8 @@ const linked = () => location.hash.slice(1).split('/')[1] || kept()
 function read(): { inputs: ChoiceInputs; damaged: boolean } {
   const text = linked()
   if (!text) return { inputs: PAPER, damaged: false }
+  const ready = EXAMPLES.find((x) => x.id === text)
+  if (ready) return { inputs: ready.inputs, damaged: false }
   try { return { inputs: fromLink(text), damaged: false } } catch { return { inputs: PAPER, damaged: true } }
 }
 
@@ -253,7 +255,8 @@ export function ModelsPage({ engine }: { engine: Engine }) {
   const { ask, status, failure } = engine
   const example = inputs.models === PAPER.models
   // Which inputs a result belongs to is kept with it, so an old one can never pass for the current one.
-  const { of, result, problem } = inputs === PAPER ? { of: PAPER, result: PAPER_RESULT, problem: '' } : shown
+  const known = inputs === PAPER ? { result: PAPER_RESULT, problem: '' } : answers.get(JSON.stringify(inputs))
+  const { of, result, problem } = known ? { of: inputs, ...known } : shown
   const working = of !== inputs && status !== 'failed'
 
   useEffect(() => {
@@ -279,9 +282,9 @@ export function ModelsPage({ engine }: { engine: Engine }) {
 
   useEffect(() => {
     if (inputs === PAPER) return setShown({ of: PAPER, result: PAPER_RESULT, problem: '' })
-    if (status !== 'ready') return
     const text = JSON.stringify(inputs), before = answers.get(text)
     if (before) return setShown({ of: inputs, ...before })
+    if (status !== 'ready') return
     let live = true
     // Waiting this long skips the steps of a drag or a typed number. The worker drops any that still pile up.
     const timer = setTimeout(() => void ask('choose', text).then((reply) => {
@@ -343,6 +346,8 @@ export function ModelsPage({ engine }: { engine: Engine }) {
             : <Optional key={key} label={label} unit={unit} value={inputs.limits[key]} help={key === 'energy' && inputs.limits.energy !== null ? `${plain(inputs.limits.energy / KWH)} kWh` : undefined}
                 onChange={(x) => set({ limits: { ...inputs.limits, [key]: x } })} />)}
         </div>
+        <details className="advanced">
+        <summary>Advanced settings</summary>
         <div className="knobs">
           <Slider label="Value of a success" shown={`${inputs.scale.toFixed(2)}x`} value={inputs.scale} max={3} step={.05} help="1 is expert time at the median wage." onChange={(scale) => set({ scale })} />
           <Slider label="Review cost per task" shown={dollars(inputs.review)} value={inputs.review} max={100} step={1} help="Checking each result by hand. The paper leaves this out." onChange={(x) => set({ review: x })} />
@@ -355,6 +360,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
               : <small>Cloud prices already include power.</small>}
           </div>
         </div>
+        </details>
       </Section>
 
       {result && <div className={`choice${working ? ' working' : ''}`}>
