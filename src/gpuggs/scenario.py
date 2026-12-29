@@ -279,7 +279,9 @@ def parse(data: dict) -> Scenario:
     f.text("prices_as_of")
     work = f.part("workload")
     workload = _workload(work, gpus)
-    partition = work.text("partition") if workload is None and work.data.get("partition") is not None else None
+    partition = work.data.get("partition") if workload is None else None
+    if partition:           # an empty name is a real one: some logs leave it out
+        partition = work.text("partition")
     try:
         json.dumps(data, allow_nan=False)
     except ValueError:

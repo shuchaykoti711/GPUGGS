@@ -107,6 +107,17 @@ def test_import_choose_and_grade():
     assert finish(s, 2) == 0
 
 
+
+def test_a_partition_without_a_name_can_be_chosen():
+    jobs, starts = history()
+    other = slurm(jobs[:50], starts[:50], "cpu").split("\n", 1)[1]
+    s = Session()
+    s.read_log(slurm(jobs, starts, "") + other)
+    assert json.loads(s.set_scenario(imported(workload={"kind": "import", "partition": ""})))["error"] is None
+    finish(s, 2)
+    assert json.loads(s.view())["quality"]["rows_kept"] == len(jobs)
+    assert "partition" in json.loads(s.set_scenario(imported(workload={"kind": "import", "partition": 5})))["error"]
+
 def test_short_or_unchecked_logs_give_no_dollar_advice():
     s = Session()
     s.read_log(csv_text(*history(days=20)))
