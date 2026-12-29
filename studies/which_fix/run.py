@@ -1,6 +1,6 @@
 """Which fix shortens the queue most? The method is in plan.md.
 
-    python studies/which_fix/run.py         # about 5 minutes on 8 cores, after the Helios download
+    python studies/which_fix/run.py         # about 6 minutes on 8 cores, after the Helios download
 
 Writes results/windows.csv, results/summary.json and research.json.
 """
