@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import example from '../src/generated/example.json'
-import { assignColors, busy, demandName, gridIndex, money, readScenario, short, tooBusy } from '../src/format'
+import { assignColors, busy, demandName, gridIndex, money, movedTo, readScenario, short, tooBusy } from '../src/format'
 import type { View } from '../src/types'
 
 const view = example.view as unknown as View
@@ -31,4 +31,11 @@ test('another cutoff changes the words, not the levels at 100%', () => {
   expect([busy(0.899, 0.9), busy(0.95, 0.9), busy(0.996, 0.9), busy(0.949)]).toEqual(['under 90%', '95%', 'under 100%', 'under 95%'])
   expect(tooBusy({ level: 'tight', kind: 'keep', load: 0.92 }, 0.9)).toBe('Past your 90% cutoff')
   expect(tooBusy({ level: 'over', kind: 'keep', load: 1.1 }, 0.9)).toContain('exceeds capacity')
+})
+
+test('only the address the app has left says it moved', () => {
+  const site = 'https://gpuggs.pages.dev/'
+  expect(movedTo('shuchaykoti711.github.io', site)).toBe(site)
+  for (const here of ['gpuggs.pages.dev', 'abc123.gpuggs.pages.dev', 'localhost', '127.0.0.1', '', 'gpu.example.edu']) expect(movedTo(here, site)).toBeNull()
+  expect(movedTo('someone.github.io', 'https://someone.github.io/fork/')).toBeNull()
 })

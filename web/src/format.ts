@@ -73,6 +73,12 @@ export function download(name: string, type: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
 }
 
+/** Where the app lives now, when this copy is served from an address it has left. Local copies and previews are not old. */
+export function movedTo(here: string, site: string): string | null {
+  const home = new URL(site).hostname
+  return here === home || here.endsWith(`.${home}`) || /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(here) || !here.endsWith('.github.io') ? null : site
+}
+
 /** Before reading a chosen file into memory. */
 export function smallEnough(file: File, most = 30) {
   if (file.size > most * 1e6) throw new Error(`This file is over ${most} MB, too large to be one of ours.`)

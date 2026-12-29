@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ExamplesPage, storyOf } from './examples'
+import { movedTo } from './format'
 import { Home, NewPool } from './home'
 import { How, SOURCE } from './how'
 import { ModelsPage } from './models'
@@ -83,6 +84,8 @@ function useSession(store: Pools, engine: Engine, id: string | null, demand: str
   return { open: opened === id, chooseLog, reuseLog }
 }
 
+const moved = movedTo(location.hostname, import.meta.env.VITE_SITE_URL as string)
+
 export function App() {
   const place = usePlace()
   const store = usePools()
@@ -119,6 +122,10 @@ export function App() {
         <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Source on GitHub</a>
       </nav>
       <div className="page">
+        {moved && <p className="notice moved">
+          G-PUGGs has a new address: <a href={`${moved}${location.hash.startsWith('#models/') ? location.hash : ''}`}>{new URL(moved).host}</a>. Your pools are saved
+          at this address and do not move by themselves. Use Back up on <a href="#">All pools</a>, then Restore there.
+        </p>}
         {store.trouble && <p className="notice bad trouble" role="alert">{store.trouble}</p>}
         {place.page === 'how' && <How />}
         {place.page === 'models' && <ModelsPage engine={engine} />}
