@@ -70,12 +70,13 @@ The usage guide has a [table of what is and is not modeled](docs/usage.md#what-i
 
 ## Run it yourself
 
-You need Python 3.10 or newer. The app also needs Node 22 or newer.
+You need Python 3.10 or newer. The app also needs Node 22 or newer. Check with `python3 --version` first, because the Python that comes with a Mac is 3.9. If yours is older, install a newer one and use its name below, such as `python3.13`.
 
     git clone https://github.com/shuchaykoti711/GPUGGS
     cd GPUGGS
     python3 -m venv .venv
     source .venv/bin/activate
+    pip install --upgrade pip
     pip install -e '.[dev]'
     gpuggs diagnose web/src/generated/examples/example-line.csv --gpus 16 --policy fcfs
 
