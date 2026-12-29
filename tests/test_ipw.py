@@ -45,6 +45,40 @@ def test_timeouts_count_as_failures_and_both_rates_are_shown():
     assert said(got, "Success rate is 60.0%. IPW reports 75.0%") and said(got, "Only 40 tasks")
 
 
+@pytest.mark.parametrize("totals", [{"gpu_energy_joules": 0.0, "cpu_energy_joules": 0.0}, {"gpu_energy_joules": 0},
+                                    {"cpu_energy_joules": 0.0}])
+def test_a_reading_of_zero_joules_is_a_failed_meter(totals):
+    got = read_summary(edited("run", **totals))
+    assert got["row"]["energy_kj"] is None and said(got, "a meter failed")
+
+
+def test_one_task_with_zero_joules_spoils_the_total():
+    data = json.loads(text("run"))
+    data["statistics"]["cpu_energy_joules"]["min"] = 0.0
+    assert read_summary(json.dumps(data))["row"]["energy_kj"] is None
+
+
+@pytest.mark.parametrize("key, field, words", [("gpu_energy_joules", "energy_kj", "Energy is missing"),
+                                               ("cpu_energy_joules", "energy_kj", "CPU energy is missing"),
+                                               ("cost_usd", "cost", "Cost is missing"),
+                                               ("wall_clock_s", "seconds", "Machine time is missing")])
+@pytest.mark.parametrize("how", ["null", "absent"])
+def test_missing_is_blank_with_a_reason_and_never_zero(key, field, words, how):
+    data = json.loads(text("run"))
+    data["totals"][key] = None
+    if how == "absent":
+        del data["totals"][key]
+    got = read_summary(json.dumps(data))
+    assert got["row"][field] is None and said(got, words)
+
+
+def test_zero_cost_and_zero_time_are_left_for_the_person():
+    free = read_summary(edited("run", cost_usd=0.0))
+    assert free["row"]["cost"] is None and said(free, "Enter 0 if it was free")
+    instant = read_summary(edited("run", wall_clock_s=0))
+    assert instant["row"]["seconds"] is None and said(instant, "Machine time is missing")
+
+
 def test_overlapping_tasks_leave_time_and_energy_blank():
     got = read_summary(text("run-overlapping"))
     assert got["row"]["seconds"] is None and got["row"]["energy_kj"] is None

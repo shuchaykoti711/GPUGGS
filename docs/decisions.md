@@ -95,6 +95,7 @@ Readings chosen where the spec left room, newest section last.
 - The answer line names the nearest limit that changes it. A limit with room to spare matters when it shrinks, a used-up one when it grows.
 - IPW's exporter adds up energy and cost over the tasks that have them, so a total can cover only some tasks. Dividing the total by the average it also writes gives the count. When tasks are missing, the field is left blank with a note.
 - IPW measures each task's energy as the whole device's meter between the task's start and end. When tasks overlap, energy is counted more than once, as time is. So the importer leaves energy blank when tasks overlapped, or when the file does not say, and nothing is recommended on energy until a corrected figure is entered. `ipw bench` totals for the whole run do not have this problem and are used.
+- A reading of 0 joules, for the run or for any one task, is treated as a failed meter and energy is left blank. A cost of $0 is left blank too, because it usually means the model had no price. The first version took both at face value, which made such a model look free to run.
 - When a file has GPU energy but no CPU energy, energy is left blank, and the GPU figure is given in the note.
 - The files in `tests/ipw` came from IPW's own exporter at commit 4f2a441. Its package loads every client, so `make.py` loads only the two files it needs. `profile.json` was typed from the keys in their source.
 - The $50 an hour for typed-in models is a placeholder, and the page says to replace it.
