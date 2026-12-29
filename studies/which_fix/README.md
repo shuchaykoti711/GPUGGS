@@ -54,6 +54,26 @@ Part of this is expected: more small jobs means more to share. The useful part i
 
 So at 1.2x the line sits near 2% of GPU time. At 1.5x it is between 2 and 10%, and at 1.8x it is above 10%. With 25% or 50% of jobs sharing, the line is in about the same place and the changes are smaller. All settings are in `results/summary.json`.
 
+## Smallest jobs first
+
+Same 100 periods, against today's rule: order of arrival with backfill. Size is the expected run time x GPUs, with run times guessed from each user's earlier jobs. Jobs that need a quarter of the pool or more count as big.
+
+| Rule | Total waiting | 95% range | Typical period | Made worse | Big jobs wait | Longest wait |
+| --- | --- | --- | --- | --- | --- | --- |
+| Smallest first, 24 h limit | 14% less | 0 to 26% | 7% less | 28 | 90% more | 180 h |
+| Smallest first, no limit | 19% less | 8 to 29% | 10% less | 24 | 107% more | 481 h |
+| Shortest first, 24 h limit | 10% less | 6% more to 22% less | 3% less | 32 | 77% more | 180 h |
+| Only reorder the backfill, smallest first | 2% less | 1 to 3% | no change | 20 | no change | 157 h |
+| Smallest first, 24 h limit, true run times | 37% less | 29 to 44% | 28% less | 9 | 20% more | 157 h |
+
+**Big jobs pay for it.** Waiting falls overall because many small jobs start sooner, and the biggest ones wait almost twice as long. The range for big jobs with the 24 hour limit is 38 to 152% more. Today the longest wait is 157 hours.
+
+The 24 hour limit cuts the longest wait from 481 hours to 180, but it does not promise a start after 24 hours. A job past the limit goes first in line, and still needs enough free GPUs.
+
+The last row is a ceiling, since nobody knows true run times beforehand. True run times alone, in order of arrival, give 7% less (Perfect time limits, above). So better guesses and a better order are worth more together than apart.
+
+The rule comes from Carastan-Santos et al., CCGrid 2019 ([HAL](https://hal.science/hal-02237895)), who tested it on other clusters. Only summaries of that paper were read here, not the full text.
+
 ## Limits
 
 - These periods were picked because the replay already comes within 2x of what happened, and because they were busy. The other 151 are not described here.
@@ -64,9 +84,12 @@ So at 1.2x the line sits near 2% of GPU time. At 1.5x it is between 2 and 10%, a
 - Only 6 periods are above 30%, and at 1.5x and 1.8x their range covers almost anything.
 - "Made worse" counts any increase. At 1.2x with 75% sharing, waiting rose by more than 1% in 28 of the 38, and by more than 5% in 17.
 - Priorities, user limits and node placement are not modeled. One company, 2020.
+- With smallest jobs first, people could split jobs or ask for less time to move up. That is not modeled.
 
 ## Repeat it
 
     python studies/which_fix/run.py
 
-About 6 minutes on 8 cores, after the 36 MB Helios download (CC BY 4.0). Two runs gave the same numbers. Every period is in `results/windows.csv`. Ranges come from drawing whole pools again 2,000 times.
+    python studies/which_fix/orders.py
+
+The second is for smallest jobs first, and takes about half a minute. The first takes about 6 minutes on 8 cores, after the 36 MB Helios download (CC BY 4.0). Two runs gave the same numbers. Every period is in `results/windows.csv`. Ranges come from drawing whole pools again 2,000 times.
