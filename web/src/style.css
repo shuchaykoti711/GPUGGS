@@ -433,6 +433,7 @@ main.method { padding: 32px 32px 96px; font-size: 17px; line-height: 1.6; }
   .home > [aria-labelledby='data-title'] > :not(.note) { grid-column: 1 / -1; }
   .how .sources { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .examples li { grid-template-columns: minmax(0, 340px) minmax(0, 1fr) auto; }
+  .home > [aria-labelledby='tools-title'] .examples li { grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto; }
   .new { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .method section { columns: 2; column-gap: 64px; }
   .method section > h2 { column-span: all; }
