@@ -35,13 +35,39 @@ function Schedules() {
   )
 }
 
+const Out = ({ to, children }: { to: string; children: string }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>
+/** Checked against each paper and repository on 28 December 2026. */
+export const Sources = () => (
+  <ol className="sources">
+    <li>
+      <b>Joules-to-GDP.</b> Zeinali, Saad-Falcon, Narayan, Abbasi, Hartley, Hennessy, Ré and Mirhoseini, 2026. The AI models page opens on
+      its Table 23 and uses its net value per task. <Out to="https://arxiv.org/abs/2610.30858v2">arXiv 2610.30858</Out>
+    </li>
+    <li>
+      <b>Intelligence per Watt.</b> Saad-Falcon, Narayan and others, 2025, with code from Hazy Research at Stanford. Its result
+      files can be loaded as your own measurements. <Out to="https://arxiv.org/abs/2511.07885">arXiv 2511.07885</Out>,{' '}
+      <Out to="https://github.com/HazyResearch/intelligence-per-watt">code</Out>
+    </li>
+    <li>
+      <b>Helios traces.</b> Hu, Sun, Yan, Wen and Zhang, SC 2021. Real job records from SenseTime's GPU clusters, used to check the queue
+      model. <Out to="https://doi.org/10.1145/3458817.3476223">Paper</Out>, <Out to="https://github.com/S-Lab-System-Group/HeliosData">data, CC BY 4.0</Out>
+    </li>
+    <li>
+      <b>EASY backfill.</b> Lifka, The ANL/IBM SP scheduling system, 1995. The queue rule used here.{' '}
+      <Out to="https://doi.org/10.1007/3-540-60153-8_35">Paper</Out>
+    </li>
+  </ol>
+)
+const Apart = () => <p className="note">G-PUGGs is a separate project. None of these authors made, reviewed or endorsed it.</p>
+
 /** The short version, under the opening sentence. */
 export const HowShort = () => (
   <section className="how" aria-labelledby="how-title">
     <div>
       <h2 id="how-title">How it works</h2>
+      <h3>GPU Planning</h3>
       <p>
-        G-PUGGs is a discrete-event simulator. Its clock jumps from one job arrival or finish to the next. At each stop, finished
+        This is a discrete-event simulator. Its clock jumps from one job arrival or finish to the next. At each stop, finished
         jobs give back their GPUs, new jobs join the queue, and the scheduler starts what fits. A job takes all its GPUs at once
         and keeps them until it ends.
       </p>
@@ -53,9 +79,20 @@ export const HowShort = () => (
         Pricing comes last. Hours saved are multiplied by the dollar value you set, then the monthly cost of the option is
         subtracted.
       </p>
-      <p><a href="#how">Read the full method</a></p>
+      <h3>AI Model Economics</h3>
+      <p>
+        Each model has a value per task: what the finished work is worth, times how often it succeeds, minus running, review and
+        failure costs. The solver then finds the split of tasks between models that is worth the most under your limits on tasks,
+        energy, money and machine time.
+      </p>
+      <p><a className="button big" href="#how">Read the full method</a></p>
     </div>
     <Schedules />
+    <div className="cited">
+      <h3>Sources</h3>
+      <Sources />
+      <Apart />
+    </div>
   </section>
 )
 
@@ -64,7 +101,7 @@ export const How = () => (
   <main className="method">
     <h1>How it works</h1>
     <p>
-      The queue engine is about 220 lines of Python with no dependencies. Your browser runs it through Pyodide, so a job log is read
+      The queue engine is about 320 lines of Python with no dependencies. Your browser runs it through Pyodide, so a job log is read
       and simulated on your own machine.
     </p>
 
@@ -106,6 +143,11 @@ export const How = () => (
       Buying adds GPUs to the pool. Renting sends a job to the cloud once it has waited past your limit, and it starts there 10
       minutes later by default. Faster code divides the run time of the jobs it reaches. Everything else in the run stays the same.
     </p>
+    <p>
+      Cloud GPUs are unlimited and as fast as yours unless you say otherwise under Advanced settings. With a limit, a job that
+      cannot get cloud GPUs stays in line and takes whichever comes free first. The speedup is a number you type, or total run time
+      before divided by total run time after, from jobs you timed.
+    </p>
 
     <h2>Money</h2>
     <p>Turnaround is wait plus run time. For an option x compared with today's pool:</p>
@@ -119,7 +161,7 @@ export const How = () => (
     <h2>Picking a winner</h2>
     <p>
       The best option has the highest average net benefit. An option that leaves the GPUs 95% busy or more is
-      never recommended. That cutoff is a chosen safety margin. If your current pool is past it, options are ranked by total
+      never recommended. That cutoff is a chosen safety margin, and you can change it. If your current pool is 95% busy or more, options are ranked by total
       cost, because its own wait is no steady baseline.
     </p>
     <table className="levels">
@@ -132,7 +174,7 @@ export const How = () => (
     </table>
     <p>
       The safest option is chosen by regret. For each demand level, regret is the gap to the best option there. The safest one
-      has the smallest worst gap.
+      has the smallest worst gap. Demand levels are what-ifs. They have no odds attached and are never averaged.
     </p>
 
     <h2>Checking it against real queues</h2>
@@ -143,23 +185,36 @@ export const How = () => (
       needs twelve if it has no time limits, because the first four go to building estimates.
     </p>
     <p>
+      Both averages cover the same jobs. A job bigger than the pool cannot be replayed, so it is left out of both and counted.
+    </p>
+    <p>
       The same replay was run on 251 windows from Helios, a public trace of GPU clusters. With estimates built from each user's
       history, the typical miss was 1.29x, and 68% of windows were within 2x. The worst window was off by 328x.
     </p>
 
     <h2>Comparing AI models</h2>
     <p>
-      The <a href="#models">AI models page</a> does not simulate a queue. Each model has a net value per task: the value of the work
-      minus running, review and failure costs. The best mix under your limits is always at a corner, where as many limits are met
-      exactly as models are used. The solver checks every corner with exact fractions, then searches for the best split in whole
-      tasks.
+      The <a href="#models">AI models page</a> does not simulate a queue. Each model has a net value per task:
+    </p>
+    <p className="formula">success rate × value − running cost − review − failure rate × cost of a failure</p>
+    <p>
+      The built-in rows skip that step and use the values the paper reports. The best mix under your limits is always at a corner, where as many limits are met
+      exactly as models are used. The solver finds that corner with exact fractions, then searches for the best split in whole
+      tasks. If it stops before proving the answer, the page says so.
+    </p>
+    <p>
+      Dollar values are expert hours times a wage on benchmark tasks. They are not income or profit.
     </p>
 
     <h2>Left out</h2>
     <p>
-      The model has one pool of identical GPUs. It ignores priorities, node placement, preemption and GPU sharing. Cloud GPUs are
-      always available in it and run jobs at the same speed as yours.
+      The model has one pool of identical GPUs. It ignores priorities, node placement, preemption and GPU sharing. It does
+      not forecast demand, and matching past queues does not prove that a purchase will pay off.
     </p>
+
+    <h2>Sources</h2>
+    <Sources />
+    <Apart />
     <p>
       The code, tests and the Helios study are open. <a href={SOURCE} target="_blank" rel="noreferrer">Source on GitHub</a>
     </p>

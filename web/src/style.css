@@ -232,12 +232,18 @@ a.button { display: inline-block; text-decoration: none; }
 .how { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 72px; align-items: start; margin: 48px 0 0; border-top: 1px solid var(--line); padding-top: 40px; }
 .how h2 { font-size: 36px; }
 .how p { margin-top: 14px; max-width: 62ch; }
-.how a, .method a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.how a:not(.button), .method a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
 .schedules { margin: 0; display: grid; gap: 14px; }
 .schedules p { margin: 0 0 6px; font-weight: 600; font-size: 14px; }
 .schedules svg { display: block; width: 100%; max-width: 440px; font-size: 13px; font-weight: 700; }
 .schedules .tick { fill: var(--ink-2); font-weight: 400; font-size: 12px; }
 figcaption { color: var(--ink-2); font-size: 14px; max-width: 62ch; }
+.how h3 { font-size: 24px; margin: 22px 0 0; }
+.how .cited { grid-column: 1 / -1; border-top: 1px solid var(--line); }
+.how .cited .note { margin-top: 14px; }
+.sources { margin: 14px 0 0; padding-left: 24px; display: grid; gap: 12px 40px; }
+.sources li::marker { color: var(--accent); font-weight: 600; }
+.how .sources { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
 main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-size: 17px; line-height: 1.6; }
 .method h1 { font-size: 56px; line-height: 1; margin-bottom: 20px; }
 .method h2 { font-size: 30px; margin-top: 44px; }
