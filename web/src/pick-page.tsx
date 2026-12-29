@@ -239,7 +239,7 @@ export function PickPage({ engine }: { engine: Engine }) {
       </section></div>
 
       <section aria-labelledby="cases-title">
-        <h2 id="cases-title">Too close to call does not always matter</h2>
+        <h2 id="cases-title">You can often pick a plan before you know which model is more accurate</h2>
         <p className="note">Made-up scores. Big got 21 of 24 right at 40 seconds each. Small got 18 of 24 at 12 seconds. There are 8 hours on one machine.</p>
         <ScrollableTable className="data cases">
             <TableHeader><TableRow><TableHead scope="col">Tasks to do</TableHead><TableHead align="right" scope="col">Best plan</TableHead><TableHead align="right" scope="col">Need more testing</TableHead></TableRow></TableHeader>
@@ -259,13 +259,13 @@ export function PickPage({ engine }: { engine: Engine }) {
         <ul className="plain-list">
           <li>The plan is the split of whole tasks that should get the most right answers within your limits, going by your test scores.</li>
           <li>The likely range of each score is a 90% Wilson range. The fewer prompts you test, the wider it is.</li>
-          <li>The plan is checked with every model at the low end, the measured score and the high end, in every combination. If it stays best, you know enough. Moving a few tasks to fill leftover time does not count as a new plan.</li>
+          <li>The plan is checked with every model at the low end, the measured score and the high end, in every combination. If it stays best, you know enough to pick a plan. Moving a few tasks to fill leftover time does not count as a new plan.</li>
           <li>The risk is the most right answers the plan could miss in any of those combinations.</li>
           <li>The number of extra prompts is an estimate. It keeps your scores the same and adds 8 prompts at a time until the plan stops changing.</li>
           <li>
             {result?.gap?.p != null
               ? <>For two models tested on the same prompts, only the prompts where they differ count. An exact two-sided sign test gives p = {result.gap.p.toFixed(3)}. Below 0.10 is called clear.</>
-              : <>For two models, the gap between scores gets a Newcombe range built from the two Wilson ranges. If it includes zero, it is too close to call. A CSV with the same prompts for both models uses an exact sign test instead.</>}
+              : <>For two models, the gap between scores gets a Newcombe range built from the two Wilson ranges. If it includes zero, you cannot yet say which model is more accurate. A CSV with the same prompts for both models uses an exact sign test instead.</>}
           </li>
           <li>Cost per right answer is the cost of one task divided by the score. A price per prompt counts first. Without one, it is watts x seconds x the price per kWh.</li>
           <li>This is a cautious range check, not a probability.</li>

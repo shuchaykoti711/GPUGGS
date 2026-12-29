@@ -24,7 +24,7 @@ from .importer import ImportProblem, RawLog, prepare
 from .job import Job
 from .jobcost import JobCosts
 from .metrics import rounded
-from .reliability import by_size
+from .reliability import MANY, ONE, by_size
 from .report import draw, match_table
 from .sharing import FILL
 from .waiting import DELAY, Pool, Sizes, split
@@ -32,6 +32,7 @@ from .waiting import DELAY, Pool, Sizes, split
 DAY = 86400
 SPAN, SHORTEST = 28 * DAY, 7 * DAY  # length of a replayed period, and the shortest one between two pool sizes
 MATCH = 2.0  # a replay further off than this gives no savings
+FEW = 20  # a group with fewer jobs says too little to be shown or judged by itself
 BARELY = 5  # percent of compute. Below it, GPUs count as held and barely used
 # From studies/which_fix: 75% of one-GPU jobs share, 1.2x slower. Upper end of the one-GPU jobs' share of GPU time,
 # periods, typical drop in waiting, periods made worse. A test compares it with the study's results.
@@ -57,6 +58,7 @@ EFFORT = {
     "better guesses would be worth.",
     "grow": "Buy or rent. Compare the cost with renting, scheduling and faster code before you decide.",
 }
+HELD_BACK = "but the order, priorities, limits or free GPUs spread across machines may have held jobs back."
 GUESSED = {"idle": "{:.0%} of GPU time held by idle jobs", "share": "{:.0%} of one-GPU jobs sharing"}
 COULD = "Could help, but your log cannot show how much"
 MEASURE = ("To know, record how much of its GPUs each job uses, and its peak GPU memory. Jobstats and NVIDIA DCGM can do that. "
@@ -83,6 +85,8 @@ class Ask:
     partition: str | None = None
     before: tuple[tuple[float, int], ...] = ()  # (date, GPUs in the pool before it), oldest first
     settings: Settings = field(default_factory=Settings)
+    gpu_type: str | None = None
+    no_slices: bool = False
 
     @property
     def sizes(self) -> Sizes:
@@ -136,7 +140,27 @@ def read_ask(raw: dict) -> Ask:
         ends("share_range", share, 0.5, 1, SHARE_RANGE),
     )
     # A pool told to see true run times is replayed with the estimates a real scheduler would have.
-    return Ask(gpus, "fcfs" if policy == "fcfs" else "easy", raw.get("partition"), tuple(sorted(before)), settings)
+    return Ask(gpus, "fcfs" if policy == "fcfs" else "easy", raw.get("partition"), tuple(sorted(before)), settings,
+               raw.get("gpu_type"), raw.get("no_slices") is True)
+
+
+def judge(rows: list[dict]) -> dict:
+    """How well the replay matches, over all jobs and for each kind. rows come from by_size, all jobs last."""
+    all_, ok = rows[-1], rows[-1]["factor"] <= MATCH
+    words = (f"The average job really waited {hours(all_['real_h'])}. Replayed, it waits {hours(all_['replayed_h'])}, "
+             f"off by {all_['factor']:.2f}x. ")
+    words += ("That is close enough to compare fixes. It says how well the past is repeated, not how close the savings are. "
+              "Those are different things, and nothing here checks the savings."
+              if ok else "That is too far off to compare fixes, so no savings are shown. "
+              "Priorities, user limits or a different pool size may explain it.")
+    off = [r for r in rows[:-1] if r["factor"] > MATCH]
+    failed = [r["who"] for r in off if r["jobs"] >= FEW]
+    if ok and (some := [r["who"].lower() for r in off if r["jobs"] < FEW]):
+        words += f" It is off by more than {MATCH:g}x for {' and '.join(some)}, but there are fewer than {FEW} of them."
+    warning = " ".join(
+        f"The replay gets {r['who'].lower()} wrong. They really waited {hours(r['real_h'])} on average, and "
+        f"{hours(r['replayed_h'])} in the replay, so no savings are shown for them." for r in off if r["who"] in failed) if ok else ""
+    return {"ok": ok, "rows": rows, "words": words, "failed": failed, "warning": warning}
 
 
 def pct(x: float) -> str:
@@ -156,8 +180,8 @@ def between(ends: list[dict]) -> dict:
     """A fix that rests on a guess, from the low guess to the high one. It is never ranked."""
     low, high = ends[0], ends[-1]
     span = lambda f, key: f(low[key]) if f(low[key]) == f(high[key]) else f"{f(low[key])} to {f(high[key])}"
-    return {"id": low["id"], "name": low["name"], "gpus": False, "guess": True, "ceiling": False, "cut": low["cut"], "gain": low["gain"],
-            "words": span(signed, "cut"), "sooner": span(sooner, "total_h"), "ends": ends}
+    return {"id": low["id"], "name": low["name"], "gpus": False, "guess": True, "ceiling": False, "cut": low["cut"],
+            "gain": low["gain"], "words": span(signed, "cut"), "sooner": span(sooner, "total_h"), "ends": ends}
 
 
 def payers(x: dict) -> tuple[bool, str]:
@@ -201,17 +225,19 @@ def day(t: float) -> str:
 class Diagnosis:
     def __init__(self, raw: RawLog, ask: Ask) -> None:
         self.ask = ask
-        rows = [r for r in raw.rows if ask.partition in (None, r.partition)]
+        pool = ask.partition, ask.gpu_type, ask.no_slices
+        rows = raw.only(*pool).rows
         if any(r.start is None for r in rows):
             raise ImportProblem("The log has no start times, so it cannot show how long jobs waited. Export the Start column too.")
-        self.ready = ready = prepare(raw, max(n for _, n in ask.sizes), ask.partition)
+        self.ready = ready = prepare(raw, max(n for _, n in ask.sizes), *pool)
         # Every job in the log holds its GPUs, including any that are too large to be one of this pool's.
         self.pool = Pool([Record(Job(r.submit, r.runtime, r.gpus), r.start) for r in rows], ask.sizes)
         if over := self.pool.over():
             when, used, size = over
             raise ImportProblem(
                 f"On {day(when)} the log shows {used} GPUs in use, but the pool is set to {size}. "
-                "Enter the right size, or the date it changed."
+                f"Enter the right size, or the date it changed. At most {raw.only(*pool).peak()} were in use at once in this log, "
+                "so that is a first guess to check."
             )
         # sacct lists every job that ended after the start of the export, so before the first end, jobs may be missing.
         self.begin = min(r.end for r in ready.records)
@@ -268,24 +294,7 @@ class Diagnosis:
             for x, j in zip(w.real, w.jobs[w.warm :]):
                 real[j.gpus > 1] += x / 3600
                 jobs[j.gpus > 1] += 1
-        rows = by_size(jobs, real, [now["one"], now["many"]])
-        all_, ok = rows[-1], rows[-1]["factor"] <= MATCH
-        words = (
-            f"The average job really waited {hours(all_['real_h'])}. Replayed, it waits {hours(all_['replayed_h'])}, "
-            f"off by {all_['factor']:.2f}x. "
-        )
-        words += (
-            "That is close enough to compare fixes."
-            if ok
-            else (
-                "That is too far off to compare fixes, so no savings are shown. "
-                "Priorities, user limits or a different pool size may explain it."
-            )
-        )
-        bad = [r["who"].lower() for r in rows[:-1] if r["factor"] > MATCH]
-        if ok and bad:
-            words += f" It is off by more than {MATCH:g}x for {' and '.join(bad)}, so read their numbers with care."
-        return {"ok": ok, "rows": rows, "words": words, "periods": len(self.windows)}
+        return judge(by_size(jobs, real, [now["one"], now["many"]])) | {"periods": len(self.windows)}
 
     def why(self) -> dict:
         w = self.waiting
@@ -298,15 +307,12 @@ class Diagnosis:
         if not total:
             answer = "No job waited more than a minute."
         elif free < 0.005:
-            answer = "All of your waiting was a real shortage. Too few GPUs were free."
+            answer = "For all of the waiting, too few GPUs were free."
         elif free > 0.995:
-            answer = "None of your waiting was a real shortage. Enough GPUs were free the whole time."
+            answer = f"For none of the waiting were too few GPUs free. Enough were free in total the whole time, {HELD_BACK}"
         else:
-            answer = (
-                f"{1 - free:.0%} of your waiting was a real shortage. For the other {free:.0%}, enough GPUs were free."
-                if free < 0.5
-                else f"Enough GPUs were free for {free:.0%} of your waiting. Only {1 - free:.0%} was a real shortage."
-            )
+            answer = (f"For {1 - free:.0%} of the waiting, too few GPUs were free. For the other {free:.0%}, enough were free in "
+                      f"total, {HELD_BACK}")
         out = {
             "answer": answer,
             "waited_h": total,
@@ -319,6 +325,7 @@ class Diagnosis:
             "first": day(self.begin),
             "last": day(self.end),
         }
+        out |= {"gave_up": self.ready.quality["gave_up"], "left_out": self.ready.quality["left_out"]}
         return out | {"held": self._held(), "cannot": self._cannot(), "next": self._next(total, free)}
 
     def _held(self) -> dict:
@@ -392,10 +399,10 @@ class Diagnosis:
         before = now["one"] + now["many"]
         if before * 3600 / match["rows"][-1]["jobs"] < DELAY:
             return {"answer": "Hardly anyone waits in the replay, so there is no queue to fix.", "rows": [], "notes": []}
-        rows, ends = [], {}
+        rows, ends, failed = [], {}, match["failed"]
         for key, x in totals.items():
             kind, _, guess = key.partition(" ")
-            row = self._row(key if kind == "grow" else kind, now, x)
+            row = self._row(key if kind == "grow" else kind, now, x, failed)
             if guess and kind != "grow":
                 ends.setdefault(kind, []).append(row | {"at": float(guess), "guess": GUESSED[kind].format(float(guess))})
             else:
@@ -409,6 +416,7 @@ class Diagnosis:
             "periods": len(self.windows),
             "rows": rows,
             "could": could,
+            "hurt": self._hurt(now, failed) | {"jobs": sum(len(w.real) for w in self.windows), "big": self.fixes.big},
             "measure": MEASURE if could else "",
             "costs": costs,
             "effort": [
@@ -421,8 +429,15 @@ class Diagnosis:
             "caution": self._caution() if "share" in ends or "share" in totals else None,
         }
 
-    def _row(self, id: str, now: dict, x: dict) -> dict:
-        """One replayed fix next to today."""
+    def _hurt(self, x: dict, failed: list[str]) -> dict:
+        """Who waits longer. A group with too few jobs, or one the replay gets wrong, is left out."""
+        jobs = sum(len(w.real) for w in self.windows)
+        big = self.fixes.big
+        return {"longer": x["longer"] / jobs if jobs >= FEW else None, "most_h": x["most"] if jobs >= FEW else None,
+                "big_h": x["big"] / big if big >= FEW and MANY not in failed else None}
+
+    def _row(self, id: str, now: dict, x: dict, failed: list[str]) -> dict:
+        """One replayed fix next to today. failed names the kinds of job that the replay gets wrong."""
         cut = lambda a, b: 1 - b / a if a else 0
         before, after, grow = now["one"] + now["many"], x["one"] + x["many"], id.startswith("grow")
         name, add = NAMES.get(id), 0
@@ -431,6 +446,8 @@ class Diagnosis:
             add = growth(self.ask.gpus if varied else self.windows[0].gpus, share)
             name = f"{share:.0%} more GPUs" if varied else f"{add} more GPU{'s' if add > 1 else ''}"
         saved = before - after - x["run"]
+        # Sharing only makes one-GPU jobs run longer.
+        doubtful = sum(y for who, y in ((ONE, now["one"] - x["one"] - x["run"]), (MANY, now["many"] - x["many"])) if who in failed)
         row = {
             "id": id,
             "name": name,
@@ -446,8 +463,10 @@ class Diagnosis:
             "low": cut(before, x["high"]),
             "high": cut(before, x["low"]),
             "draws": x["draws"],
-            "one_cut": cut(now["one"], x["one"]),
-            "many_cut": cut(now["many"], x["many"]),
+            "one_cut": None if ONE in failed else cut(now["one"], x["one"]),
+            "many_cut": None if MANY in failed else cut(now["many"], x["many"]),
+            "weak": saved > 0 and doubtful > saved / 2,      # most of the saving rests on jobs that the replay gets wrong
+            "hurt": self._hurt(x, failed),
             "worse": sum(b > a for a, b in zip(now["by_window"], x["by_window"])),
             "ceiling": id in CEILINGS,
             "hindsight": id in CEILINGS,
@@ -553,11 +572,13 @@ class Diagnosis:
             "fixes": self.fix(),
             "ranked": ranked,
             "one_job": self.jobs.view() if match and self._replay_helps() else None,
+            "mixed": self.ready.quality["mixed"],
             "limits": [*LIMITS[:-1], CHECKED if self.fixes.checked else LIMITS[-1]],
             "credit": CREDIT,
             "finished": finished,
             "seed": self.fixes.seed,
             "settings": {"gpus": self.ask.gpus, "policy": self.ask.policy, "partition": self.ask.partition,
+                         "gpu_type": self.ask.gpu_type, "no_slices": self.ask.no_slices,
                          "before": [[day(t), n] for t, n in self.ask.before], **asdict(self.fixes.settings)},
         }
         return rounded(view)
@@ -565,6 +586,36 @@ class Diagnosis:
 
 TOTAL = ("Change in total time from submit to finish, waiting plus running, over all jobs. A stopped idle job's own shorter run is "
          "not counted as a gain.")
+
+
+def caveats(v: dict) -> list[str]:
+    """What belongs directly under the main answer."""
+    return [x for x in (v.get("mixed"), (v["match"] or {}).get("warning")) if x]
+
+
+HURT = ("The largest jobs need a quarter of the pool or more. A job waits longer when it waits over a minute more than in the replay "
+        f"of today. Groups of fewer than {FEW} jobs, and jobs that the replay gets wrong, are left out.")
+
+
+def hurt_table(fixes: dict) -> tuple[list[str], list[list[str]]]:
+    """For each fix: who waits longer, how the largest jobs fare, and the wait 95 in 100 jobs were under."""
+    now = fixes["hurt"]
+    span = lambda x: "left out" if x is None else hours(x)
+
+    def big(x):
+        if x is None:
+            return "left out"
+        a, b = now["big_h"], x
+        return hours(b) + (f", {signed(1 - b / a)}" if a * 3600 > DELAY else "")
+
+    line = lambda name, h: [name, "left out" if h["longer"] is None else pct(h["longer"]), big(h["big_h"]), span(h["most_h"])]
+    rows = [["Today", "", span(now["big_h"]), span(now["most_h"])], *(line(r["name"], r["hurt"]) for r in fixes["rows"])]
+    rows += [line(f"{r['name']}, if {e['guess']}", e["hurt"]) for r in fixes.get("could", []) for e in r["ends"]]
+    return ["Fix", "Jobs that wait longer", "Average wait, largest jobs", "95 in 100 jobs wait under"], rows
+
+
+def left(x: dict) -> str:
+    return f"{x['jobs']:,} {x['what']}"
 
 
 def totals(r: dict, now: float) -> list[str]:
@@ -580,6 +631,7 @@ def blocks(v: dict, name: str) -> list[tuple]:
     out = [("h1", f"Why jobs wait: {name}"), ("answer", why["answer"])]
     if fixes:
         out.append(("answer", fixes["answer"]))
+    out += [("p", x) for x in caveats(v)]
     out += [("h2", "How well this matches your cluster"), ("p", match["words"] if match else "No period was long enough to replay.")]
     if match:
         out.append(match_table(match["rows"]))
@@ -608,6 +660,8 @@ def blocks(v: dict, name: str) -> list[tuple]:
         ),
         ("p", why["held"]["words"]),
         *job_blocks(v.get("one_job")),
+        *([("h3", "Jobs that never started"), ("p", why["gave_up"]["words"])] if why.get("gave_up") else []),
+        *([("h3", "Rows left out"), ("ul", [left(x) for x in why["left_out"]])] if why.get("left_out") else []),
         ("h3", "What this log cannot show"),
         ("ul", why["cannot"]),
         ("h3", "What to do next"),
@@ -633,14 +687,14 @@ def blocks(v: dict, name: str) -> list[tuple]:
                         r["name"],
                         r["words"],
                         spread(r),
-                        signed(r["one_cut"]),
-                        signed(r["many_cut"]),
+                        *("not shown" if x is None else signed(x) for x in (r["one_cut"], r["many_cut"])),
                         f"{r['worse']} of {fixes['periods']}",
                     ]
                     for r in fixes["rows"]
                 ],
             ),
             ("p", "Range is over the random draws. Made worse counts the periods where waiting grew."),
+            *([("h3", "Who waits longer"), ("table", *hurt_table(fixes)), ("p", HURT)] if fixes.get("hurt") else []),
             *[("p", f"{r['name']}: {r['pays']}") for r in fixes["rows"] if r.get("pays")],
             *([("p", f"Sharing: {t}") for t in [next((r.get("trade") for r in fixes["rows"] if r["id"] == "share"), "")] if t]),
             *([("h3", "What each fix costs"), ("p", costs["line"]),

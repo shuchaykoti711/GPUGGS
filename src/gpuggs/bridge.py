@@ -14,7 +14,7 @@ from .diagnose import Diagnosis, costs, start
 from .diagnose import report as waiting_report
 from .economics import MARGIN, percent
 from .export import export
-from .importer import ImportProblem, RawLog, prepare, read_log
+from .importer import ALL, SLICE, Columns, ImportProblem, RawLog, header, prepare, read_log
 from .ipw import read_summaries
 from .metrics import rounded
 from .modelchoice import ChoiceError, analyze
@@ -62,16 +62,20 @@ class Session:
         return json.dumps({"error": None, "replicates": scenario.replicates})
 
     def read_log(self, text: str) -> str:
-        """Parse a job log and keep it. Returns what the person needs to choose a partition and pool size."""
-        try:
-            log = read_log(text)
-            if not log.rows:
-                prepare(log, 1)      # raises with the reason
-        except ImportProblem as problem:
-            return json.dumps({"error": str(problem)})
-        self.raw_log, self._ready = log, {}
-        parts = [{**p, "peak_gpus": log.peak(p["name"])} for p in log.partitions]
-        return json.dumps({"error": None, "format": log.format, "rows_read": log.read, "partitions": parts, "hash": text_hash(text)})
+        """Parse a job log and keep it. Returns what the person needs to choose a partition, GPU type and pool size."""
+        log, info = _look(text)
+        if log:
+            self.raw_log, self._ready = log, {}
+        return json.dumps(info)
+
+    def look(self, text: str) -> str:
+        """The same for a file that is not kept yet, so the open pool stays as it is. text holds log, and columns matched by hand."""
+        ask = json.loads(text)
+        columns = ask.get("columns") or {}
+        info = _look(ask["log"], columns)[1]
+        if columns and not info["error"]:
+            info["header"] = header(ask["log"], columns)
+        return json.dumps(info)
 
     def forget_log(self) -> None:
         """Another pool is opened. Its jobs must never come from the log of the one before."""
@@ -82,9 +86,9 @@ class Session:
             return SYNTHETIC
         if self.raw_log is None:
             raise ScenarioError("import a job log first")
-        key = (scenario.partition, scenario.gpus)
+        key = (scenario.partition, scenario.gpu_type, scenario.no_slices, scenario.gpus)
         if key not in self._ready:
-            self._ready[key] = prepare(self.raw_log, scenario.gpus, scenario.partition)
+            self._ready[key] = prepare(self.raw_log, scenario.gpus, *key[:3])
         ready = self._ready[key]
         graded = (*key, scenario.policy)
         if graded not in self._ready:
@@ -185,6 +189,27 @@ class Session:
         tools = {"pick": ("Which model should you run", modelpick.analyze), "choose": ("Balancing models", analyze)}
         name, work = tools[ask["tool"]]
         return export(name, work(ask["inputs"]), ask["inputs"], None, ask["form"])
+
+
+def _look(text: str, columns: dict | None = None) -> tuple[RawLog | None, dict]:
+    """A parsed log and what it holds, or none and what is wrong with it."""
+    try:
+        log = read_log(text, columns=columns)
+        if not log.rows:
+            prepare(log, 1)      # raises with the reason
+    except Columns as problem:
+        return None, {"error": str(problem), "found": problem.found, "missing": problem.missing}
+    except ImportProblem as problem:
+        return None, {"error": str(problem)}
+    parts = []
+    for p in log.partitions:
+        kinds = log.kinds(p["name"]).most_common()
+        whole = log.only(p["name"], ALL, True)
+        types = [{"name": k, "jobs": n, "peak_gpus": log.only(p["name"], k, True).peak()} for k, n in kinds if not SLICE.search(k)]
+        parts.append({**p, "peak_gpus": whole.peak(), "types": types,
+                      "slices": [{"name": k, "jobs": n} for k, n in kinds if SLICE.search(k)]})
+    return log, {"error": None, "format": log.format, "rows_read": log.read, "partitions": parts, "renamed": log.renamed,
+                 "hash": text_hash(text)}
 
 
 def text_hash(text: str) -> str:

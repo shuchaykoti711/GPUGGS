@@ -40,7 +40,7 @@ def test_difference_between_two_scores(a, b, points, clear):
     gap = ask(models=[model("A", *a, 1), model("B", *b, 1)])["gap"]
     assert (round(gap["points"], 1), round(100 * low, 1), round(100 * high, 1)) == points
     assert gap["clear"] is clear
-    assert gap["words"].startswith("A is clearly better." if clear else "Too close to call.")
+    assert gap["words"].startswith("A is clearly better." if clear else "You cannot yet say which model is more accurate.")
 
 
 @pytest.mark.parametrize("tasks, counts, right, state, risk, more", [

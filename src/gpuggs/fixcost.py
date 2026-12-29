@@ -47,6 +47,9 @@ def _capital(text: str) -> str:
 
 def _answer(rows: list[dict], lead: dict | None, big: dict | None, guessed: bool = False) -> str:
     """The headline: the leading fix next to what 5% more GPUs would do, then the biggest drop if that is another one."""
+    if rows and all(r.get("weak") for r in rows if gain(r) >= HELPS) and any(gain(r) >= HELPS for r in rows):
+        return "No fix can be the main answer here. Most of what each one saves comes from jobs that the replay gets wrong."
+    rows = [r for r in rows if not r.get("weak")]
     free = lead or next((r for r in rows if r["id"] in DOING), None)
     bought = min((r for r in rows if r["gpus"]), key=lambda r: r["id"], default=None)
     name = bought and bought["name"]
@@ -64,7 +67,7 @@ def _answer(rows: list[dict], lead: dict | None, big: dict | None, guessed: bool
         after = _runs(free) + f" {big['name']} would do more, {big['words']}, for about ${big['month']:,.0f} a month.{pays(big)}"
     after += late
     if not bought:
-        return f"{most} so far, cutting waiting by {few}.{after}"
+        return f"{most} here. Waiting falls by {few}.{after}"
     if bought["cut"] < HELPS:
         return f"{most} here. Waiting falls by {few}. {name} would hardly change it.{after}"
     ratio = gain(free) / bought["cut"]
@@ -79,7 +82,10 @@ def _answer(rows: list[dict], lead: dict | None, big: dict | None, guessed: bool
 
 
 def cost(rows: list[dict], prices: dict | None = None) -> dict:
-    """rows are the ranked fixes, and the ones that rest on a guess, which only get a price. prices may hold ownership, wage, hours by fix and enough. What is left out keeps its default."""
+    """rows are the ranked fixes, and the ones that rest on a guess, which only get a price.
+
+    prices may hold ownership, wage, hours by fix and enough. What is left out keeps its default.
+    """
     rows, guesses = [r for r in rows if not r.get("guess")], [r for r in rows if r.get("guess")]
     prices = prices or {}
     own, enough = prices.get("ownership") or OWNERSHIP, prices.get("enough")
@@ -106,10 +112,11 @@ def cost(rows: list[dict], prices: dict | None = None) -> dict:
         out.append({"id": r["id"], "name": r["name"], "cut": r["cut"], "drop": r["words"], "month": month, "covers": covers})
     price = {r["id"]: r["month"] for r in out}
     harm = {r["id"] for r in rows if r.get("harm")}         # shorter on average, but big jobs pay for it
+    weak = {r["id"] for r in rows if r.get("weak")}         # most of the saving is for jobs that the replay gets wrong
     left = {r["id"]: gain(r) for r in rows}
-    helps = [r for r in out if left.get(r["id"], 0) >= HELPS]
+    helps = [r for r in out if left.get(r["id"], 0) >= HELPS and r["id"] not in weak]
     # Time limits are a ceiling nobody reaches, so they never lead.
-    real = [r | {"month": price[r["id"]]} for r in rows if gain(r) >= HELPS and not r.get("ceiling")]
+    real = [r | {"month": price[r["id"]]} for r in rows if gain(r) >= HELPS and not r.get("ceiling") and r["id"] not in weak]
     # Nor does a fix that makes big jobs wait much longer. It is named, with who pays.
     fair = [r for r in real if r["id"] not in harm]
     top = leading({r["id"]: (gain(r), r["month"]) for r in fair}, [r["id"] for r in fair if not r["gpus"]], enough)

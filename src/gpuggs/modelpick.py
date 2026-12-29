@@ -248,14 +248,14 @@ def _gap(job: Job) -> dict | None:
         words = f"{a.name} and {b.name} scored the same, so the test does not say which is better."
     elif p is not None:
         won, lost = max(job.matched), min(job.matched)
-        verdict = f"{a.name} is clearly better." if clear else "Too close to call."
+        verdict = f"{a.name} is clearly better." if clear else "You cannot yet say which model is more accurate."
         words = (f"{verdict} The two differed on {_count(won + lost, 'prompt')}. {a.name} got {won} of those right "
                  f"and {b.name} got {lost}.")
     elif clear:
         words = f"{a.name} is clearly better. It {scored[len(a.name) + 1:]}. The gap is likely {least} to {high * 100:.1f} points."
     else:
-        words = (f"Too close to call. {scored}, but the real gap could be anywhere from {-low * 100:.1f} points lower "
-                 f"to {high * 100:.1f} higher.")
+        words = (f"You cannot yet say which model is more accurate. {scored}, but the real gap could be anywhere from "
+                 f"{-low * 100:.1f} points lower to {high * 100:.1f} higher.")
     return {"clear": clear, "points": points, "low": low * 100, "high": high * 100, "p": p, "words": words}
 
 
@@ -401,7 +401,7 @@ def analyze(raw: dict) -> dict:
         action, verdict = "Nothing fits your limits.", "No model that got answers right can finish even one task within them."
         risk, next_step = "", "Raise the limit."
     elif state == "enough":
-        verdict = "You know enough. This plan is best anywhere in the likely range."
+        verdict = "You know enough to pick a plan. This one is best anywhere in the likely range."
         risk = "If the scores are off, no other plan would get more right." if not most else (
             "If the scores are off, another plan would get less than one more answer right.")
         next_step = "Go ahead. You can stop testing."

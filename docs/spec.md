@@ -79,14 +79,15 @@ For each scenario and option, across replicates: mean wait, mean turnaround, cas
 **Slurm,** pipe-separated with header:
 ```text
 sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \
-  --format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES,AdminComment
+  --format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES,ReqTRES,AdminComment
 ```
 - AdminComment holds the Jobstats summary at sites that run it. Average GPU use and memory are read from it. An unreadable or missing summary is unknown, never zero.
 - Submit time is Eligible, so dependency holds are not counted as queueing. Fall back to Submit if it is missing.
 - GPUs come from `gres/gpu=N` in AllocTRES; if absent, sum `gres/gpu:type=N`. Do not count both.
 - Timelimit looks like [DD-]HH:MM:SS, or UNLIMITED / Partition_Limit (no estimate).
-- Drop rows without GPUs, never started, still running or with zero runtime. Keep failed, cancelled and timed-out jobs that used GPUs.
-- If there are several partitions, ask the user to pick one. Pool size comes from the user. Suggest the peak number of GPUs in use.
+- Drop rows without GPUs, never started, still in line, still running or with zero runtime, and list how many of each. Jobs that ended before they started are counted apart, with how long they waited when there is an end time and their GPUs from ReqTRES. They get no run time and are never replayed. Keep failed, cancelled and timed-out jobs that used GPUs.
+- If there are several partitions or GPU types, list them with job counts and ask the user to pick one. Types can be combined on purpose, with a warning under the answer. Slices of a GPU such as `1g.10gb` are not modeled: say how many jobs use them and offer to leave those out.
+- CSV columns may have common other names, such as `created_at` or `gpu_count`. For the rest, list the columns found and let the user match them. Pool size comes from the user. Suggest the peak number of GPUs in use.
 - Times have no timezone: treat them as one clock and warn about daylight saving changes.
 - Return a quality report: rows read, kept and dropped by reason, share of GPU-hours dropped, date range. Stop if more than 10% of GPU-hours are unusable.
 - Hash user names on import. Parse with the standard csv module, handle bad rows without crashing, and set a clear size limit.
@@ -109,7 +110,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 
 **Pools (opening page).** Every pool with what to do first, monthly gain and date. For a pool with a log this is the answer of Which fix, when that needs no new hardware. Then buying, renting and scheduling come second. After the pools, then recent results, and the data section with backup and restore. It has three entries: a shared cluster (load a log), a startup (a few numbers, no log) and models at home (Which model should you run). The two model tools are under More tools. Until the person adds a pool of their own it also shows the pug, the headline, one main button that opens the finished Blocked line report, what to do in three steps, and a short How it works with its sources that links to the full method.
 
-**New pool.** An ordinary form: name, GPUs, jobs (described with people, how busy and a typical length, or a log file), how jobs start, value of an hour. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load. It also says what the tool fits and does not fit.
+**New pool.** An ordinary form: name, GPUs, jobs (described with people, how busy and a typical length, or a log file), how jobs start, and without a log the value of an hour. With a log that is asked on Compare. A log shows the `sacct` command above the file picker, and its partitions, GPU types, slices and most GPUs in use before the pool is made. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load. It also says what the tool fits and does not fit.
 
 **One pool.** Editable name, Duplicate, Delete (two steps), and inputs in a panel on the right (a drawer on small screens). Tabs: Why we wait and Which fix (section 12, only for logs with start times, and first), Overview (1, 2 and what would change it), Watch, Compare (3 and 4), History, Accuracy (5 and limits) and Report.
 
@@ -117,7 +118,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 
 **Watch.** One simulated week played back, the current pool beside one option with the same jobs. Each block is a GPU. It shows who is waiting and the hours spent waiting so far. Play, pause, speed and a slider. The jobs and starts come from the engine (`src/gpuggs/replay.py`).
 
-**Examples.** Five real questions with made-up numbers come first, and each opens on its answer and ends with what to do next: jobs stuck beside free GPUs, 4-GPU jobs that wait for days, buy or rent, a local model or an API, and a bigger model overnight. `tests/test_rightcost.py` checks that each answer still fits its story. Then the other made-up pools, Traffic jam first. They open on Watch with finished results, or on Why we wait when they have a job log. A made-up job log can be loaded to try the import.
+**Examples.** Five real questions with made-up numbers come first, and each opens on its answer and ends with what to do next: jobs stuck beside free GPUs, 4-GPU jobs that wait for days, buy or rent, a local model or an API, and a bigger model overnight. `tests/test_rightcost.py` checks that each answer still fits its story. Then the other made-up pools, Traffic jam first. They open on Watch with finished results, or on Why we wait when they have a job log. A made-up job log can be loaded to try the import. A link to any built-in example opens it, also in a browser that never had it.
 
 **History.** Each finished result with the inputs that changed, a note, and a button to go back to those inputs. Trying several values of an hour in a row makes one entry.
 
@@ -187,17 +188,17 @@ Approved on 28 December 2026. Code in `waiting.py`, `fixes.py`, `jobstats.py` an
 
 **Pool size.** Earlier sizes can be entered with dates. If more GPUs were in use than the pool has, stop and ask for the right size.
 
-**Which fix** replays the same jobs with one thing changed, and ranks: backfill when it is not used, stopping idle jobs, sharing GPUs, exact time limits, smallest jobs first, and 5% and 10% more GPUs, at least 1. The rule of section 4 decides what leads, with the drop in waiting as the gain. One bar chart. One-GPU and multi-GPU jobs are shown apart. Assumptions can be changed, and what each fix takes is stated.
+**Which fix** replays the same jobs with one thing changed, and ranks them by the change in total time from submit to finish, waiting plus running, shown apart. A fix that makes jobs finish later overall is never the main answer. A stopped idle job's own shorter run is not a gain. It tries: backfill when it is not used, stopping idle jobs, sharing GPUs, exact time limits, smallest jobs first, and 5% and 10% more GPUs, at least 1. The rule of section 4 decides what leads, with the drop in total time as the gain. Without GPU use in the log, idle jobs and sharing rest on guesses. They are listed under "Could help, but your log cannot show how much", from a low to a high guess that can be changed (1% and 6%, 10% and 75%), and never lead. Then say what to measure. One bar chart. One small table says for every fix how many jobs wait longer, how the largest jobs fare, and the wait 95 in 100 jobs were under. One-GPU and multi-GPU jobs are shown apart. Assumptions can be changed, and what each fix takes is stated.
 
 **Smallest jobs first.** Code in `smallest.py`. Size is expected run time x GPUs. The smallest is first in line, with backfill around it. A job that has waited over 24 hours, which can be changed, goes ahead of all others, oldest first. A second row with true run times is labeled hindsight, has no price and never leads. The change for big jobs (a quarter of the pool or more) and the longest wait are always shown. If big jobs would wait over 25% longer, it cannot be the main answer, and any headline that names it says so.
 
 **What one job cost everyone else.** Code in `jobcost.py`, shown on Why we wait after the fixes are ranked, for logs the replay matches. The log is replayed without each of its 20 largest jobs by GPU time. One line for the costliest, a table of five (day, GPUs, hours, waiting added), and the costliest again up to 7 days later, labeled hindsight. It says the job may have been worth it, that the numbers do not add up, and that people would have acted differently. No user or account, and never the word blame.
 
-**Match.** Every result starts with real against replayed waits, for one-GPU and multi-GPU jobs. If the average is off by more than 2x, waits are explained but no savings are shown.
+**Match.** Every result starts with real against replayed waits, for one-GPU and multi-GPU jobs. If the average is off by more than 2x, waits are explained but no savings are shown. If one kind with 20 jobs or more is off by more than 2x, say so directly under the main answer and show no savings for that kind. A fix that gets most of its saving from it cannot be the main answer. Never suggest that a replay within 2x means savings within 2x.
 
 **Always say:** Slurm priorities, fairshare and limits are not modeled. People may submit more once waits fall. Low use is not always waste. Without peak memory in the log, "Memory was not checked, so this may be too optimistic." No user is named or ranked.
 
-**Storage.** The settings are kept with the pool and are in backups. The finished diagnosis is kept with the results and is not.
+**Storage.** The settings are kept with the pool and are in backups. The finished diagnosis is kept with the results and is not. Every result keeps the version of the engine it came from. One from another version is not shown: an unchanged example gets the result that ships with the app, and the rest say "Updating this report" until the new one is ready. Inputs and logs stay.
 
 **Research.** `studies/why_waiting/`, `studies/which_fix/` and `studies/job_cost/`, linked from the menu.
 

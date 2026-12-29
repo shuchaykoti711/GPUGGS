@@ -3,17 +3,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
 from pathlib import Path
 
 from . import __version__
 from .bridge import Session
-from .diagnose import COULD, Diagnosis, read_ask, sooner
+from .diagnose import COULD, Diagnosis, caveats, hurt_table, left, read_ask, sooner
 from .diagnose import report as waiting_report
 from .economics import ENOUGH
 from .engine import POLICIES
 from .fixcost import HOURS, OWNERSHIP, WAGE, cost
-from .importer import SACCT_JOBSTATS, ImportProblem, prepare, read_log
+from .importer import ALL, SACCT_JOBSTATS, Choice, Columns, ImportProblem, RawLog, prepare, read_log
 from .reliability import grade
 
 
@@ -26,6 +27,41 @@ def _read(path: str) -> str:
         return Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError as error:
         raise Problem(f"Cannot read {path}: {error.strerror}") from None
+
+
+FLAGS = {"partition": ("--partition", "PARTITION"), "gpu_type": ("--gpu-type", "TYPE"), "slices": ("--no-slices", "")}
+
+
+def _log(args) -> RawLog:
+    """The job log, once it is clear which pool in it is meant and how large that is."""
+    columns = {}
+    for text in args.column or []:
+        name, _, found = text.partition("=")
+        if not found:
+            raise Problem(f"--column {text}: write it as NAME=COLUMN, such as submit=queued_since")
+        columns[name] = found
+    try:
+        log = read_log(_read(args.log), columns=columns)
+        if not log.rows:
+            prepare(log, 1)
+        mine = log.only(args.partition, args.gpu_type, args.no_slices)
+    except Choice as problem:
+        flag, value = FLAGS[problem.what]
+        use = [f"{flag} {shlex.quote(name)}" for name, _ in problem.options] if value else [flag]
+        use += [f"{flag} {ALL}   (combines them, and says what that can hide)"] if problem.what == "gpu_type" else []
+        raise Problem(f"{args.log}: {problem}\n\nAdd one of these:\n" + "\n".join(f"  {x}" for x in use)) from None
+    except Columns as problem:
+        raise Problem(f"{args.log}: {problem}\nSay which is which, such as "
+                      + " ".join(f"--column {x}=YOUR_COLUMN" for x in problem.missing)) from None
+    except ImportProblem as problem:
+        raise Problem(f"{args.log}: {problem}") from None
+    if args.gpus is None:
+        peak = mine.peak()
+        raise Problem(f"{args.log}: say how many GPUs are in the pool, with --gpus N. " + (
+            f"At most {peak} were in use at once in this log, so --gpus {peak} is a first guess. Check it, because the pool may have "
+            "more."
+            if peak else "The log has no start times, so there is no size to suggest."))
+    return log
 
 
 def _simulate(args) -> Session:
@@ -51,14 +87,16 @@ def _simulate(args) -> Session:
 
 def check(args) -> None:
     try:
-        ready = prepare(read_log(_read(args.log)), args.gpus, args.partition)
+        ready = prepare(_log(args), args.gpus, args.partition, args.gpu_type, args.no_slices)
     except ImportProblem as problem:
         raise Problem(f"{args.log}: {problem}") from None
     q, g = ready.quality, grade(ready, args.gpus, args.policy)
     print(f"{q['rows_kept']:,} of {q['rows_read']:,} rows used, {q['first']} to {q['last']}, {q['full_weeks']} full weeks")
     print(f"GPU-hours: {q['gpu_hours_kept']:,.0f} used, {q['gpu_hours_dropped_share']:.1%} dropped")
-    for reason, n in q["dropped"].items():
-        print(f"  dropped, {reason}: {n:,}")
+    for x in q["left_out"]:
+        print(f"  left out: {left(x)}")
+    if q["gave_up"]:
+        print(f"  {q['gave_up']['words']}")
     if q["peak_gpus"]:
         print(f"Most GPUs in use at once: {q['peak_gpus']} (pool set to {args.gpus})")
     for warning in q["warnings"]:
@@ -93,6 +131,7 @@ def diagnose(args) -> None:
     except ValueError as problem:
         raise Problem(str(problem)) from None
     ask = {"gpus": args.gpus, "policy": args.policy, "partition": args.partition, "before": before,
+           "gpu_type": args.gpu_type, "no_slices": args.no_slices,
            "slower": args.slower, "patience": args.patience,
            "gpu_gb": args.gpu_memory, "fill": args.memory_fill}
     # One number is used as it is. Two are the low and high guesses for a log without GPU use.
@@ -101,7 +140,7 @@ def diagnose(args) -> None:
             ask |= {one: given[0]} if len(given) == 1 else {}
             ask[both] = [given[0], given[-1]]
     try:
-        d = Diagnosis(read_log(_read(args.log)), read_ask(ask))
+        d = Diagnosis(_log(args), read_ask(ask))
     except ImportProblem as problem:
         raise Problem(f"{args.log}: {problem}") from None
     show = sys.stderr.isatty()
@@ -118,7 +157,7 @@ def diagnose(args) -> None:
         _write(out, waiting_report(view, name, _form(out)))
         return
     why, match, fixes = view["why"], view["match"], view["fixes"]
-    print(f"{why['answer']}\n{fixes['answer'] if fixes else ''}".rstrip())
+    print("\n".join(x for x in (why["answer"], fixes and fixes["answer"], *caveats(view)) if x))
     print(f"\nHow well this matches your cluster\n  {match['words'] if match else 'No period was long enough to replay.'}")
     print(f"  {view['limits'][0]}")
     print(f"\nWhy jobs waited, {why['first']} to {why['last']}")
@@ -127,6 +166,12 @@ def diagnose(args) -> None:
               f"{r['free_h']:,.0f} h with enough free")
     held = why["held"]
     print(f"  {held['words']}\n  Next: {why['next']}" if held["known"] else f"  Next: {why['next']}")
+    if why["left_out"]:
+        print(f"  Left out: {'; '.join(map(left, why['left_out']))}.")
+    if why["gave_up"]:
+        print(f"  {why['gave_up']['words']}")
+    for warning in view["warnings"]:
+        print(f"  Note: {warning}")
     if fixes and fixes["rows"]:
         print(f"\nWhich fix would help most, over {fixes['periods']} period{'s' if fixes['periods'] > 1 else ''}")
         view["fixes"]["answer"] = costs["answer"]
@@ -137,6 +182,10 @@ def diagnose(args) -> None:
                   f"worse in {r['worse']}")
         print("  Hours are the change in total time from submit to finish, waiting plus running, over all jobs.")
         print(f"  {costs['line']}\n  {costs['note']}".rstrip())
+        print("\nWho waits longer")
+        head, table = hurt_table(fixes)
+        wides = [max(len(r[i]) for r in [head, *table]) for i in range(len(head))]
+        print("\n".join("  " + "   ".join(f"{x:{n}}" for x, n in zip(r, wides)).rstrip() for r in [head, *table]))
         if fixes["could"]:
             print(f"\n{COULD}")
             for r in fixes["could"]:
@@ -197,6 +246,15 @@ def _write(out: Path, text: str) -> None:
     print(f"wrote {out}")
 
 
+def _which(p: argparse.ArgumentParser) -> None:
+    """Which jobs of the log belong to the pool, and how to read its columns."""
+    p.add_argument("--partition", help="Slurm partition that matches the pool")
+    p.add_argument("--gpu-type", metavar="TYPE", help=f"GPU type that matches the pool, or {ALL} to combine them")
+    p.add_argument("--no-slices", action="store_true", help="leave out jobs that used a slice of a GPU")
+    p.add_argument("--column", action="append", metavar="NAME=COLUMN",
+                   help="what a CSV calls one of these columns, such as submit=queued_since. Can be repeated")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gpuggs", description=
                                      "Compare buying, renting, rescheduling and optimizing GPUs for one shared pool.")
@@ -204,20 +262,20 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(required=True, metavar="command")
     c = commands.add_parser("check", help="quality report and reliability grade for a job log")
     c.add_argument("log", help="CSV or sacct export")
-    c.add_argument("--gpus", type=int, required=True, help="GPUs in the pool")
+    c.add_argument("--gpus", type=int, help="GPUs in the pool. Leave it out to see a first guess")
     c.add_argument("--policy", choices=list(POLICIES), default="easy", help="how the pool is scheduled (default: easy)")
-    c.add_argument("--partition", help="Slurm partition that matches the pool")
+    _which(c)
     c.set_defaults(go=check)
     d = commands.add_parser("diagnose", help="why jobs waited, and which fix would shorten the queue most",
                             formatter_class=argparse.RawDescriptionHelpFormatter,
                             epilog=f"To export a Slurm log, with your own dates:\n\n  {SACCT_JOBSTATS} > jobs.txt\n\n"
                                    "Leave out AdminComment if your site does not use Jobstats.")
     d.add_argument("log", help="CSV or sacct export with start times")
-    d.add_argument("--gpus", type=int, required=True, help="GPUs in the pool now")
+    d.add_argument("--gpus", type=int, help="GPUs in the pool now. Leave it out to see a first guess")
     d.add_argument("--before", action="append", metavar="DATE=GPUS",
                    help="pool size before a date, such as 2026-05-10=56. Can be repeated")
     d.add_argument("--policy", choices=["easy", "fcfs"], default="easy", help="easy is backfill, fcfs is strict order (default: easy)")
-    d.add_argument("--partition", help="Slurm partition that matches the pool")
+    _which(d)
     d.add_argument("--won-back", type=_numbers, metavar="LOW,HIGH",
                    help="GPU time idle jobs hold, when the log has no GPU use. One number or two "
                         "(default: 0.01,0.06, which are guesses)")

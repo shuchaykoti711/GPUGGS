@@ -229,3 +229,11 @@ Readings chosen where the spec left room, newest section last.
 ## Faster first page (29 December 2026)
 - `web/vite.config.ts` writes the menu, the opening words and the styles into `index.html`, from the same components the app uses. `web/src/handover.ts` swaps in the app when it is ready.
 - The chart library loads with the first chart. The simulator and the second example wait for the example behind the main button.
+
+## Fixes before launch (29 December 2026)
+- **Fixes are ranked by total time, not waiting.** Sharing could shorten the queue, make every job finish later, and still win. The spec ranked by waiting, and was changed.
+- **Idle jobs and sharing are not ranked without GPU use in the log.** The guess decided the answer: at 50% sharing led, at 10% stopping idle jobs did. The ranges are guesses too.
+- **The study in `studies/which_fix` got a total time column.** By waiting, sharing 75% of one-GPU jobs at 1.2x came after 10% more GPUs. By total time it comes after perfect time limits. The numbers published before are unchanged beside it.
+- **The wait that 95 in 100 jobs were under uses the middle draw.** One unlucky draw out of ten moved the average of it from 1.1 to 3.1 hours on a test log while total waiting fell.
+- **A match over all jobs is not enough.** On Helios, 22 of 60 windows that passed had one kind of job off by more than 2x.
+- **`duration` in a CSV is not read as seconds.** Only names that say seconds are.

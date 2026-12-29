@@ -45,15 +45,17 @@ def simulated(policy="easy", **more):
 def test_the_split_in_words():
     """A holds 3 of 4 for 9 hours. B wants 2 and waits those 9 hours short, then 1 more with enough free."""
     v = ask(log((1, 1, 9, 3), (1, 11, 1, 2)))
-    assert v["why"]["answer"] == "90% of your waiting was a real shortage. For the other 10%, enough GPUs were free."
+    assert v["why"]["answer"] == (
+        "For 90% of the waiting, too few GPUs were free. For the other 10%, enough were free in total, but the order, priorities, "
+        "limits or free GPUs spread across machines may have held jobs back.")
     assert (v["why"]["waited_h"], v["why"]["free_h"], v["why"]["delayed"]) == (10, 1, 1)
     assert v["first"]["why"] == v["why"] and v["first"]["fixes"] is None        # the split needs no replay
 
 
 def test_only_shortage_only_free_and_no_waiting():
-    assert ask(log((1, 1, 9, 4), (1, 10, 1, 2)))["why"]["answer"].startswith("All of your waiting was a real shortage")
+    assert ask(log((1, 1, 9, 4), (1, 10, 1, 2)))["why"]["answer"] == "For all of the waiting, too few GPUs were free."
     free = ask(log((1, 1, 9, 1), (1, 10, 1, 2)))["why"]
-    assert free["answer"].startswith("None of your waiting") and "Buying may not fix this" in free["next"]
+    assert free["answer"].startswith("For none of the waiting") and "Buying may not fix this" in free["next"]
     assert "Use backfill first" in ask(log((1, 1, 9, 1), (1, 10, 1, 2)), policy="fcfs")["why"]["next"]
     calm = ask(log((1, 1, 9, 1), (1, 1, 1, 2)))["why"]
     assert calm["answer"] == "No job waited more than a minute." and calm["next"].startswith("Hardly anyone waits")
@@ -148,7 +150,8 @@ def test_command_line(tmp_path, capsys):
     path.write_text(csv_text(jobs, starts))
     assert main(["diagnose", str(path), "--gpus", "8"]) == 0
     text = capsys.readouterr().out
-    assert all(x in text for x in ("real shortage", "Which fix would help most", "Stop idle jobs", "What could not be checked"))
+    assert all(x in text for x in ("too few GPUs were free", "Which fix would help most", "Stop idle jobs",
+                                  "What could not be checked"))
     assert main(["diagnose", str(path), "--gpus", "8", "-o", str(page)]) == 0
     assert "Which fix would help most" in page.read_text()
     for wrong, words in ((["--gpus", "4"], "Enter the right size"), (["--gpus", "8", "--before", "May"], "DATE=GPUS"),

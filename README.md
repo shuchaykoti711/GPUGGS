@@ -19,18 +19,16 @@ This made-up team shares 16 GPUs, waits two hours on average and wants to buy mo
 
 It prints this, and more:
 
-    Enough GPUs were free for 63% of your waiting. Only 37% was a real shortage.
-    Backfill gets most of the benefit here. Waiting falls by about 74%, more than 1 more GPU would do.
-    Smallest jobs first would do more, 80% less, for about $528 a month.
+    For 37% of the waiting, too few GPUs were free. For the other 63%, enough were free in total, but the order, priorities, limits or free GPUs spread across machines may have held jobs back.
+    Backfill gets most of the benefit here. Waiting falls by about 74%, more than 1 more GPU would do. Smallest jobs first would do more, 80% less, for about $528 a month.
 
     Which fix would help most, over 3 periods
-      Smallest first, if run times were known at most 80% less          a ceiling   worse in 0
-      Smallest jobs first                     80% less               $528 a month   worse in 0
-      Use backfill                            74% less               $126 a month   worse in 0
-      2 more GPUs                             11% less             $2,233 a month   worse in 0
-      Let small jobs share a GPU              9% less                $928 a month   worse in 0
-      1 more GPU                              9% less              $1,117 a month   worse in 0
-      Stop idle jobs                          7% less                $877 a month   worse in 0
+      Smallest first, if run times were known 3,177 h sooner   at most 80% less          a ceiling   worse in 0
+      Smallest jobs first                     3,175 h sooner   80% less               $528 a month   worse in 0
+      Use backfill                            2,940 h sooner   74% less               $126 a month   worse in 0
+      2 more GPUs                               428 h sooner   11% less             $2,233 a month   worse in 0
+      1 more GPU                                344 h sooner   9% less              $1,117 a month   worse in 0
+      Hours are the change in total time from submit to finish, waiting plus running, over all jobs.
       Cheapest fix that helps: Use backfill, about $126 a month for 74% less waiting. Biggest drop: Smallest jobs first, 80% less, about $528 a month.
 
 GPU costs come from the price, resale and running costs. The other fixes need no new hardware, so they cost staff time. Those hours are my guesses, and you can change them.
@@ -47,7 +45,7 @@ These three use Helios, a public record of real GPU clusters. A fourth, on anoth
 
 [Were GPUs free while jobs waited?](studies/why_waiting/README.md) Mostly not: for 82% of the time jobs spent waiting, too few GPUs were free. In about 1 busy period in 10, at least half of the waiting happened with enough GPUs free.
 
-[When does sharing GPUs shorten the queue?](studies/which_fix/README.md) Where one-GPU jobs used 10 to 30% of the GPU time, sharing cut waiting by 44% in the typical period, and where they used under 2% it did almost nothing. The same study put the smallest jobs first: 14% less waiting in all, but big jobs waited 90% longer.
+[When does sharing GPUs shorten the queue?](studies/which_fix/README.md) Where one-GPU jobs used 10 to 30% of the GPU time, sharing cut waiting by 44% in the typical period, and where they used under 2% it did almost nothing. Shared jobs also run longer, which took back most of what it saved. The same study put the smallest jobs first: 14% less waiting in all, but big jobs waited 90% longer.
 
 [What does one job cost everyone else?](studies/job_cost/README.md) Of the largest jobs, 63% cost others almost nothing. In the typical busy period, the costliest one accounted for 31% of all the waiting.
 
@@ -65,6 +63,8 @@ I replayed 251 four-week windows from 73 Helios pools. The table shows how far t
 | Assume nobody waits | 8.73x | 16% |
 
 **It often says no.** When the replay is off by more than 2x, no savings or costs are shown. With estimated run times, 68% of these windows were within 2x, so it would show no savings for about a third of them.
+
+**A good average can hide a bad one.** Of the windows with an average wait of 10 minutes or more, 60 passed that check and had at least 20 one-GPU and 20 multi-GPU jobs. In 22 of the 60, one of the two kinds was still off by more than 2x. The page says so and shows no savings for that kind. A close replay also does not mean that the savings are right within 2x. Nothing here checks those.
 
 **The worst window was off by 328x.** The pool was 98% busy. Jobs that asked for a quarter of it or more had room about 0.4% of the time, yet 99% of them started within a minute. People may have waited before they submitted, or the record may show submission late. The log cannot say which.
 

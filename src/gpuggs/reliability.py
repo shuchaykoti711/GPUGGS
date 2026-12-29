@@ -38,10 +38,13 @@ def decide(windows: int, factor: float | None, zero: float | None) -> tuple[str,
     return "not_supported", text + f" That is further off than the limit of {CAUTION_FACTOR:g}x."
 
 
+ONE, MANY = "One-GPU jobs", "Multi-GPU jobs"
+
+
 def by_size(jobs: list[int], real: list[float], replayed: list[float]) -> list[dict]:
     """Average waits, recorded beside replayed, from totals in hours for one-GPU and multi-GPU jobs."""
     return [{"who": who, "jobs": n, "real_h": a / n, "replayed_h": b / n, "factor": error_factor(b / n * 3600, a / n * 3600)}
-            for who, n, a, b in (("One-GPU jobs", jobs[0], real[0], replayed[0]), ("Multi-GPU jobs", jobs[1], real[1], replayed[1]),
+            for who, n, a, b in ((ONE, jobs[0], real[0], replayed[0]), (MANY, jobs[1], real[1], replayed[1]),
                                  ("All jobs", sum(jobs), sum(real), sum(replayed))) if n]
 
 

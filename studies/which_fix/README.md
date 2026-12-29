@@ -1,6 +1,6 @@
 # When does sharing GPUs shorten the queue, and when does it backfire?
 
-Sharing helps pools that spend much of their GPU time on one-GPU jobs. In pools that spend under 2% of it that way, it did almost nothing, and at 1.2x slower it made waiting a little longer in 29 of 44 periods. When shared jobs run 1.8x slower, sharing made waiting longer overall.
+Sharing shortens the queue in pools that spend much of their GPU time on one-GPU jobs. But shared jobs run longer, and at 1.2x slower that took back most of the waiting it saved: over all periods 59,608 hours less waiting and 50,085 hours more running. In pools that spend under 2% of it that way, it did almost nothing, and at 1.2x slower it made waiting a little longer in 29 of 44 periods. When shared jobs run 1.8x slower, sharing made waiting longer overall.
 
 **This is exploratory.** The plan was written after a first look at the same data, so the results were known in outline. The method is in [plan.md](plan.md).
 
@@ -10,19 +10,21 @@ The fixes come from "Plenty of Room in the Middle" (Sheinberg, Gupta, Plazonic, 
 
 100 periods of 28 days from 46 pools in the Helios logs, with 180,573 job-hours of waiting. Each row replays the same jobs with one thing changed.
 
-| Fix | Total waiting | 95% range | Typical period | Periods made worse |
-| --- | --- | --- | --- | --- |
-| 10% more GPUs | 47% less | 34 to 58% | 57% less | 3 |
-| 5% more GPUs | 32% less | 25 to 39% | 37% less | 5 |
-| Share 75% of one-GPU jobs, no slowdown | 39% less | 22 to 51% | 12% less | 1 |
-| Share 75%, 1.2x slower | 33% less | 16 to 45% | 4% less | 38 |
-| Share 75%, 1.5x slower | 19% less | 3 to 30% | no change | 50 |
-| Share 75%, 1.8x slower | 6% more | 32% more to 9% less | 3% more | 63 |
-| Share 25%, 1.2x slower | 14% less | 6 to 20% | no change | 45 |
-| Win back 5.5% of GPU time from idle jobs | 30% less | 22 to 37% | 31% less | 4 |
-| Win back 2.8% of GPU time from idle jobs | 18% less | 13 to 23% | 17% less | 7 |
-| Perfect time limits | 7% less | 0 to 13% | 2% less | 25 |
-| Strict order instead of backfill | 69% more | 35 to 136% more | 30% more | 89 |
+| Fix | Total waiting | 95% range | Typical period | Periods made worse | Total time, waiting plus running |
+| --- | --- | --- | --- | --- | --- |
+| 10% more GPUs | 47% less | 34 to 58% | 57% less | 3 | 84,651 h sooner |
+| 5% more GPUs | 32% less | 25 to 39% | 37% less | 5 | 57,616 h sooner |
+| Share 75% of one-GPU jobs, no slowdown | 39% less | 22 to 51% | 12% less | 1 | 70,391 h sooner |
+| Share 75%, 1.2x slower | 33% less | 16 to 45% | 4% less | 38 | 9,524 h sooner |
+| Share 75%, 1.5x slower | 19% less | 3 to 30% | no change | 50 | 91,491 h later |
+| Share 75%, 1.8x slower | 6% more | 32% more to 9% less | 3% more | 63 | 210,829 h later |
+| Share 25%, 1.2x slower | 14% less | 6 to 20% | no change | 45 | 8,979 h sooner |
+| Win back 5.5% of GPU time from idle jobs | 30% less | 22 to 37% | 31% less | 4 | 53,712 h sooner |
+| Win back 2.8% of GPU time from idle jobs | 18% less | 13 to 23% | 17% less | 7 | 31,965 h sooner |
+| Perfect time limits | 7% less | 0 to 13% | 2% less | 25 | 13,170 h sooner |
+| Strict order instead of backfill | 69% more | 35 to 136% more | 30% more | 89 | 124,103 h later |
+
+**Total time was added on 29 December 2026, and it changes the order.** The other columns are the numbers published before. Shared jobs run longer, and waiting alone hides that. Sharing 75% at 1.2x saves 59,608 hours of waiting and adds 50,085 hours of running, so jobs finish 9,524 hours sooner in all, and later overall in 76 of the 100 periods. By waiting it came right after 10% more GPUs. By total time it comes after perfect time limits. At 1.5x and 1.8x it makes jobs finish later overall. Stopping idle jobs early is not counted as finishing them sooner. The numbers are in `results/total.json`, from `total.py`.
 
 Winning back idle GPU time does about as much as adding the same share of GPUs. In the Princeton paper, jobs that never used their GPUs held 2.82% of the reserved time.
 
@@ -95,7 +97,7 @@ Carastan-Santos et al., CCGrid 2019 ([HAL](https://hal.science/hal-02237895)). T
 - These periods were picked because the replay already comes within 2x of what happened, and because they were busy. The other 151 are not described here.
 - Helios does not record GPU use. The idle jobs are random long jobs cut to 2 hours, and the shared jobs are random one-GPU jobs. Real idle or small jobs may be different.
 - Sharing is optimistic. It ignores which halves sit on the same GPU, and whether both jobs fit in memory.
-- Waiting is not everything. Shared jobs also run longer, so a shorter queue can still mean later results.
+- Shared jobs also run longer, so a shorter queue can still mean later results. See the total time column.
 - Demand is held fixed. People may submit more once waits fall.
 - Only 6 periods are above 30%, and at 1.5x and 1.8x their range covers almost anything.
 - "Made worse" counts any increase. At 1.2x with 75% sharing, waiting rose by more than 1% in 28 of the 38, and by more than 5% in 17.
@@ -110,4 +112,6 @@ Carastan-Santos et al., CCGrid 2019 ([HAL](https://hal.science/hal-02237895)). T
 
     python studies/which_fix/guesses.py
 
-The second is for smallest jobs first, and takes about half a minute. The third tries other run time guesses, in about a minute. The first takes about 6 minutes on 8 cores, after the 36 MB Helios download (CC BY 4.0). Two runs gave the same numbers. Every period is in `results/windows.csv`. Ranges come from drawing whole pools again 2,000 times.
+    python studies/which_fix/total.py
+
+The second is for smallest jobs first, and takes about half a minute. The third tries other run time guesses, in about a minute. The fourth adds the total time column, in under a minute. The first takes about 6 minutes on 8 cores, after the 36 MB Helios download (CC BY 4.0). Two runs gave the same numbers. Every period is in `results/windows.csv`. Ranges come from drawing whole pools again 2,000 times.

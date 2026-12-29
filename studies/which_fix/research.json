@@ -2,7 +2,7 @@
  "title": "When does sharing GPUs shorten the queue?",
  "date": "2026-12-28",
  "question": "Two small jobs on one GPU leave more GPUs free, but each runs slower. When is that worth it?",
- "answer": "When one-GPU jobs use much of the GPU time. Where they used 10 to 30% of it, sharing cut waiting by 44% in the typical period. Where they used under 2%, it did almost nothing and made 29 of 44 periods slightly worse.",
+ "answer": "When one-GPU jobs use much of the GPU time. Where they used 10 to 30% of it, sharing cut waiting by 44% in the typical period. Where they used under 2%, it did almost nothing and made 29 of 44 periods slightly worse. Shared jobs also run longer. Over all periods that took back 50,085 of the 59,608 hours of waiting it saved.",
  "method": "Exploratory. 100 busy periods of 28 days from 46 pools in the Helios logs, replayed with 75% of one-GPU jobs sharing and running 1.2x as long, 5 draws averaged. The write-up also covers other slowdowns, idle jobs, time limits, more GPUs, and putting the smallest jobs first.",
  "limits": [
   "The plan was written after a first look at the same data, so this is not a fresh test.",

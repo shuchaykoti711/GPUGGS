@@ -1,0 +1,110 @@
+{
+ "share_25%_1.0x": {
+  "waiting_saved_h": 31090,
+  "running_added_h": 0,
+  "sooner_h": 31090,
+  "periods_later": 6
+ },
+ "share_25%_1.2x": {
+  "waiting_saved_h": 25527,
+  "running_added_h": 16548,
+  "sooner_h": 8979,
+  "periods_later": 75
+ },
+ "share_25%_1.5x": {
+  "waiting_saved_h": 5862,
+  "running_added_h": 41370,
+  "sooner_h": -35508,
+  "periods_later": 91
+ },
+ "share_25%_1.8x": {
+  "waiting_saved_h": -5765,
+  "running_added_h": 66191,
+  "sooner_h": -71956,
+  "periods_later": 97
+ },
+ "share_50%_1.0x": {
+  "waiting_saved_h": 52188,
+  "running_added_h": 0,
+  "sooner_h": 52188,
+  "periods_later": 2
+ },
+ "share_50%_1.2x": {
+  "waiting_saved_h": 43170,
+  "running_added_h": 33474,
+  "sooner_h": 9696,
+  "periods_later": 72
+ },
+ "share_50%_1.5x": {
+  "waiting_saved_h": 22564,
+  "running_added_h": 83685,
+  "sooner_h": -61121,
+  "periods_later": 92
+ },
+ "share_50%_1.8x": {
+  "waiting_saved_h": -6955,
+  "running_added_h": 133895,
+  "sooner_h": -140850,
+  "periods_later": 98
+ },
+ "share_75%_1.0x": {
+  "waiting_saved_h": 70391,
+  "running_added_h": 0,
+  "sooner_h": 70391,
+  "periods_later": 1
+ },
+ "share_75%_1.2x": {
+  "waiting_saved_h": 59608,
+  "running_added_h": 50085,
+  "sooner_h": 9524,
+  "periods_later": 76
+ },
+ "share_75%_1.5x": {
+  "waiting_saved_h": 33720,
+  "running_added_h": 125211,
+  "sooner_h": -91491,
+  "periods_later": 92
+ },
+ "share_75%_1.8x": {
+  "waiting_saved_h": -10491,
+  "running_added_h": 200338,
+  "sooner_h": -210829,
+  "periods_later": 98
+ },
+ "idle_3%": {
+  "waiting_saved_h": 31965,
+  "running_added_h": 0,
+  "sooner_h": 31965,
+  "periods_later": 7
+ },
+ "idle_6%": {
+  "waiting_saved_h": 53712,
+  "running_added_h": 0,
+  "sooner_h": 53712,
+  "periods_later": 4
+ },
+ "limits": {
+  "waiting_saved_h": 13170,
+  "running_added_h": 0,
+  "sooner_h": 13170,
+  "periods_later": 25
+ },
+ "strict": {
+  "waiting_saved_h": -124103,
+  "running_added_h": 0,
+  "sooner_h": -124103,
+  "periods_later": 89
+ },
+ "grow_5%": {
+  "waiting_saved_h": 57616,
+  "running_added_h": 0,
+  "sooner_h": 57616,
+  "periods_later": 5
+ },
+ "grow_10%": {
+  "waiting_saved_h": 84651,
+  "running_added_h": 0,
+  "sooner_h": 84651,
+  "periods_later": 3
+ }
+}

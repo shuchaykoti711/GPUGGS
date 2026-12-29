@@ -10,7 +10,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from math import ceil
 from random import Random
-from statistics import mean
+from statistics import mean, median
 
 from .backtest import Record, window_jobs
 from .engine import simulate
@@ -82,11 +82,14 @@ def stop_idle(w: Window, target: float, rng: Random) -> tuple[list[Job], float]:
     return jobs, saved
 
 
-def may_share(w: Window, i: int) -> bool:
-    """One-GPU jobs. With usage data, only the ones known to use little. Memory is left to fitting() when its peaks are known."""
+def may_share(w: Window, i: int, known: bool | None = None) -> bool:
+    """One-GPU jobs. With usage data, only the ones known to use little. Memory is left to fitting() when its peaks are known.
+
+    known says whether the log has usage data. Pass it when asking about many jobs, so it is looked up once.
+    """
     if i < w.warm or w.jobs[i].gpus > 1:
         return False
-    if not any(w.usage[w.warm:]):
+    if not (any(w.usage[w.warm:]) if known is None else known):
         return True
     use = w.usage[i]
     return use is not None and use[0] < SMALL and (w.peaks is not None or (use[1] is not None and use[1] < SMALL))
@@ -94,14 +97,15 @@ def may_share(w: Window, i: int) -> bool:
 
 def fitting(w: Window, gpu_gb: float, fill: float) -> list[bool]:
     """With known peaks: the jobs that may share and fit on one GPU with at least one other of them."""
-    return can_share([p if may_share(w, i) else None for i, p in enumerate(w.peaks)], gpu_gb, fill)
+    known = any(w.usage[w.warm:])
+    return can_share([p if may_share(w, i, known) else None for i, p in enumerate(w.peaks)], gpu_gb, fill)
 
 
 def share_gpus(w: Window, share: float, slower: float, rng: Random) -> tuple[list[Job], float]:
     """Jobs for a pool of twice as many halves. Returns them and the seconds of running that sharing adds."""
-    jobs, added = [], 0.0
+    jobs, added, known = [], 0.0, any(w.usage[w.warm:])
     for i, j in enumerate(w.jobs):
-        if may_share(w, i) and rng.random() < share:
+        if may_share(w, i, known) and rng.random() < share:
             jobs.append(replace(j, runtime=j.runtime * slower, estimate=j.estimate and j.estimate * slower))
             added += j.runtime * (slower - 1)
         else:
@@ -187,6 +191,7 @@ class Fixes:
 
     def _plan(self) -> list[tuple[str, int, int]]:
         new = [(w, i) for w in self.windows for i in range(w.warm, len(w.jobs))]
+        self.big = sum(is_big(w, w.jobs[i]) for w, i in new)
         draws = {"now": 1}
         if self.policy == "fcfs":
             draws["backfill"] = 1
@@ -208,7 +213,8 @@ class Fixes:
             draws["idle"] = 1 if self.known else IDLE_DRAWS
         self.ones = sum(w.jobs[i].gpus == 1 for w, i in new)
         self.could = (sum(sum(fitting(w, self.settings.gpu_gb, self.settings.fill)) for w in self.windows if w.peaks is not None)
-                      if self.checked else sum(may_share(w, i) for w, i in new))
+                      if self.checked else sum(may_share(w, i, known) for w in self.windows for known in [any(w.usage[w.warm:])]
+                               for i in range(w.warm, len(w.jobs))))
         if self.checked and not self.could:
             self.left_out["share"] = "No two one-GPU jobs are known to fit on one GPU together."
         elif not self.could:
@@ -295,6 +301,7 @@ class Fixes:
                         "draws": len(draws), "extra": average(lambda x: x[1]),
                         "run": average(lambda x: x[1]) / 3600 if fix.startswith("share") else 0.0,      # hours of running added
                         "longer": mean(h.longer for h in hurt), "big": mean(h.big for h in hurt),
-                        "most": mean(h.most for h in hurt), "stopped": mean(h.stopped for h in hurt),
+                        "most": median(h.most for h in hurt),      # one unlucky draw can move it by a day
+                        "stopped": mean(h.stopped for h in hurt),
                         "by_window": [mean(sum(rows[k][0]) for rows in each) for k in range(n)]}
         return out

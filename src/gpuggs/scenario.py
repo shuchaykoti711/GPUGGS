@@ -96,6 +96,8 @@ class Scenario:
     replicates: int
     workload: Workload | None      # None means an imported log
     partition: str | None          # which partition of the imported log
+    gpu_type: str | None           # which GPU type of it, or "all" to combine them on purpose
+    no_slices: bool                # leave out jobs that used a slice of a GPU
     gpus: int
     policy: str
     gpu_month: float
@@ -282,13 +284,16 @@ def parse(data: dict) -> Scenario:
     partition = work.data.get("partition") if workload is None else None
     if partition:           # an empty name is a real one: some logs leave it out
         partition = work.text("partition")
+    gpu_type = work.text("gpu_type") if workload is None and work.data.get("gpu_type") else None
+    no_slices = workload is None and work.data.get("no_slices") is True
     try:
         json.dumps(data, allow_nan=False)
     except ValueError:
         raise ScenarioError("every number must be finite") from None
     return Scenario(
         name=f.text("name"), seed=f.number("seed", 0, 1e9, whole=True), replicates=f.number("replicates", 1, 200, whole=True),
-        workload=workload, partition=partition, gpus=gpus, policy=policy, gpu_month=gpu_month, rate=rate, years=years,
+        workload=workload, partition=partition, gpu_type=gpu_type, no_slices=no_slices,
+        gpus=gpus, policy=policy, gpu_month=gpu_month, rate=rate, years=years,
         cloud=Cloud(cloud.number("price_per_gpu_hour", 0, 1e4), cloud.number("fee_per_job", 0, 1e5),
                     cloud.number("provision_min", 0, 1e5) * 60, cloud.maybe("max_gpus", None, 1, 1e5, whole=True),
                     cloud.maybe("speed", 1, .1, 10)),

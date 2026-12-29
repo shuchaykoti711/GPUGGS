@@ -142,17 +142,26 @@ Only recorded times are used. At time t the free GPUs are the pool size at t les
     free  = time with free >= g
     share with enough free = sum of free / sum of all waits
 
-Example: 4 GPUs. A runs from hour 1 to 10 on 3. B wants 2 at hour 1 and starts at hour 11. Only 1 is free until hour 10, then 4. So 9 hours short, 1 hour free, and 10% was not a shortage.
+Example: 4 GPUs. A runs from hour 1 to 10 on 3. B wants 2 at hour 1 and starts at hour 11. Only 1 is free until hour 10, then 4. So 9 hours short, 1 hour free, and for 10% of the waiting enough GPUs were free.
 
 Two waiting jobs can count the same free GPUs, so this is a share of waiting, not of GPU time. When at least 20 jobs needed a quarter of the pool, the page compares how often that much was free with how many of them started within a minute. If they start at once far more often than there was room, people may be waiting before they submit.
 
 ## Which fix
 Each period is replayed with the jobs and arrival times as recorded, then again with one thing changed. The first 28 days only fill the queue and train the time estimates when there is enough log.
 
-    cut = 1 - waiting with the fix / waiting without it
+    cut   = 1 - waiting with the fix / waiting without it
+    gain  = (waiting before - waiting after - running added) / waiting before
 
-- Idle jobs: jobs over 2 hours are cut to 2 hours, in random order, until 3% of the GPU time is won back. With GPU use, exactly the jobs at 0% are cut.
-- Sharing: half of the one-GPU jobs count as half a GPU and run 1.2x as long. With GPU use, only jobs under 20% of compute and memory.
+Fixes are ranked by gain. Only sharing adds running. A stopped idle job runs shorter, and that is not counted as a gain.
+
+| Check | Waiting saved | Running added | Total |
+| --- | --- | --- | --- |
+| `tests/logs/clean.txt`, 32 GPUs, half share, 1.2x | 296 h | 190 h | 106 h sooner |
+| The same at 1.5x and 1.8x | 296 h | 475 h, 759 h | 179 h and 463 h later |
+| Blocked line example, 16 GPUs, strict order, 1.2x | 353 h | 767 h | 414 h later |
+
+- Idle jobs: jobs over 2 hours are cut to 2 hours, in random order, until a share of the GPU time is won back: 1% and 6%, two guesses. With GPU use, exactly the jobs at 0% are cut.
+- Sharing: 10% and 75% of the one-GPU jobs, two guesses, count as half a GPU and run 1.2x as long. With GPU use, half of them, and only jobs under 20% of compute and memory.
 - Sharing with peak memory in the log (`sharing.py`): jobs A and B fit when peak A + peak B <= 90% of the GPU's memory. This replaces the 20% of memory, and the 20% of compute stays. A job that fits beside no other one never shares. The replay puts jobs on real GPUs: a sharing job joins the fullest GPU it fits on, or takes a free one. On an 80 GB GPU the limit is 72 GB: 30 + 40 fits, 40 + 40 does not, and a 75 GB job cannot share.
 - Time limits: the estimate is the true run time.
 - More GPUs: 5% and 10%, rounded, at least 1.
@@ -160,7 +169,9 @@ Each period is replayed with the jobs and arrival times as recorded, then again 
 
 Example: 4 GPUs are busy until hour 10. Then 4 GPUs x 5 h, 2 x 3 h and 1 x 2 h wait, in that order of arrival. Smallest first starts the last two at 10 and the big one at 13. In order of arrival the big one starts at 10 and the others at 15.
 
-Savings are shown only when the replayed average wait is within 2x of the recorded one.
+Savings are shown only when the replayed average wait is within 2x of the recorded one. The same is checked for one-GPU and for multi-GPU jobs. Example: 900 jobs waited 10 minutes and replay at 20, and 100 waited 120 and replay at 30. Both averages are 21 minutes, yet the 100 are off by 121 / 31 = 3.9x, so no savings are shown for them.
+
+Who waits longer: the share of jobs whose wait grew by over a minute, the average wait of jobs that need a quarter of the pool or more, and the wait that 95 in 100 jobs were under. Random fixes use the average over the draws, and the middle draw for the last one. Groups under 20 jobs are left out.
 
 ## What one job cost
     added = waiting of all other jobs with it - their waiting without it

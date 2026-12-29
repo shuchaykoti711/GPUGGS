@@ -36,18 +36,18 @@ Each input says whether it is assumed, published, entered or measured.
     gpuggs run scenario.json --jobs jobs.csv    # results as JSON
     gpuggs report scenario.json -o report.html  # or .md, .csv, .json
 
-Use Export inputs in the app to get a `scenario.json`. `--jobs` is needed only when its workload is an imported log. `check` also takes `--policy` (default `easy`) and `--partition`.
+Use Export inputs in the app to get a `scenario.json`. `--jobs` is needed only when its workload is an imported log. `check` also takes `--policy` (default `easy`), `--partition`, `--gpu-type`, `--no-slices` and `--column`.
 
 ## Your own log
 
 From Slurm, with your dates. Four weeks is the minimum; 16 are needed for a full grade, or 20 if jobs have no time limits.
 
     sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \
-      --format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES,AdminComment > jobs.txt
+      --format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES,ReqTRES,AdminComment > jobs.txt
 
 AdminComment is where [Jobstats](https://github.com/PrincetonUniversity/jobstats) keeps each job's GPU use, with its peak GPU memory. Leave it out if your site does not run it. Account and QOS are not used yet.
 
-Or a CSV with columns `submit`, `runtime_s` and `gpus`. Without `runtime_s`, give both `start` and `end`. Optional columns are `job_id`, `start`, `user`, `estimate_s`, `state`, `gpu_util`, `gpu_mem`, `gpu_mem_gb`. The first two of these are average percent used. The last is the most GPU memory the job used on one GPU, in GB. Times are ISO 8601 or Unix seconds. Without `start`, past waits cannot be checked and no dollar advice is given.
+Or a CSV with columns `submit`, `runtime_s` and `gpus`. Without `runtime_s`, give both `start` and `end`. Optional columns are `job_id`, `start`, `user`, `estimate_s`, `state`, `gpu_util`, `gpu_mem`, `gpu_mem_gb`. The first two of these are average percent used. The last is the most GPU memory the job used on one GPU, in GB. Times are ISO 8601 or Unix seconds. Without `start`, past waits cannot be checked and no dollar advice is given. Common other names such as `created_at`, `started_at`, `finished_at`, `queued_at`, `gpu_count` and `num_gpus` are understood. For the rest, the app and the command line list the columns they found and let you match them. A column named `duration` is not read by itself, because it may be in minutes.
 
 | Grade | Rule | What you see |
 | --- | --- | --- |
@@ -68,9 +68,12 @@ A pool with a log that has start times opens on **Why we wait**. It splits past 
 | --- | --- |
 | `--policy fcfs` | Jobs start strictly in order. The default is backfill |
 | `--partition NAME` | Which Slurm partition is the pool |
+| `--gpu-type a100` | Which GPU type is the pool. `all` combines them on purpose, with a warning |
+| `--no-slices` | Leave out jobs that used a slice of a GPU (MIG). Slices are not modeled |
+| `--column submit=queued_since` | What a CSV calls one of the columns. Can be repeated |
 | `--before 2026-05-10=56` | The pool had 56 GPUs before that date. Can be repeated |
-| `--won-back 0.03` | GPU time held by idle jobs, when the log has no GPU use |
-| `--share 0.5` | One-GPU jobs that would share a GPU |
+| `--won-back 0.01,0.06` | GPU time held by idle jobs, when the log has no GPU use. A low and a high guess, or one number |
+| `--share 0.1,0.75` | One-GPU jobs that would share a GPU. A low and a high guess, or one number. With GPU use in the log, one number, 0.5 to start |
 | `--slower 1.2` | How much longer a shared job runs |
 | `--gpu-memory 80` | Memory of one GPU in GB. Taken from Jobstats when it is there |
 | `--memory-fill 0.9` | Part of that memory two jobs may use together, at their peaks |
@@ -79,6 +82,14 @@ A pool with a log that has start times opens on **Why we wait**. It splits past 
 | `--gpu-price 33000` | Price of one GPU. Resale, running costs and years stay at the example values |
 | `--wage 100` | An hour of staff time |
 | `--hours idle=24,8` | Staff hours for a fix: to set up, and a month after that. Also `share`, `limits`, `small` and `backfill` |
+
+Leave out `--gpus` to see the most GPUs that were in use at once. That is a first guess, because the pool may have more.
+
+Fixes are ranked by the change in total time from submit to finish, waiting plus running. A fix that shortens the queue but makes jobs finish later overall is never the main answer. When idle jobs are stopped, their own shorter run is not counted as a gain.
+
+Without GPU use in the log, nobody can tell how many jobs sit idle or could share. Those two fixes are then listed apart, under "Could help, but your log cannot show how much", from a low to a high guess, and never lead.
+
+Jobs that were cancelled before they started are counted, with how long they waited when the log has an end time. They are kept out of the replay and get no run time. Their GPU count comes from ReqTRES. Everything else left out is listed too.
 
 If the log shows more GPUs in use than you entered, it stops and asks for the right size. If the replay is off by more than 2x, it still explains the waits but shows no savings. On the Helios logs, with estimated run times, 68% of windows were within 2x, so expect that for about a third of them.
 
@@ -129,6 +140,10 @@ Given the arrivals that really happened, over 251 four-week windows from 73 pool
 
 This tests the queue model, not forecasting: real future arrivals are unknown when a decision is made. The worst window for estimate-based backfill missed by 328x. All windows are in `studies/helios/results/windows.csv`. In that window the pool was 98% busy. Jobs that asked for a quarter of it or more had room about 0.4% of the time, yet 99% of them started within a minute. People may have waited before they submitted, or the record may show submission late.
 
+The average of all jobs can match while one kind of job does not. Of the 251 windows, 111 had an average wait of 10 minutes or more. 65 of those matched within 2x, and 60 of the 65 had at least 20 one-GPU and 20 multi-GPU jobs. In 22 of the 60, one of the two kinds was off by more than 2x. `python studies/helios/by_kind.py` repeats this, and every window is in `studies/helios/results/by_kind.csv`. When a kind with 20 jobs or more is off by more than 2x, the page says so under the main answer, shows no savings for that kind, and a fix that rests mostly on it cannot be the main answer.
+
+A replay within 2x and a saving within 2x are different things. This checks the first. Nothing here checks the second.
+
 ## Repeat the studies
 
 Each is one command. The first run of any of them downloads 36 MB of Helios data.
@@ -136,6 +151,7 @@ Each is one command. The first run of any of them downloads 36 MB of Helios data
 | Study | Command | Time |
 | --- | --- | --- |
 | How accurate the replay is | `python studies/helios/run.py` | about a minute |
+| Is each kind of job matched? | `python studies/helios/by_kind.py` | about a minute |
 | Were GPUs free while jobs waited? | `python studies/why_waiting/run.py` | about 15 seconds |
 | When does sharing GPUs shorten the queue? | `python studies/which_fix/run.py` | about 6 minutes on 8 cores |
 | Smallest jobs first | `python studies/which_fix/orders.py` | about half a minute on 8 cores |

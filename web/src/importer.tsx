@@ -5,7 +5,7 @@ import type { Scenario } from './types'
 import { Button, buttonClass, Choice, Fold, RadioGroup, RadioItem } from './ui'
 
 const SACCT = `sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \\
-  --format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES,AdminComment > jobs.txt`
+  --format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES,ReqTRES,AdminComment > jobs.txt`
 
 export const NOT_MODELED = 'Slurm priorities, fairshare and node placement are not modeled. The backtest under Accuracy shows how much that matters for your log.'
 
