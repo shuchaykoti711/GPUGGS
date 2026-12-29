@@ -13,6 +13,7 @@ from math import isfinite
 from .backtest import Record, with_history_estimates
 from .demand import MIN_WEEKS, full_weeks
 from .job import Job
+from .jobstats import usage
 from .study import Log
 
 DAY = 86400
@@ -20,7 +21,8 @@ MAX_CHARS, MAX_ROWS = 200_000_000, 1_000_000
 MAX_RUNTIME, MAX_GPUS = 3650 * DAY, 100_000      # beyond this a row is a mistake, not a job
 MAX_UNUSABLE = .10          # share of GPU-hours that may be dropped before the import stops
 SACCT = ("sacct -a -X -P -S 2026-01-01 -E 2026-07-01 "
-         "--format=JobIDRaw,User,Partition,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES")
+         "--format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES")
+SACCT_JOBSTATS = SACCT + ",AdminComment"        # for sites where Jobstats writes its summary there
 NOT_FINISHED = ("RUNNING", "PENDING", "SUSPENDED", "REQUEUED", "RESIZING")
 
 
@@ -37,6 +39,7 @@ class Row:
     user: str              # hashed
     limit: float | None
     partition: str
+    usage: tuple[float, float | None] | None = None     # average percent of compute and of memory used
 
 
 @dataclass(slots=True)
@@ -105,6 +108,7 @@ class Ready:
     has_starts: bool
     history_estimates: bool
     quality: dict
+    usage: dict[int, tuple[float, float | None]]        # by id of the record, only where known
 
 
 def gpus_in(tres: str) -> int:
@@ -179,7 +183,7 @@ def _slurm(r: dict, log: RawLog):
     if submit is None:
         submit = _moment(r.get("Submit"), log)
     return Row(submit, start, runtime, gpus, _hash(r.get("User") or ""), seconds_of_limit(r.get("Timelimit") or ""),
-               (r.get("Partition") or "").strip())
+               (r.get("Partition") or "").strip(), usage((r.get("AdminComment") or "").strip()))
 
 
 def _csv(r: dict, log: RawLog):
@@ -196,7 +200,18 @@ def _csv(r: dict, log: RawLog):
         return "zero runtime", 0
     limit = float(r.get("estimate_s") or 0)
     limit = limit if limit > 0 and isfinite(limit) else None
-    return Row(_moment(r["submit"], log), start, runtime, gpus, _hash(r.get("user") or ""), limit, "")
+    return Row(_moment(r["submit"], log), start, runtime, gpus, _hash(r.get("user") or ""), limit, "", _use(r))
+
+
+def _use(r: dict) -> tuple[float, float | None] | None:
+    """The gpu_util and gpu_mem columns, in percent. Anything else is unknown, never zero."""
+    def percent(name):
+        try:
+            x = float(r.get(name) or "nan")
+        except ValueError:
+            return None
+        return x if 0 <= x <= 100 else None
+    return None if percent("gpu_util") is None else (percent("gpu_util"), percent("gpu_mem"))
 
 
 def _sane(r: Row) -> bool:
@@ -325,4 +340,5 @@ def prepare(log: RawLog, gpus: int, partition: str | None = None) -> Ready:
                "full_weeks": weeks, "users": len({r.user for r in fits}), "partition": partition, "peak_gpus": log.peak(partition),
                "estimates_from_limits": from_limits, "estimates_from_history": len(fits) - from_limits, "warnings": warnings,
                "hash": sha256(repr([(r.submit, r.start, r.runtime, r.gpus, r.limit) for r in fits]).encode()).hexdigest()[:12]}
-    return Ready(records, Log(tuple(r.job for r in records), origin, weeks), has_starts, from_limits < len(fits), quality)
+    used = {id(record): r.usage for r, record in zip(fits, records) if r.usage}
+    return Ready(records, Log(tuple(r.job for r in records), origin, weeks), has_starts, from_limits < len(fits), quality, used)

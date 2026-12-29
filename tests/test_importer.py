@@ -168,3 +168,16 @@ def test_impossible_numbers_drop_the_row(runtime, gpus, state):
     text = "\n".join([rows[0] + ",state", *(r + ",COMPLETED" for r in rows[1:]), f"1767225600,1767225600,{runtime},{gpus},{state}"])
     q = prepare(read_log(text), 8).quality
     assert sum(q["dropped"].values()) == 1 and 0 <= q["gpu_hours_dropped_share"] < .1
+
+
+def test_usage_comes_from_columns_or_jobstats_and_missing_is_unknown():
+    from test_jobstats import node, pack
+    used = ("0,", "55.5,20", ",", "nan,5", "900,5")
+    text = "submit,start,runtime_s,gpus,gpu_util,gpu_mem\n" + "".join(f"0,0,100,1,{x}\n" for x in used)
+    ready = prepare(read_log(text), 8)
+    assert [ready.usage.get(id(r)) for r in ready.records] == [(0, None), (55.5, 20), None, None, None]
+    head = "Submit|Start|ElapsedRaw|AllocTRES|AdminComment\n"
+    row = "2026-01-01T00:00:00|2026-01-01T00:00:00|100|gres/gpu=1|"
+    summary = pack(node(a={"gpu_utilization": {"0": 7}}))
+    ready = prepare(read_log(f"{head}{row}{summary}\n{row}JS1:Short\n{row}\n"), 8)
+    assert [ready.usage.get(id(r)) for r in ready.records] == [(7, None), None, None]
