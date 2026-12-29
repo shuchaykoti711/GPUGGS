@@ -1,0 +1,173 @@
+"""Replay a recorded log with one thing fixed at a time, next to the same log with more GPUs.
+
+The fixes follow "Plenty of Room in the Middle" (arXiv 2610.36329), which measured one cluster and suggested them.
+Demand is held fixed, so the gains lean high: people may submit more once waits fall.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, replace
+from random import Random
+from statistics import mean
+
+from .backtest import Record, window_jobs
+from .engine import simulate
+from .job import Job
+
+IDLE_AFTER = 2 * 3600        # seconds an idle job may run before it is stopped
+SMALL = 20                   # percent of compute and of memory below which a job may share
+IDLE_DRAWS, SHARE_DRAWS = 20, 5
+GROWTH = (.05, .10)
+Usage = tuple[float, float | None]      # average percent of compute and of memory a job used
+
+
+@dataclass(frozen=True, slots=True)
+class Window:
+    """Jobs submitted in one period, after the ones already there. Only the new ones are changed or counted."""
+    jobs: list[Job]
+    warm: int                       # how many of the first jobs were already running or queued
+    real: list[float]               # recorded waits of the new ones
+    gpus: int
+    usage: list[Usage | None]       # one for each job, None where unknown
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    won_back: float = .03           # share of GPU time won back by stopping idle jobs, when use is unknown
+    share: float = .5               # share of the one-GPU jobs that may share which do
+    slower: float = 1.2             # how much longer a job runs when it shares
+
+
+def window(records: Sequence[Record], begin: float, end: float, gpus: int, usage: dict[int, Usage] | None = None) -> Window:
+    """usage is keyed by id(record)."""
+    jobs, sources, warm, _ = window_jobs(records, begin, end, gpus)
+    return Window(jobs, warm, [r.wait for r in sources[warm:]], gpus, [(usage or {}).get(id(r)) for r in sources])
+
+
+def stop_idle(w: Window, target: float, rng: Random) -> tuple[list[Job], float]:
+    """Cut idle jobs to two hours. Returns the jobs and the GPU-seconds won back.
+
+    Without usage data the jobs are drawn at random until target, a share of the window's GPU time, is won back.
+    """
+    jobs, saved = list(w.jobs), 0.0
+    new = range(w.warm, len(jobs))
+    long = [i for i in new if jobs[i].runtime > IDLE_AFTER]
+    known = any(w.usage[w.warm:])
+    if known:
+        long = [i for i in long if w.usage[i] and w.usage[i][0] <= 0]
+    else:
+        rng.shuffle(long)
+    limit = target * sum(jobs[i].gpus * jobs[i].runtime for i in new)
+    for i in long:
+        more = jobs[i].gpus * (jobs[i].runtime - IDLE_AFTER)
+        if known or saved + more <= limit:
+            saved += more
+            jobs[i] = replace(jobs[i], runtime=IDLE_AFTER)
+    return jobs, saved
+
+
+def may_share(w: Window, i: int) -> bool:
+    """One-GPU jobs. With usage data, only the ones known to use little."""
+    if i < w.warm or w.jobs[i].gpus > 1:
+        return False
+    if not any(w.usage[w.warm:]):
+        return True
+    use = w.usage[i]
+    return use is not None and use[0] < SMALL and use[1] is not None and use[1] < SMALL
+
+
+def share_gpus(w: Window, share: float, slower: float, rng: Random) -> tuple[list[Job], float]:
+    """Jobs for a pool of twice as many halves. Returns them and the seconds of running that sharing adds."""
+    jobs, added = [], 0.0
+    for i, j in enumerate(w.jobs):
+        if may_share(w, i) and rng.random() < share:
+            jobs.append(replace(j, runtime=j.runtime * slower, estimate=j.estimate and j.estimate * slower))
+            added += j.runtime * (slower - 1)
+        else:
+            jobs.append(replace(j, gpus=j.gpus * 2))
+    return jobs, added
+
+
+def growth(gpus: int, share: float) -> int:
+    return max(1, round(gpus * share))
+
+
+def waits(w: Window, jobs: Sequence[Job], gpus: int, policy: str) -> tuple[float, float]:
+    """Hours waited by one-GPU jobs and by the rest."""
+    out = [0.0, 0.0]
+    for x, j in zip(simulate(jobs, gpus, policy).waits[w.warm:], w.jobs[w.warm:]):
+        out[j.gpus > 1] += x / 3600
+    return out[0], out[1]
+
+
+class Fixes:
+    """Every fix over every window, one simulation at a time."""
+
+    def __init__(self, windows: Sequence[Window], policy: str, settings: Settings, seed: int = 0) -> None:
+        self.windows, self.policy, self.settings, self.seed = windows, policy, settings, seed
+        self.known = any(any(w.usage[w.warm:]) for w in windows)
+        self.left_out: dict[str, str] = {}
+        self.got: dict[tuple[str, int, int], tuple[tuple[float, float], float]] = {}
+        self.tasks = self._plan()
+
+    def _plan(self) -> list[tuple[str, int, int]]:
+        new = [(w, i) for w in self.windows for i in range(w.warm, len(w.jobs))]
+        draws = {"now": 1}
+        if self.policy == "fcfs":
+            draws["backfill"] = 1
+            self.left_out["limits"] = "Time limits do not matter in strict order. They would with backfill."
+        else:
+            draws["limits"] = 1
+        draws |= {f"grow {g}": 1 for g in range(len(GROWTH))}
+        if all(growth(w.gpus, GROWTH[0]) == growth(w.gpus, GROWTH[1]) for w in self.windows):
+            del draws["grow 1"]         # a small pool, where 5% and 10% are both one GPU
+        long = [(w, i) for w, i in new if w.jobs[i].runtime > IDLE_AFTER]
+        if self.known and not any(w.usage[i] and w.usage[i][0] <= 0 for w, i in long):
+            self.left_out["idle"] = "No job with usage data ran over 2 hours at 0% use."
+        elif not long:
+            self.left_out["idle"] = "No job ran over 2 hours."
+        elif self.known or self.settings.won_back > 0:
+            draws["idle"] = 1 if self.known else IDLE_DRAWS
+        if not any(may_share(w, i) for w, i in new):
+            self.left_out["share"] = (f"No one-GPU job is known to use under {SMALL}% of compute and memory."
+                                      if self.known else "No job asked for one GPU.")
+        elif self.settings.share > 0:
+            draws["share"] = 1 if self.settings.share == 1 else SHARE_DRAWS
+        most = max(draws.values())
+        return [(fix, d, k) for d in range(most) for fix, n in draws.items() if d < n for k in range(len(self.windows))]
+
+    def steps(self) -> Iterator[tuple[int, int]]:
+        for n, (fix, draw, k) in enumerate(self.tasks, 1):
+            self.got[fix, draw, k] = self._run(fix, draw, self.windows[k], k)
+            yield n, len(self.tasks)
+
+    def _run(self, fix: str, draw: int, w: Window, k: int) -> tuple[tuple[float, float], float]:
+        rng, jobs, gpus, policy, extra = Random(f"{self.seed} {fix} {draw} {k}"), w.jobs, w.gpus, self.policy, 0.0
+        if fix == "idle":
+            jobs, extra = stop_idle(w, self.settings.won_back, rng)
+        elif fix == "share":
+            jobs, extra = share_gpus(w, self.settings.share, self.settings.slower, rng)
+            gpus *= 2
+        elif fix == "limits":
+            policy = "easy_oracle"
+        elif fix == "backfill":
+            policy = "easy"
+        elif fix.startswith("grow"):
+            extra = growth(gpus, GROWTH[int(fix[-1])])
+            gpus += extra
+        return waits(w, jobs, gpus, policy), extra
+
+    def totals(self) -> dict[str, dict]:
+        """For each fix with at least one finished draw: hours waited now and after, and the draws' low and high."""
+        out, n = {}, len(self.windows)
+        for fix in dict.fromkeys(f for f, _, _ in self.tasks):
+            draws = [d for d in range(IDLE_DRAWS) if all((fix, d, k) in self.got for k in range(n))]
+            if not draws:
+                continue
+            each = [[self.got[fix, d, k] for k in range(n)] for d in draws]
+            sums = [sum(sum(x[0]) for x in rows) for rows in each]
+            average = lambda part: mean(sum(part(x) for x in rows) for rows in each)
+            out[fix] = {"one": average(lambda x: x[0][0]), "many": average(lambda x: x[0][1]), "low": min(sums), "high": max(sums),
+                        "draws": len(draws), "extra": average(lambda x: x[1]),
+                        "by_window": [mean(sum(rows[k][0]) for rows in each) for k in range(n)]}
+        return out

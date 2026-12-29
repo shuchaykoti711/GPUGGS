@@ -33,12 +33,11 @@ class Backtest:
     too_large: int          # jobs submitted in the window and left out
 
 
-def replay_window(records: Sequence[Record], begin: float, end: float, gpus: int, policy: str) -> Backtest:
-    """Simulate jobs submitted in [begin, end), starting from the recorded state at begin.
+def window_jobs(records: Sequence[Record], begin: float, end: float, gpus: int) -> tuple[list[Job], list[Record], int, int]:
+    """Jobs submitted in [begin, end), after the recorded state at begin.
 
-    Jobs already running enter first with their remaining runtime, then jobs already
-    queued. Neither is scored. Arrivals after end are ignored, which slightly flatters
-    policies that let later jobs overtake.
+    Jobs already running enter first with their remaining runtime, then jobs already queued. Returns the jobs, the
+    record behind each, how many were already there, and how many new ones cannot fit the pool and are left out.
     """
     running, queued, new = [], [], []
     for r in records:
@@ -50,17 +49,25 @@ def replay_window(records: Sequence[Record], begin: float, end: float, gpus: int
             queued.append(r)
         elif r.end > begin:
             running.append(r)
-    jobs = []
+    there = []
     for r in running:
         done = begin - r.start
         left = None if r.job.estimate is None else max(1, r.job.estimate - done)
-        jobs.append(replace(r.job, submit=begin, runtime=r.job.runtime - done, estimate=left))
-    jobs += [replace(r.job, submit=begin) for r in sorted(queued, key=lambda r: r.job.submit)]
-    jobs = [j for j in jobs if j.gpus <= gpus]
-    warm = len(jobs)
+        there.append((replace(r.job, submit=begin, runtime=r.job.runtime - done, estimate=left), r))
+    there += [(replace(r.job, submit=begin), r) for r in sorted(queued, key=lambda r: r.job.submit)]
+    there = [x for x in there if x[0].gpus <= gpus]
     scored = [r for r in new if r.job.gpus <= gpus]
-    waits = simulate(jobs + [r.job for r in scored], gpus, policy).waits[warm:]
-    return Backtest([r.wait for r in scored], waits, len(new) - len(scored))
+    return [j for j, _ in there] + [r.job for r in scored], [r for _, r in there] + scored, len(there), len(new) - len(scored)
+
+
+def replay_window(records: Sequence[Record], begin: float, end: float, gpus: int, policy: str) -> Backtest:
+    """Simulate jobs submitted in [begin, end), starting from the recorded state at begin.
+
+    Jobs already there are not scored. Arrivals after end are ignored, which slightly flatters policies that let
+    later jobs overtake.
+    """
+    jobs, sources, warm, too_large = window_jobs(records, begin, end, gpus)
+    return Backtest([r.wait for r in sources[warm:]], simulate(jobs, gpus, policy).waits[warm:], too_large)
 
 
 def with_history_estimates(records: Sequence[Record], *, recent: int = 5, default: float = 86400.0) -> list[Record]:
