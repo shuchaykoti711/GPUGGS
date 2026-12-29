@@ -139,7 +139,10 @@ def example(patch):
 if __name__ == "__main__":
     with ProcessPoolExecutor(PARTS) as pool:
         words = "--words" in sys.argv
-        stored = lambda path: json.loads((WEB / "src/generated" / path).read_text()) if words else None
+        def stored(path):       # a new example has nothing stored yet, so it is simulated
+            file = WEB / "src/generated" / path
+            return json.loads(file.read_text()) if words and file.exists() else None
+
         rows, shown = everything(DEFAULT, pool, stored("outcomes.json"))
         write(WEB / "src/generated/example.json", {"scenario": DEFAULT, "view": shown, "sources": SOURCES})
         write(WEB / "src/generated/outcomes.json", rows)

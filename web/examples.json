@@ -11,6 +11,18 @@
     }
   },
   {
+    "id": "example-lab",
+    "story": "A startup lab has 12 people and 16 GPUs. Nobody has exported a job log yet, so these are four rough numbers: GPUs, people, how busy, and a typical job length.",
+    "watch": "Jobs run strictly in order. When a job needs 8 GPUs, everyone behind it waits.",
+    "scenario": {
+      "name": "Startup lab",
+      "workload": {"load": 0.6, "median_runtime_h": 2, "sigma": 1.2, "max_runtime_h": 48, "users": 12, "gpu_mix": [[1, 0.7], [4, 0.2], [8, 0.1]]},
+      "pool": {"gpus": 16, "policy": "fcfs"},
+      "v": 5,
+      "options": [{"kind": "keep"}, {"kind": "reschedule"}, {"kind": "buy", "add_gpus": 2}, {"kind": "buy", "add_gpus": 4}, {"kind": "rent", "max_wait_h": 4}, {"kind": "rent", "max_wait_h": 24}]
+    }
+  },
+  {
     "id": "example-quiet",
     "story": "Five researchers share 8 GPUs that sit idle most of the week. Somebody wants to buy more.",
     "watch": "Most blocks stay dark and almost nobody lines up, so another GPU would sit idle too.",
