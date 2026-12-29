@@ -325,6 +325,7 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
 .model:first-of-type { margin-top: 24px; }
 
 /* Which model should you run */
+@media (min-width: 861px) { .model.test { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); } }
 .models .fact { margin-top: 10px; max-width: 64ch; }
 .models .next { margin-top: 14px; max-width: 64ch; font-weight: 600; }
 .warn { margin-top: 14px; max-width: 72ch; }

@@ -161,7 +161,7 @@ export function PickPage({ engine }: { engine: Engine }) {
         <h2 id="test-title">Your test results</h2>
         <p className="note">Nothing tested yet: pick 30 real tasks with answers you can check. Run them on each model. Enter the results.</p>
         {inputs.models.map((m, i) => (
-          <fieldset className="model" key={i}>
+          <fieldset className="model test" key={i}>
             <legend><span className="swatch" style={{ background: color(i) }} />Model {i + 1}</legend>
             <label className="field"><span>Name</span><input type="text" value={m.name} maxLength={60} placeholder={`Model ${i + 1}`} autoComplete="off" onChange={(e) => setModel(i, { name: e.target.value })} /></label>
             <Optional label="Number right" value={m.right} max={1e6} onChange={(right) => setModel(i, { right })} />
