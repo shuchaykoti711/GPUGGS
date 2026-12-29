@@ -4,14 +4,16 @@ import type { Pools } from './pools'
 import { EXAMPLE } from './useEngine'
 
 const FILES = import.meta.glob<string>('./generated/examples/*.json', { eager: true, query: '?url', import: 'default' })
+const LOGS = import.meta.glob<string>('./generated/examples/*.csv', { eager: true, query: '?url', import: 'default' })
+export const logUrl = (id: string) => new URL(LOGS[`./generated/examples/${id}.csv`], document.baseURI).href
 export const exampleUrl = (id: string) => new URL(FILES[`./generated/examples/${id}.json`], document.baseURI).href
 
 /** The first example everywhere: in the list, on the opening page and in the sidebar of a new visitor. */
 export const FIRST = 'example-jam'
-const others = list.map((x) => ({ id: x.id, name: x.scenario.name, gpus: x.scenario.pool?.gpus ?? EXAMPLE.pool.gpus, story: x.story, watch: x.watch }))
+const others = list.map((x) => ({ id: x.id, name: x.scenario.name, gpus: x.scenario.pool?.gpus ?? EXAMPLE.pool.gpus, story: x.story, watch: x.watch, log: 'log' in x }))
 const ALL = [
   ...others.filter((x) => x.id === FIRST),
-  { id: 'example', name: EXAMPLE.name, gpus: EXAMPLE.pool.gpus, story: 'Six people share 8 GPUs that are busy 70% of the time. A few jobs run for days, and those cause most of the waiting.', watch: 'A single long job can hold up the line for hours.' },
+  { id: 'example', name: EXAMPLE.name, gpus: EXAMPLE.pool.gpus, story: 'Six people share 8 GPUs that are busy 70% of the time. A few jobs run for days, and those cause most of the waiting.', watch: 'A single long job can hold up the line for hours.', log: false },
   ...others.filter((x) => x.id !== FIRST),
 ]
 export const storyOf = (id: string) => ALL.find((x) => x.id === id) ?? null
@@ -33,17 +35,17 @@ const ModelRows = () => MODEL_STORIES.map((x) => (
 export function ExampleList({ store, only }: { store: Pools; only?: string }) {
   const [opening, setOpening] = useState<string | null>(null)
   const [problem, setProblem] = useState('')
-  const open = async (id: string) => {
+  const open = async (id: string, log: boolean) => {
     setOpening(id)
-    try { await store.addExample(id); location.hash = `#pool/${id}/watch` } catch (e) { setProblem((e as Error).message); setOpening(null) }
+    try { await store.addExample(id); location.hash = `#pool/${id}/${log ? 'why' : 'watch'}` } catch (e) { setProblem((e as Error).message); setOpening(null) }
   }
   return <>
     <ul className="examples">
       {ALL.filter((x) => !only || x.id === only).map((x) => (
         <li key={x.id}>
-          <span><b>{x.name}</b><small>{x.gpus} GPUs</small></span>
+          <span><b>{x.name}</b><small>{x.gpus} GPUs{x.log && ', from a job log'}</small></span>
           <p>{x.story}</p>
-          <button disabled={opening !== null} aria-label={`Watch ${x.name}`} onClick={() => void open(x.id)}>{opening === x.id ? 'Opening' : 'Watch'}</button>
+          <button disabled={opening !== null} aria-label={`${x.log ? 'Open' : 'Watch'} ${x.name}`} onClick={() => void open(x.id, x.log)}>{opening === x.id ? 'Opening' : x.log ? 'Open' : 'Watch'}</button>
         </li>
       ))}
       <ModelRows />
@@ -57,8 +59,8 @@ export const ExamplesPage = ({ store }: { store: Pools }) => (
     <h1>Examples</h1>
     <p>
       A GPU is the chip that trains AI models and renders film. Teams often share a few, so jobs wait in line. Each example is a
-      made-up team. Press Watch to see a week of its line, next to the same week after the best fix. The last two compare AI
-      models instead, using published results.
+      made-up team. Press Watch to see a week of its line, next to the same week after the best fix. Two come with a
+      made-up job log and show why its jobs waited. The last two compare AI models instead, using published results.
     </p>
     <ExampleList store={store} />
     <p><a href="#new">Add your own GPUs</a> when you are ready. You can also change any number inside an example.</p>
