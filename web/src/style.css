@@ -340,6 +340,31 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
 .cases td, .cases th { white-space: normal; }
 .cases tr > * { text-align: left; vertical-align: top; }
 
+/* Why we wait, and which fix */
+.swatch { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+.swatch.short, .split .short, .swatch.grow, .ranked .grow { background: var(--series-keep); }
+.swatch.free, .split .free, .swatch.fix, .ranked .fix { background: var(--accent); }
+.swatch.worse, .ranked .worse { background: var(--bad); }
+.split, .ranked { display: grid; gap: 14px; margin: 14px 0; max-width: 820px; }
+.split li { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 2px 16px; align-items: center; }
+.split li > span:first-child { grid-row: span 2; }
+.split small { display: block; }
+.split-bar { display: flex; gap: 2px; height: 16px; }
+.split-bar i:last-child { border-radius: 0 4px 4px 0; }
+.ranked li { display: grid; grid-template-columns: 190px minmax(0, 1fr) 130px; gap: 4px 16px; align-items: center; }
+.ranked i { height: 16px; min-width: 2px; width: calc(var(--part) * 100%); border-radius: 0 4px 4px 0; }
+.ranked b { font-variant-numeric: tabular-nums; }
+.effort { margin: 10px 0 16px; max-width: 75ch; }
+.effort div { margin-top: 12px; }
+.effort dt { font-weight: 600; }
+.effort dd { margin: 0; }
+.results section > table + *, .results section > .plain-list + .note { margin-top: 12px; }
+.settings { margin-top: 32px; }
+.settings .row { align-items: center; gap: 10px 16px; margin-top: 12px; }
+.settings input { width: 150px; }
+.settings input[type=number] { width: 90px; }
+.assume { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 28px; align-items: start; margin-top: 12px; max-width: 900px; }
+
 @media (max-width: 1199px) {
   .workspace.with-inputs { display: block; }
   aside { position: fixed; inset: 0 0 0 auto; z-index: 2; width: min(380px, 100%); background: var(--page); }
@@ -393,11 +418,14 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
   .cell { font-size: 14px; padding: 6px; }
 }
 @media (max-width: 560px) {
+  .ranked li { grid-template-columns: minmax(0, 1fr) auto; }
+  .ranked i { grid-column: 1 / -1; grid-row: 2; }
+  .split li { grid-template-columns: minmax(0, 1fr); }
   /* Each row becomes a short list, so no column hides off the side. */
   .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .stack, .stack tbody, .stack tr, .stack th { display: block; }
   .stack tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .models .stack th, .models .stack td { border: 0; padding: 3px 0; }
+  .stack th, .stack td, .models .stack th, .models .stack td { border: 0; padding: 3px 0; }
   .stack tbody th { font-weight: 600; }
   .stack td { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); column-gap: 12px; }
   .stack td::before { content: attr(data-label); color: var(--ink-2); text-align: left; grid-row: 1 / 4; }

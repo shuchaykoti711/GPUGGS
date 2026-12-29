@@ -9,16 +9,19 @@ import { EXAMPLE, type Engine } from './useEngine'
 import { optionMap } from './picture'
 import { SaveImage } from './save-image'
 import { gain, Verdict } from './verdict'
+import { FixTab, hasStarts, WhyTab, type WaitingState } from './waiting'
 import { Watch } from './watch'
 
-export const TABS = [['overview', 'Overview'], ['watch', 'Watch'], ['compare', 'Compare'], ['history', 'History'], ['accuracy', 'Accuracy'], ['report', 'Report']] as const
+export const TABS = [['why', 'Why we wait'], ['fix', 'Which fix'], ['overview', 'Overview'], ['watch', 'Watch'], ['compare', 'Compare'], ['history', 'History'], ['accuracy', 'Accuracy'], ['report', 'Report']] as const
 export type Tab = (typeof TABS)[number][0]
-interface Session { open: boolean; chooseLog(file: File): void; reuseLog(): void }
+interface Session { waiting: WaitingState; open: boolean; chooseLog(file: File): void; reuseLog(): void }
 
-export function PoolPage({ pool, story, tab, store, engine, session, demand, setDemand }: {
-  pool: Pool; story: { story: string; watch: string } | null; tab: Tab; store: Pools; engine: Engine; session: Session; demand: string; setDemand: (d: string) => void
+export function PoolPage({ pool, story, tab: asked, store, engine, session, demand, setDemand }: {
+  pool: Pool; story: { story: string; watch: string } | null; tab: Tab | null; store: Pools; engine: Engine; session: Session; demand: string; setDemand: (d: string) => void
 }) {
-  const [inputs, setInputs] = useState(() => innerWidth >= 1200 && tab !== 'watch')
+  const logged = pool.scenario.workload.kind === 'import' && hasStarts(engine)
+  const tab = asked && (logged || (asked !== 'why' && asked !== 'fix')) ? asked : logged ? 'why' : 'overview'
+  const [inputs, setInputs] = useState(() => innerWidth >= 1200 && tab !== 'watch' && tab !== 'why' && tab !== 'fix')
   const [explore, setExplore] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [fileProblem, setFileProblem] = useState('')
@@ -74,9 +77,9 @@ export function PoolPage({ pool, story, tab, store, engine, session, demand, set
           </div>
         </div>
         <nav className="tabs" aria-label="Pool">
-          {TABS.map(([id, name]) => <a key={id} href={`#pool/${pool.id}/${id}`} aria-current={tab === id ? 'page' : undefined}>{name}{id === 'history' && runs.length > 0 && <small>{runs.length}</small>}</a>)}
+          {TABS.filter(([id]) => logged || (id !== 'why' && id !== 'fix')).map(([id, name]) => <a key={id} href={`#pool/${pool.id}/${id}`} aria-current={tab === id ? 'page' : undefined}>{name}{id === 'history' && runs.length > 0 && <small>{runs.length}</small>}</a>)}
         </nav>
-        {story && (tab === 'watch' || tab === 'overview') && <p className="story">{story.story} {tab === 'watch' && story.watch} <small>Made-up data.</small></p>}
+        {story && (tab === 'watch' || tab === 'overview' || tab === 'why') && <p className="story">{story.story} {tab === 'watch' && story.watch} <small>Made-up data.</small></p>}
         {lost && <div className="empty">
           <p>This pool uses a job log that is not in this browser. Backups leave logs out, so choose the file again to run it.</p>
           <label className="button">Choose job log<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) session.chooseLog(f) }} /></label>
@@ -86,6 +89,8 @@ export function PoolPage({ pool, story, tab, store, engine, session, demand, set
         {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so nothing new can be simulated. Saved results still open. Reload the page to try again. ({engine.failure})</p>}
         {tab === 'history' ? <History runs={runs} current={scenario} store={store} restore={(s) => change({ ...s, name: scenario.name })} />
           : !session.open ? null
+            : tab === 'why' ? <WhyTab pool={pool} store={store} state={session.waiting} edit={() => setInputs(true)} />
+              : tab === 'fix' ? <FixTab pool={pool} store={store} engine={engine} state={session.waiting} />
             : view ? <Results tab={tab} pool={pool} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} editOptions={editOptions} />
               : !lost && !engine.invalid && status !== 'failed' && <FirstRun engine={engine} />}
       </main>

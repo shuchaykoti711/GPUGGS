@@ -9,14 +9,15 @@ import { PoolPage, TABS, type Tab } from './pool'
 import { entries, FILES, Research } from './research'
 import { usePools, type Pools, type Saved } from './pools'
 import { PugHead } from './pug'
+import { useWaiting } from './waiting'
 import { useEngine, type Engine } from './useEngine'
 
 const STUDIES = entries(FILES)
-interface Place { page: 'home' | 'new' | 'how' | 'examples' | 'models' | 'pick' | 'research' | 'pool'; pool: string | null; tab: Tab }
+interface Place { page: 'home' | 'new' | 'how' | 'examples' | 'models' | 'pick' | 'research' | 'pool'; pool: string | null; tab: Tab | null }
 function here(): Place {
   const [page, pool, tab] = location.hash.slice(1).split('/')
-  if (page === 'pool' && pool) return { page, pool, tab: TABS.find(([id]) => id === tab)?.[0] ?? 'overview' }
-  return { page: page === 'new' || page === 'how' || page === 'examples' || page === 'models' || page === 'pick' || (page === 'research' && STUDIES.length > 0) ? page : 'home', pool: null, tab: 'overview' }
+  if (page === 'pool' && pool) return { page, pool, tab: TABS.find(([id]) => id === tab)?.[0] ?? null }
+  return { page: page === 'new' || page === 'how' || page === 'examples' || page === 'models' || page === 'pick' || (page === 'research' && STUDIES.length > 0) ? page : 'home', pool: null, tab: null }
 }
 
 /** The page is in the address, so Back and reload work. */
@@ -84,7 +85,8 @@ function useSession(store: Pools, engine: Engine, id: string | null, demand: str
   const reuseLog = useCallback(() => {
     if (id) void load(id).then(({ file }) => { if (file) chooseLog(file) })
   }, [id, chooseLog])
-  return { open: opened === id, chooseLog, reuseLog }
+  const waiting = useWaiting(store, engine, id, opened === id)
+  return { open: opened === id, chooseLog, reuseLog, waiting }
 }
 
 const moved = movedTo(location.hostname, import.meta.env.VITE_SITE_URL as string)
@@ -122,6 +124,7 @@ export function App() {
         <a className="nav last" href="#pick" aria-current={place.page === 'pick' ? 'page' : undefined}>Pick a model</a>
         <a className="nav" href="#examples" aria-current={place.page === 'examples' ? 'page' : undefined}>Examples</a>
         <a className="nav" href="#models" aria-current={place.page === 'models' ? 'page' : undefined}>AI models</a>
+        <a className="nav" href="#research" aria-current={place.page === 'research' ? 'page' : undefined}>Research</a>
         <a className="nav" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
         <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Star on GitHub</a>
       </nav>

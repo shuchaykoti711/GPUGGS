@@ -1,0 +1,207 @@
+import { useEffect, useState, type CSSProperties } from 'react'
+import { count, download } from './format'
+import { NumberField } from './inputs'
+import { WAITING, waitingAsk, waitingKey, type Diagnosis, type Pool, type Pools, type Waiting } from './pools'
+import type { Diagnosed } from './types'
+import type { Engine } from './useEngine'
+
+/** What is known about why the open pool waits. old: it belongs to earlier inputs. */
+export interface WaitingState { view: Diagnosed | null; problem: string; fraction: number; done: boolean; old: boolean }
+
+/** False once a log has been read and none of its jobs say when they started. */
+export const hasStarts = ({ log }: Engine) => !log || log.error !== null || log.partitions.some((p) => p.peak_gpus !== null)
+
+/** Shows the stored diagnosis of a pool, and asks for a new one when the log or a setting changed. */
+export function useWaiting(store: Pools, engine: Engine, id: string | null, opened: boolean): WaitingState {
+  const [kept, setKept] = useState<{ pool: string; found: Diagnosis | undefined } | null>(null)
+  const pool = id ? store.find(id) : undefined
+  const ask = pool ? waitingAsk(pool) : null
+  const { log, readingLog, status, diagnosis, diagnose } = engine
+  const key = ask && log?.error === null && !readingLog ? waitingKey(log.hash, ask) : null
+  const known = kept?.pool === id ? kept : null
+
+  useEffect(() => {
+    if (!id || !opened) return
+    let live = true
+    void store.waiting(id).then((found) => { if (live) setKept({ pool: id, found }) })
+    return () => { live = false }
+  }, [id, opened])
+  useEffect(() => {
+    if (!opened || !known || !ask || !key || status !== 'ready' || known.found?.key === key || diagnosis?.key === key) return
+    const timer = setTimeout(() => diagnose(ask, key), 200)
+    return () => clearTimeout(timer)
+  }, [opened, known, ask, key, status, diagnose])
+  useEffect(() => {
+    if (!id || !diagnosis?.done || diagnosis.key !== key || diagnosis.view.error !== null) return
+    store.keepWaiting(id, diagnosis.key, diagnosis.view)
+    setKept({ pool: id, found: { id, key: diagnosis.key, view: diagnosis.view } })
+  }, [diagnosis])
+
+  const now = diagnosis && diagnosis.key === key ? diagnosis : null
+  if (now?.view.error) return { view: null, problem: now.view.error, fraction: 1, done: true, old: false }
+  if (now) return { view: now.view as Diagnosed, problem: '', fraction: now.fraction, done: now.done, old: false }
+  return { view: known?.found?.view ?? null, problem: '', fraction: 0, done: !!known?.found && (!key || known.found.key === key), old: !!key && !!known?.found && known.found.key !== key }
+}
+
+const span = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toLocaleString('en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} h`)
+const Empty = ({ state, engine }: { state: WaitingState; engine?: Engine }) => (state.problem ? null
+  : <p className="progress" role="status">{engine?.status === 'failed' ? '' : 'Reading the log.'}</p>)
+
+/** Real against replayed waits. It decides whether savings are shown at all. */
+const Match = ({ view, pool }: { view: Diagnosed; pool: Pool }) => (
+  <section aria-labelledby="match-title">
+    <h2 id="match-title">How well this matches your cluster</h2>
+    <p>{view.match?.words ?? (view.finished ? 'No period was long enough to replay.' : 'Replaying your log.')}</p>
+    {view.match && <table className="data stack">
+      <thead><tr><th scope="col">Jobs</th><th scope="col">Count</th><th scope="col">Real average wait</th><th scope="col">Replayed</th><th scope="col">Off by</th></tr></thead>
+      <tbody>{view.match.rows.map((r) => (
+        <tr key={r.who}><th scope="row">{r.who}</th><td data-label="Count">{count(r.jobs)}</td><td data-label="Real average wait">{span(r.real_h)}</td>
+          <td data-label="Replayed">{span(r.replayed_h)}</td><td data-label="Off by">{r.factor.toFixed(2)}x</td></tr>
+      ))}</tbody>
+    </table>}
+    {(pool.base ?? pool.id).startsWith('example') && <p className="note">This made-up log came from the same simulator, so it matches exactly. A real log will not.</p>}
+    <p className="note">{view.limits[0]}</p>
+  </section>
+)
+
+export function WhyTab({ pool, store, state, edit }: { pool: Pool; store: Pools; state: WaitingState; edit: () => void }) {
+  const { view, problem, old } = state
+  const settings = pool.waiting ?? WAITING
+  const most = view ? Math.max(...view.why.by_size.map((r) => r.waited_h), 1e-9) : 1
+  return (
+    <div className={old ? 'results stale' : 'results'} aria-busy={old}>
+      {problem && <div className="notice bad" role="alert"><p>{problem}</p><p><button onClick={edit}>Edit inputs</button></p></div>}
+      {!view ? <Empty state={state} /> : <>
+        <div className="answer">
+          <h1>{view.why.answer}</h1>
+          <p className="line">{view.why.next}</p>
+          <p className="line"><a href={`#pool/${pool.id}/fix`}>See which fix would help most</a> or <a href={`#pool/${pool.id}/compare`}>compare the cost of buying, renting and scheduling</a>.</p>
+        </div>
+        <Match view={view} pool={pool} />
+        <section aria-labelledby="split-title">
+          <h2 id="split-title">Why jobs waited</h2>
+          <p>{count(view.why.delayed)} of {count(view.why.jobs)} jobs waited over a minute, {count(view.why.waited_h)} job-hours in all, from {view.why.first} to {view.why.last}. These are recorded times, not a simulation.</p>
+          {view.why.waited_h > 0 && <>
+            <div className="legend"><span><i className="swatch short" />Not enough GPUs free</span><span><i className="swatch free" />Enough were free, but the job waited</span></div>
+            <ul className="split">{view.why.by_size.map((r) => (
+              <li key={r.who}>
+                <span>{r.who}<small>{span(r.mean_h)} average wait</small></span>
+                <span className="split-bar" aria-hidden="true" title={`${count(r.waited_h - r.free_h)} h short of GPUs, ${count(r.free_h)} h with enough free`}>
+                  <i className="short" style={{ width: `${100 * (r.waited_h - r.free_h) / most}%` }} /><i className="free" style={{ width: `${100 * r.free_h / most}%` }} />
+                </span>
+                <small>{count(r.waited_h - r.free_h)} h short, {count(r.free_h)} h with enough free</small>
+              </li>
+            ))}</ul>
+          </>}
+          <p>{view.why.held.words}</p>
+        </section>
+        {view.why.cannot.length > 0 && <section aria-labelledby="cannot-title">
+          <h2 id="cannot-title">What this log cannot show</h2>
+          <ul className="plain-list">{view.why.cannot.map((x) => <li key={x}>{x}</li>)}</ul>
+        </section>}
+      </>}
+      <Sizes settings={settings} set={(before) => store.setWaiting(pool.id, { ...settings, before })} />
+    </div>
+  )
+}
+
+/** Earlier sizes of the pool. A date counts only once both boxes are filled. */
+function Sizes({ settings, set }: { settings: Waiting; set: (before: Waiting['before']) => void }) {
+  const [date, setDate] = useState('')
+  const [size, setSize] = useState('')
+  const ok = /^\d{4}-\d\d-\d\d$/.test(date) && /^\d{1,6}$/.test(size) && +size > 0 && +size <= 100_000 && !settings.before.some(([d]) => d === date)
+  return (
+    <details className="settings" open={settings.before.length > 0 || undefined}>
+      <summary>The number of GPUs changed during the log</summary>
+      {settings.before.length > 0 && <ul className="plain-list">{settings.before.map(([d, n]) => (
+        <li key={d}>{n} GPUs before {d} <button className="link" aria-label={`Remove the size before ${d}`} onClick={() => set(settings.before.filter(([x]) => x !== d))}>Remove</button></li>
+      ))}</ul>}
+      <form className="row" onSubmit={(e) => { e.preventDefault(); if (ok) { set([...settings.before, [date, +size] as [string, number]].sort()); setDate(''); setSize('') } }}>
+        <label>Before <input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label>there were <input type="number" min={1} max={100000} value={size} onChange={(e) => setSize(e.target.value)} /> GPUs</label>
+        <button disabled={!ok}>Add</button>
+      </form>
+    </details>
+  )
+}
+
+export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pools; engine: Engine; state: WaitingState }) {
+  const { view, problem, old, done, fraction } = state
+  const settings = pool.waiting ?? WAITING
+  const set = (patch: Partial<Waiting>) => store.setWaiting(pool.id, { ...settings, ...patch })
+  const fixes = view?.fixes
+  const rows = fixes?.rows ?? []
+  const most = Math.max(...rows.map((r) => Math.abs(r.cut)), 1e-9)
+  const working = !!view && !problem && engine.status === 'ready' && (old || !done)
+  const save = async (form: 'html' | 'md') => {
+    const text = await engine.ask('why_report', JSON.stringify({ view, name: pool.scenario.name, form }))
+    if (text) download(`why-jobs-wait.${form}`, form === 'html' ? 'text/html' : 'text/markdown', text)
+  }
+  return (
+    <div className={old ? 'results stale' : 'results'} aria-busy={working}>
+      {problem && <p className="notice bad" role="alert">{problem}</p>}
+      {!view ? <Empty state={state} engine={engine} /> : <>
+        <div className="answer">
+          <h1>{fixes ? fixes.answer : view.finished ? 'No savings are shown for this log' : 'Replaying your log'}</h1>
+          {!fixes && view.finished && <p className="line">The replay does not match what happened, so any saving would be a guess. <a href={`#pool/${pool.id}/why`}>Why jobs waited</a> still holds, because it uses recorded times only.</p>}
+          {working && <p className="progress" role="status"><progress value={old ? undefined : fraction} max={1} aria-label="Replays" />Replaying your log with each fix.</p>}
+        </div>
+        <Match view={view} pool={pool} />
+        {rows.length > 0 && fixes && <>
+          <section aria-labelledby="rank-title">
+            <h2 id="rank-title">Change in total waiting</h2>
+            <p className="note">Your own jobs, replayed with one thing changed at a time. Longer bars mean a bigger change.</p>
+            <div className="legend"><span><i className="swatch fix" />A fix</span><span><i className="swatch grow" />More GPUs</span>{rows.some((r) => r.cut < 0 && !/no change/.test(r.words)) && <span><i className="swatch worse" />More waiting</span>}</div>
+            <ul className="ranked">{rows.map((r) => (
+              <li key={r.id}>
+                <span>{r.name}</span>
+                <i aria-hidden="true" className={r.cut < 0 ? 'worse' : r.gpus ? 'grow' : 'fix'} style={{ '--part': Math.abs(r.cut) / most } as CSSProperties} title={`${r.name}: ${r.words}`} />
+                <b>{r.words}</b>
+              </li>
+            ))}</ul>
+          </section>
+          <section aria-labelledby="size-title">
+            <h2 id="size-title">Small and large jobs</h2>
+            <table className="data stack">
+              <thead><tr><th scope="col">Fix</th><th scope="col">One-GPU jobs</th><th scope="col">Multi-GPU jobs</th><th scope="col">Range over draws</th><th scope="col">Periods made worse</th></tr></thead>
+              <tbody>{rows.map((r) => (
+                <tr key={r.id}><th scope="row">{r.name}</th><td data-label="One-GPU jobs">{less(r.one_cut)}</td><td data-label="Multi-GPU jobs">{less(r.many_cut)}</td>
+                  <td data-label="Range over draws">{r.draws > 1 ? `${less(r.low)} to ${less(r.high)}` : 'Not random'}</td><td data-label="Periods made worse">{r.worse} of {fixes.periods}</td></tr>
+              ))}</tbody>
+            </table>
+            <ul className="plain-list">{[...(fixes.assumed ?? []), ...(fixes.left_out ?? []).map((x) => `${x.name}: ${x.words}`)].map((x) => <li key={x}>{x}</li>)}</ul>
+          </section>
+          {fixes.caution && <section aria-labelledby="caution-title">
+            <h2 id="caution-title">Before you share GPUs</h2>
+            <p>{fixes.caution} <a href="#research">About the study</a></p>
+          </section>}
+          <section aria-labelledby="effort-title">
+            <h2 id="effort-title">What each fix would take</h2>
+            <dl className="effort">{fixes.effort?.map((x) => <div key={x.name}><dt>{x.name}</dt><dd>{x.words}</dd></div>)}</dl>
+            <p><a href={`#pool/${pool.id}/compare`}>Compare the cost of buying, renting and scheduling</a></p>
+          </section>
+        </>}
+        <section aria-labelledby="assume-title">
+          <h2 id="assume-title">Change what this assumes</h2>
+          <fieldset className="plain assume" disabled={engine.status !== 'ready'}>
+            <NumberField label="GPU time held by idle jobs" unit="%" value={settings.won_back * 100} min={0} max={50} onChange={(x) => set({ won_back: x / 100 })} help="Used only when the log has no GPU use. A Princeton cluster measured 2.8%." />
+            <NumberField label="One-GPU jobs that would share" unit="%" value={settings.share * 100} min={0} max={100} onChange={(x) => set({ share: x / 100 })} />
+            <NumberField label="How much longer a shared job runs" unit="x" value={settings.slower} min={1} max={3} onChange={(x) => set({ slower: x })} help="1.2 is a guess. Measure two of your own jobs together." />
+          </fieldset>
+        </section>
+        <section aria-labelledby="bounds-title">
+          <h2 id="bounds-title">Limits</h2>
+          <ul className="plain-list">{[...view.limits, ...view.warnings].map((x) => <li key={x}>{x}</li>)}</ul>
+          <p className="note">{view.credit}</p>
+        </section>
+        <section aria-labelledby="keep-title">
+          <h2 id="keep-title">Report</h2>
+          <p className="note">Why jobs waited and the ranked fixes on one page. No user names.</p>
+          <div className="row">{(['html', 'md'] as const).map((f) => <button key={f} disabled={engine.status !== 'ready' || working} onClick={() => void save(f)}>Download {f === 'html' ? 'HTML' : 'Markdown'}</button>)}</div>
+        </section>
+      </>}
+    </div>
+  )
+}
+
+const less = (x: number) => (Math.round(x * 100) === 0 ? 'no change' : `${Math.round(Math.abs(x) * 100)}% ${x > 0 ? 'less' : 'more'}`)
