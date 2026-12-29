@@ -163,6 +163,15 @@ def _positive_whole(text: str) -> int:
     return int(x)
 
 
+def _between(start: float | None, end: float | None) -> float | None:
+    """Run time from the two moments, for a log without a run time column. None when one is missing."""
+    if start is None or end is None:
+        return None
+    if end < start:
+        raise ValueError("ends before it starts")
+    return end - start
+
+
 def _slurm(r: dict, log: RawLog):
     """A Row, or the reason to drop it with the GPU-seconds lost."""
     if "." in (r.get("JobIDRaw") or ""):
@@ -170,13 +179,15 @@ def _slurm(r: dict, log: RawLog):
     gpus = gpus_in(r["AllocTRES"] or "")
     if not gpus:
         return "no GPUs", 0
-    runtime = float(r["ElapsedRaw"] or 0)
     state = (r.get("State") or "").upper()
     start = _moment(r.get("Start"), log)
+    runtime = float(r["ElapsedRaw"] or 0) if "ElapsedRaw" in r else _between(start, _moment(r["End"], log))
     if state.startswith(NOT_FINISHED):
-        return "still running", gpus * runtime
+        return "still running", None if runtime is None else gpus * runtime
     if start is None and "Start" in r:
         return "never started", 0
+    if runtime is None:
+        return "still running", None
     if runtime <= 0:
         return "zero runtime", 0
     submit = _moment(r.get("Eligible"), log)
@@ -190,12 +201,14 @@ def _csv(r: dict, log: RawLog):
     gpus = _positive_whole(r["gpus"])
     if not gpus:
         return "no GPUs", 0
-    runtime = float(r["runtime_s"] or 0)
-    if (r.get("state") or "").upper().startswith(NOT_FINISHED):
-        return "still running", gpus * max(runtime, 0)
     start = _moment(r.get("start"), log)
+    runtime = float(r["runtime_s"] or 0) if "runtime_s" in r else _between(start, _moment(r["end"], log))
+    if (r.get("state") or "").upper().startswith(NOT_FINISHED):
+        return "still running", None if runtime is None else gpus * max(runtime, 0)
     if start is None and "start" in r:
         return "never started", 0
+    if runtime is None:
+        return "still running", None
     if runtime <= 0:
         return "zero runtime", 0
     limit = float(r.get("estimate_s") or 0)
@@ -247,13 +260,15 @@ def read_log(text: str, *, max_chars: int = MAX_CHARS, max_rows: int = MAX_ROWS)
     slurm = "|" in text.split("\n", 1)[0]
     reader = csv.reader(_lines(text), delimiter="|", quoting=csv.QUOTE_NONE) if slurm else csv.reader(_lines(text))
     names = [n.strip() if slurm else n.strip().lower() for n in next(reader)]
-    needed = ("ElapsedRaw", "AllocTRES") if slurm else ("submit", "runtime_s", "gpus")
+    time, start, end = ("ElapsedRaw", "Start", "End") if slurm else ("runtime_s", "start", "end")
+    needed = (*([] if {start, end} <= set(names) else [time]), "AllocTRES" if slurm else "gpus")
+    needed = needed if slurm else ("submit", *needed)
     missing = [n for n in needed if n not in names]
     if slurm and not {"Submit", "Eligible"} & set(names):
         missing.append("Submit")
     if missing:
         raise ImportProblem(f"The header has no column named {', '.join(missing)}. "
-                            + ("Use the sacct command shown." if slurm else "Needed: submit, runtime_s, gpus."))
+                            + ("Use the sacct command shown." if slurm else "Needed: submit, gpus, and either runtime_s or both start and end."))
     log, convert = RawLog("slurm" if slurm else "csv"), _slurm if slurm else _csv
     while True:
         try:

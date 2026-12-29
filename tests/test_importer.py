@@ -181,3 +181,40 @@ def test_usage_comes_from_columns_or_jobstats_and_missing_is_unknown():
     summary = pack(node(a={"gpu_utilization": {"0": 7}}))
     ready = prepare(read_log(f"{head}{row}{summary}\n{row}JS1:Short\n{row}\n"), 8)
     assert [ready.usage.get(id(r)) for r in ready.records] == [(7, None), None, None]
+
+
+def test_start_and_end_stand_in_for_a_missing_run_time():
+    jobs, starts = history(days=30)
+    plain = csv_text(jobs, starts, columns=("submit", "start", "runtime_s", "gpus", "user")).splitlines()
+    swapped = ["submit,start,end,gpus,user"]
+    for line in plain[1:]:
+        submit, start, runtime, gpus, user = line.split(",")
+        swapped.append(f"{submit},{start},{float(start) + float(runtime)},{gpus},{user}")
+    a, b = (prepare(read_log("\n".join(x)), 8) for x in (plain, swapped))
+    assert a.records == b.records and b.has_starts and a.quality["hash"] == b.quality["hash"]
+
+
+def test_jobs_without_an_end_or_that_end_too_early_are_counted():
+    good = f"{T0},{T0 + 5},{T0 + 5005},1\n" * 40
+    log = read_log("submit,start,end,gpus\n" + good + f"{T0},{T0},,1\n{T0},,,1\n{T0},{T0 + 50},{T0 + 10},1\n{T0},{T0},{T0},1\n")
+    assert len(log.rows) == 40 and log.rows[0].runtime == 5000
+    assert log.dropped == {"still running": 1, "never started": 1, "unreadable row": 1, "zero runtime": 1}
+    assert log.unknown_work == 2
+
+
+def test_a_run_time_column_wins_over_start_and_end():
+    assert read_log(f"submit,start,end,runtime_s,gpus\n{T0},{T0},{T0 + 100},60,1\n").rows[0].runtime == 60
+
+
+def test_sacct_without_elapsed_uses_start_and_end():
+    head = "JobIDRaw|User|Submit|Start|End|State|AllocTRES"
+    log = read_log(f"{head}\n1|a|{clock(T0)}|{clock(T0 + 60)}|{clock(T0 + 360)}|COMPLETED|gres/gpu=2\n"
+                   f"2|a|{clock(T0)}|{clock(T0 + 60)}|Unknown|RUNNING|gres/gpu=2\n")
+    assert [(r.runtime, r.gpus) for r in log.rows] == [(300, 2)] and log.dropped == {"still running": 1}
+    with pytest.raises(ImportProblem, match="ElapsedRaw"):
+        read_log("JobIDRaw|Submit|Start|AllocTRES\n")
+
+
+def test_the_message_names_both_ways_to_give_a_run_time():
+    with pytest.raises(ImportProblem, match="runtime_s or both start and end"):
+        read_log(f"submit,start,gpus\n{T0},{T0},1\n")
