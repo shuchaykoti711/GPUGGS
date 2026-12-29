@@ -36,6 +36,9 @@ export interface Imported {
 
 export const PAPER = shipped.inputs as unknown as ChoiceInputs
 export const PAPER_RESULT = shipped.result as unknown as ChoiceResult
+/** Ready-made comparisons with their results. They use the paper's rows, so they keep their source. */
+export const EXAMPLES = (shipped.examples as unknown as { id: string; inputs: ChoiceInputs; result: ChoiceResult }[])
+  .map((x) => ({ ...x, inputs: { ...x.inputs, models: PAPER.models } }))
 export const MOST = 6
 export const isPublished = (m: ModelInput) => m.success === undefined
 export const blank = (): ModelInput => ({ name: '', machine: '', success: null, cost: null, energy_kj: null, seconds: null, machine_price: null, tested: null })

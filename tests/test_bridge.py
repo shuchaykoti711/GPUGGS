@@ -211,6 +211,8 @@ def test_the_shipped_model_comparison_is_current():
     shipped = json.loads((SHIPPED / "models.json").read_text())
     assert shipped["inputs"] == json.loads(json.dumps(EXAMPLE))
     assert json.loads(Session().choose(json.dumps(EXAMPLE))) == {"error": None, "result": shipped["result"]}
+    for x in shipped["examples"]:
+        assert json.loads(Session().choose(json.dumps(x["inputs"]))) == {"error": None, "result": x["result"]}
 
 
 def test_model_comparison_problems_come_back_as_text():

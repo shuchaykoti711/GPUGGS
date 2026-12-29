@@ -74,6 +74,15 @@ def sample_log():
     return "\n".join(["job_id,submit,start,runtime_s,gpus,user,estimate_s", *rows]) + "\n"
 
 
+def model_examples():
+    """The published models under one tight limit at a time."""
+    out = []
+    for name, limits in (("energy", {"tasks": 1000, "energy": 200}), ("spending", {"tasks": 1000, "budget": 500})):
+        inputs = EXAMPLE | {"limits": dict.fromkeys(EXAMPLE["limits"]) | limits}
+        out.append({"id": name, "inputs": inputs, "result": analyze(inputs)})
+    return out
+
+
 def example(patch):
     """The default scenario with the parts an example changes."""
     raw = json.loads(json.dumps(DEFAULT))
@@ -87,7 +96,7 @@ if __name__ == "__main__":
         rows, shown = everything(DEFAULT, pool, stored("outcomes.json"))
         write(WEB / "src/generated/example.json", {"scenario": DEFAULT, "view": shown, "sources": SOURCES})
         write(WEB / "src/generated/outcomes.json", rows)
-        write(WEB / "src/generated/models.json", {"inputs": EXAMPLE, "result": analyze(EXAMPLE)})
+        write(WEB / "src/generated/models.json", {"inputs": EXAMPLE, "result": analyze(EXAMPLE), "examples": model_examples()})
         for x in json.loads((WEB / "examples.json").read_text()):
             raw = example(x["scenario"])
             old = stored(f"examples/{x['id']}.json")
