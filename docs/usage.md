@@ -12,7 +12,7 @@ Needs Python 3.10 or newer and Node 22 or newer.
     pip install -e '.[dev]'
     cd web && npm install && npm run dev
 
-Open http://localhost:5173. Open Traffic jam to watch a made-up pool, or choose New pool and enter yours. Pools, results and logs are saved in your browser and nowhere else. Use Back up to keep a copy or move to another browser; it includes your model comparison and leaves out job logs. Inputs unlock when the engine has loaded, usually within a few seconds. After a change to the workload or pool, first results take around 5 seconds and get finer up to 60 simulated years. Changing prices or the value of an hour is immediate. Large logs take longer: a pool of 64 GPUs with 24,000 jobs in 6 months took over a minute for first results and about 7 minutes in all.
+Open http://localhost:5173. Open an example report, or choose New pool and enter yours. Pools, results and logs are saved in your browser and nowhere else. Use Back up to keep a copy or move to another browser; it includes your model comparison and leaves out job logs. Inputs unlock when the engine has loaded, usually within a few seconds. After a change to the workload or pool, first results take around 5 seconds and get finer up to 60 simulated years. Changing prices or the value of an hour is immediate. Large logs take longer: a pool of 64 GPUs with 24,000 jobs in 6 months took over a minute for first results and about 7 minutes in all.
 
 `npm run build` writes a static site to `web/dist`. `npm test` runs the web tests, including a check that the browser engine gives exactly the same results as Python.
 
@@ -32,7 +32,7 @@ Each input says whether it is assumed, published, entered or measured.
 
     gpuggs check jobs.csv --gpus 8              # what was read, and the reliability grade
     gpuggs run scenario.json --jobs jobs.csv    # results as JSON
-    gpuggs report scenario.json -o report.html  # or report.md
+    gpuggs report scenario.json -o report.html  # or .md, .csv, .json
 
 Use Export inputs in the app to get a `scenario.json`. `--jobs` is needed only when its workload is an imported log. `check` also takes `--policy` (default `easy`) and `--partition`.
 
@@ -45,7 +45,7 @@ From Slurm, with your dates. Four weeks is the minimum; 16 are needed for a full
 
 AdminComment is where [Jobstats](https://github.com/PrincetonUniversity/jobstats) keeps each job's GPU use. Leave it out if your site does not run it. Account and QOS are not used yet.
 
-Or a CSV with columns `submit`, `runtime_s` and `gpus`, and optionally `job_id`, `start`, `user`, `estimate_s`, `state`, `gpu_util`, `gpu_mem`. The last two are average percent used. Times are ISO 8601 or Unix seconds. Without `start`, past waits cannot be checked and no dollar advice is given.
+Or a CSV with columns `submit`, `runtime_s` and `gpus`. Without `runtime_s`, give both `start` and `end`. Optional columns are `job_id`, `start`, `user`, `estimate_s`, `state`, `gpu_util`, `gpu_mem`. The last two are average percent used. Times are ISO 8601 or Unix seconds. Without `start`, past waits cannot be checked and no dollar advice is given.
 
 | Grade | Rule | What you see |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ The grade checks past queues. It does not prove a purchase will help.
 A pool with a log that has start times opens on **Why we wait**. It splits past waiting into time when too few GPUs were free and time when enough were. **Which fix** replays your jobs with one change at a time and ranks the results.
 
     gpuggs diagnose jobs.csv --gpus 64
-    gpuggs diagnose jobs.csv --gpus 64 -o report.html
+    gpuggs diagnose jobs.csv --gpus 64 -o report.html   # or .md, .csv, .json
 
 | Setting | Meaning |
 | --- | --- |
@@ -71,7 +71,11 @@ A pool with a log that has start times opens on **Why we wait**. It splits past 
 | `--share 0.5` | One-GPU jobs that would share a GPU |
 | `--slower 1.2` | How much longer a shared job runs |
 
-If the log shows more GPUs in use than you entered, it stops and asks for the right size. If the replay is off by more than 2x, it still explains the waits but shows no savings.
+If the log shows more GPUs in use than you entered, it stops and asks for the right size. If the replay is off by more than 2x, it still explains the waits but shows no savings. On the Helios logs, with estimated run times, 68% of windows were within 2x, so expect that for about a third of them.
+
+### Files to keep
+
+Every result can be saved as CSV or JSON, with the version, the seed and the settings that repeat it. In the app, use the Report tab, the bottom of Which fix, or the buttons on the two model pages. The CSV has three columns: `where`, `measure` and `value`. It leaves out the single simulated years and the map, which are in the JSON.
 
 ## How well does the engine reproduce real waits?
 
@@ -84,9 +88,31 @@ Given the arrivals that really happened, over 251 four-week windows from 73 pool
 | First come, first served | at submission | 1.97x | 51% |
 | Predict zero wait | none | 8.73x | 16% |
 
-This tests the queue model, not forecasting: real future arrivals are unknown when a decision is made. The worst window for estimate-based backfill missed by 328x. All windows are in `studies/helios/results/windows.csv`. To repeat it (36 MB download, about a minute):
+This tests the queue model, not forecasting: real future arrivals are unknown when a decision is made. The worst window for estimate-based backfill missed by 328x. All windows are in `studies/helios/results/windows.csv`. In that window the pool was 98% busy. Jobs that asked for a quarter of it or more had room about 0.4% of the time, yet 99% of them started within a minute. People may have waited before they submitted, or the record may show submission late.
 
-    python studies/helios/run.py
+## Repeat the studies
+
+Each is one command. The first run of any of them downloads 36 MB of Helios data.
+
+| Study | Command | Time |
+| --- | --- | --- |
+| How accurate the replay is | `python studies/helios/run.py` | about a minute |
+| Were GPUs free while jobs waited? | `python studies/why_waiting/run.py` | about 15 seconds |
+| When does sharing GPUs shorten the queue? | `python studies/which_fix/run.py` | about 6 minutes on 8 cores |
+
+## Add a scheduling rule
+
+A rule that ranks waiting jobs is one entry in `POLICIES` and one in `RANKS`. This one starts the job that asks for the fewest GPUs first:
+
+    from gpuggs import POLICIES, RANKS, Policy, Workload, generate, simulate, summarize
+
+    POLICIES["smallest"] = Policy("smallest", "submission", "Fewest GPUs first, among jobs that fit. Can starve large jobs.")
+    RANKS["smallest"] = lambda job: job.gpus
+
+    jobs = generate(Workload(), seed=1)
+    print(summarize(simulate(jobs, 8, "smallest")).mean_wait / 3600)
+
+Whenever GPUs come free, every waiting job that fits is started, lowest rank first. Ties go to the job that arrived first. A rank that reads `job.runtime` is hindsight, because no real scheduler knows it. Use `job.estimate`. The whole example is in [examples/new_rule.py](../examples/new_rule.py), and `tests/test_policies.py` checks it against a schedule worked out by hand. A rule that needs reservations, like backfill, is a change to `src/gpuggs/engine.py`.
 
 ## Pictures and video
 
@@ -103,7 +129,23 @@ On a Mac with Google Chrome, this records the Traffic jam replay as a 12 second 
 
 ## Limits
 
-- One pool of identical GPUs. No priorities, node placement, preemption or GPU sharing.
+### What is and is not modeled
+
+| | Modeled | How, or why it matters |
+| --- | --- | --- |
+| Queue order | Yes | First come, first served, or EASY backfill |
+| Time limits | Yes | From the log, or the user's earlier jobs |
+| Jobs that need several GPUs at once | Yes | All start and end together |
+| Buying, renting, faster code | Yes | In dollars a month |
+| Cloud limits, speed and start time | Yes | Unlimited and equally fast unless you set them |
+| GPU sharing | Simply | Only in Which fix, and optimistic. Memory and which halves sit together are ignored |
+| Idle jobs | Simply | Stopped after 2 hours. Without GPU use in the log, random long jobs stand in for them |
+| Priorities, fairshare, user limits | No | Can explain waits while GPUs are free |
+| Which machine a job lands on | No | Free GPUs spread over machines may not fit a job |
+| Preemption | No | A job keeps its GPUs until it ends |
+| Mixed GPU types | No | Use one partition at a time |
+| How people react to shorter waits | No | An experimental setting is off by default |
+
 - Cloud capacity is unlimited and jobs run at the same speed there, unless you set a limit or a speed.
 - Default prices are examples. Replace them with quotes.
 - Demand above today's in an imported log repeats recorded jobs within 12 hours, so those waits lean high.
