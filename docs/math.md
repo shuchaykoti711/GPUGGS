@@ -87,6 +87,35 @@ The best mix is at a corner: k models used with k limits met exactly. It is foun
 | net 7, 5.5; energy 6, 5; 1,000 tasks, 10 MJ | two of the second, $11.00 |
 | net 11, 5.49, 10.5; use 1, 1, 1 and 20000001, 10000000, 20000000; limits 2 and 20000000 | two of the second, $10.98 |
 
+## Which model should you run
+Model j got k of n prompts right, so its rate is p = k / n. A plan x gives x_j whole tasks to each model.
+
+- **Plan:** maximize the sum of p_j x_j. The tasks add up to at most the number to do, and seconds, dollars and energy (watts x seconds) stay within the limits that are set. Solved by `whole_tasks`. Equal plans go to the model with the higher score, then the faster, then the cheaper.
+- **Likely range:** 90% Wilson range for each p.
+- **Know enough:** the plan is best at every combination of low, measured and high rates. Only the low and high ends need solving. For a fixed plan, the shortfall against the best plan is the largest of several straight lines in the rates, so it peaks at an end. A tested search over all three levels gives the same number.
+- **Rounding:** at another rate the solver may move a few tasks to use the last seconds. That counts as the same plan when it moves under 1% of the tasks and is worth less than one correct answer.
+- **Risk:** the largest shortfall over those combinations.
+- **More prompts:** keep each p, raise n by 8 at a time, and take the first size where the plan holds. Ranges only narrow as n grows, so the search can halve the gap. Past 2,000 more prompts on each model, or more prompts than there are tasks, testing is not worth it. The page then gives the plan with the smallest risk among the measured plan and the plans that are best at some combination.
+- **Gap between two models:** with rates p > q and ranges (l1, u1), (l2, u2), the Newcombe range is p - q - sqrt((p - l1)^2 + (u2 - q)^2) to p - q + sqrt((u1 - p)^2 + (q - l2)^2). Clear when it leaves out zero.
+- **Same prompts on both:** of the prompts where the two differ, w went to one model and l to the other. The exact two-sided sign test gives p = 2 P(X <= min(w, l)) with X ~ Binomial(w + l, 1/2), at most 1. Clear below 0.10.
+
+Hand-checked, with Big 21/24 at 40 s, Small 18/24 at 12 s and 8 hours:
+
+| Check | Value |
+| --- | --- |
+| Ranges | 72.5% to 94.9%, and 58.5% to 86.5% |
+| Gap | +12.5 points, from -6.4 to +30.6. Too close to call |
+| 3,000 tasks | 0 and 2,400. 1,800 right. Risk 0 |
+| 1,000 tasks | 600 and 400. 825 right. Risk 83.8 |
+| 500 tasks | 500 and 0. 437.5 right. Risk 69.9 |
+| To settle 1,000 or 500 tasks | 112 prompts each in total, 88 more |
+| 12/12 against 11/12 | +8.3 points, from -11.2 to +30.1 |
+| 210/240 against 180/240 | +12.5 points, from +6.7 to +18.3. Clear |
+| 5 won and 2 lost, 10 won and 2 lost | p = 0.453, p = 0.039 |
+| 160/200 at $0.002, 180/200 at $0.02, 10,000 tasks, $50 | 8,334 and 1,666. Risk 0 |
+
+These are ranges, not probabilities. Two models at opposite ends of their ranges at once is unlikely, so the check is cautious.
+
 ## Error factor
     exp(|ln((1 + simulated minutes) / (1 + recorded minutes))|)
 
