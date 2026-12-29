@@ -14,7 +14,7 @@ from pathlib import Path
 from random import Random
 
 from gpuggs import modelpick
-from gpuggs.bridge import SYNTHETIC, Session, dump, undump, view
+from gpuggs.bridge import SYNTHETIC, Session, dump, text_hash, undump, view
 from gpuggs.diagnose import start
 from gpuggs.engine import simulate
 from gpuggs.importer import read_log
@@ -153,7 +153,7 @@ if __name__ == "__main__":
             data = {"scenario": raw, "view": shown, "results": [rows, []]}
             if log:
                 (WEB / f"src/generated/examples/{x['id']}.csv").write_text(log)
-                data["diagnosis"] = diagnosis(raw, log)
+                data["diagnosis"], data["hash"] = diagnosis(raw, log), text_hash(log)
             write(WEB / f"src/generated/examples/{x['id']}.json", data)
     write(WEB / "test/parity.json", parity())
     (WEB / "public/sample-jobs.csv").write_text(sample_log())
