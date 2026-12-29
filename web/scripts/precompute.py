@@ -11,10 +11,13 @@ import sys
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from random import Random
 
 from gpuggs import modelpick
 from gpuggs.bridge import SYNTHETIC, Session, dump, undump, view
+from gpuggs.diagnose import start
 from gpuggs.engine import simulate
+from gpuggs.importer import read_log
 from gpuggs.modelchoice import EXAMPLE, analyze
 from gpuggs.scenario import DEFAULT, SOURCES, parse
 from gpuggs.study import Study
@@ -25,8 +28,19 @@ PARTS = 6
 START = 1_767_225_600   # 2026-01-01 00:00 UTC
 
 
-def part(raw, first):
-    study = Study(parse(raw))
+def loaded(raw, log=None):
+    """The study, and how far its workload can be trusted. log is the text of a job log."""
+    if log is None:
+        return Study(parse(raw)), SYNTHETIC
+    session = Session()
+    session.read_log(log)
+    if problem := json.loads(session.set_scenario(json.dumps(raw)))["error"]:
+        raise SystemExit(problem)
+    return session.study, session.checked
+
+
+def part(raw, first, log=None):
+    study, _ = loaded(raw, log)
     for r in range(first, study.scenario.replicates, PARTS):
         for d in study.scenario.demand:
             for physics in dict.fromkeys([*(o.physics for o in study.scenario.options), *study._marginal_physics()]):
@@ -54,17 +68,17 @@ def parity():
     return {"scenario": raw, "view": json.loads(session.view())}
 
 
-def everything(raw, pool, stored):
+def everything(raw, pool, stored, log=None):
     """Every simulation the app can ask for with these inputs. stored reuses the ones on disk."""
-    study = Study(parse(raw))
+    study, checked = loaded(raw, log)
     rows = stored
     if rows is None:
-        parts = pool.map(part, [raw] * PARTS, range(PARTS))
+        parts = pool.map(part, [raw] * PARTS, range(PARTS), [log] * PARTS)
         rows = sorted((row for part_rows in parts for row in part_rows), key=lambda x: (x[1], str(x[0]), x[2]))
     wanted = {*(o.physics for o in study.scenario.options), *study._marginal_physics()}
     rows = [row for row in rows if tuple(row[0]) in wanted]
     study.outcomes = undump(rows)
-    return rows, view(study, SYNTHETIC)
+    return rows, view(study, checked)
 
 
 def sample_log():
@@ -73,6 +87,31 @@ def sample_log():
     rows = (f"{i},{START + j.submit},{START + int(start)},{j.runtime},{j.gpus},{j.user},{j.estimate}"
             for i, (j, start) in enumerate(zip(jobs, simulate(jobs, 8, "easy").starts)))
     return "\n".join(["job_id,submit,start,runtime_s,gpus,user,estimate_s", *rows]) + "\n"
+
+
+def example_log(x, gpus, policy):
+    """A made-up job log for one example. idle is the share of the longer jobs that never touch their GPUs."""
+    padding, idle, rng = tuple(x["padding"]), x.get("idle"), Random(5)
+    jobs = generate(Workload(gpus, x["load"], x["days"], x["median_runtime_h"] * 3600, x["sigma"], x["max_runtime_h"] * 3600,
+                             tuple(map(tuple, x["gpu_mix"])), x["users"], padding), x["seed"])
+    rows = [f"{i},{START + int(j.submit)},{START + int(s)},{j.runtime},{j.gpus},{j.user},{j.estimate}"
+            for i, (j, s) in enumerate(zip(jobs, simulate(jobs, gpus, policy).starts))]
+    head = "job_id,submit,start,runtime_s,gpus,user,estimate_s"
+    if idle is not None:
+        head += ",gpu_util,gpu_mem"
+        used = lambda j: "0,2" if j.runtime > 7200 and rng.random() < idle else f"{rng.randint(60, 97)},{rng.randint(40, 95)}"
+        rows = [f"{row},{used(j)}" for row, j in zip(rows, jobs)]
+    return "\n".join([head, *rows]) + "\n"
+
+
+def diagnosis(raw, log):
+    """Why the jobs of a log waited, and every fix replayed."""
+    d, first = start(read_log(log), json.dumps(raw["pool"]))
+    if d is None:
+        raise SystemExit(first)
+    for _ in d.steps():
+        pass
+    return d.view()
 
 
 def model_examples():
@@ -93,7 +132,8 @@ def pick_examples():
 def example(patch):
     """The default scenario with the parts an example changes."""
     raw = json.loads(json.dumps(DEFAULT))
-    return raw | {k: raw[k] | x if isinstance(x, dict) else x for k, x in patch.items()}
+    whole = lambda x: not isinstance(x, dict) or x.get("kind") == "import"
+    return raw | {k: x if whole(x) else raw[k] | x for k, x in patch.items()}
 
 
 if __name__ == "__main__":
@@ -108,7 +148,12 @@ if __name__ == "__main__":
         for x in json.loads((WEB / "examples.json").read_text()):
             raw = example(x["scenario"])
             old = stored(f"examples/{x['id']}.json")
-            rows, shown = everything(raw, pool, old and old["results"][0])
-            write(WEB / f"src/generated/examples/{x['id']}.json", {"scenario": raw, "view": shown, "results": [rows, []]})
+            log = example_log(x["log"], raw["pool"]["gpus"], raw["pool"]["policy"]) if "log" in x else None
+            rows, shown = everything(raw, pool, old and old["results"][0], log)
+            data = {"scenario": raw, "view": shown, "results": [rows, []]}
+            if log:
+                (WEB / f"src/generated/examples/{x['id']}.csv").write_text(log)
+                data["diagnosis"] = diagnosis(raw, log)
+            write(WEB / f"src/generated/examples/{x['id']}.json", data)
     write(WEB / "test/parity.json", parity())
     (WEB / "public/sample-jobs.csv").write_text(sample_log())
