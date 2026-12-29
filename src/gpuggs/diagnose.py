@@ -17,6 +17,7 @@ from . import __version__
 from .backtest import Record
 from .engine import POLICIES
 from .export import export
+from .fixcost import HELPS, cost
 from .fixes import GROWTH, IDLE_AFTER, SMALL, Fixes, Settings, growth, window
 from .importer import ImportProblem, RawLog, prepare
 from .job import Job
@@ -29,7 +30,7 @@ DAY = 86400
 SPAN, SHORTEST = 28 * DAY, 7 * DAY  # length of a replayed period, and the shortest one between two pool sizes
 MATCH = 2.0  # a replay further off than this gives no savings
 BARELY = 5  # percent of compute. Below it, GPUs count as held and barely used
-LITTLE = 0.05  # a smaller drop in waiting is not worth naming
+LITTLE = HELPS
 # From studies/which_fix: 75% of one-GPU jobs share, 1.2x slower. Upper end of the one-GPU jobs' share of GPU time,
 # periods, typical drop in waiting, periods made worse. A test compares it with the study's results.
 SHARING = ((0.02, 44, 0, 29), (0.10, 32, 15, 7), (0.30, 18, 44, 2), (1, 6, 83, 0))
@@ -347,6 +348,9 @@ class Diagnosis:
                     "many_cut": cut(now["many"], x["many"]),
                     "worse": sum(b > a for a, b in zip(now["by_window"], x["by_window"])),
                     "ceiling": key == "limits",
+                    "add": (growth(self.ask.gpus, share) if many else more) if grow else 0,
+                    "trade": f"Saves {before - after:,.0f} h of waiting and adds {x['extra'] / 3600:,.0f} h of running."
+                    if key == "share" and before > after else "",
                 }
             )
         for r in rows:
@@ -357,6 +361,7 @@ class Diagnosis:
             "now_h": before,
             "periods": len(self.windows),
             "rows": rows,
+            "costs": cost(rows),
             "effort": [
                 {"name": NAMES.get(k, "More GPUs"), "words": EFFORT[k]}
                 for k in dict.fromkeys("grow" if r["gpus"] else r["id"] for r in rows)
@@ -497,6 +502,7 @@ def blocks(v: dict, name: str) -> list[tuple]:
     elif not fixes["rows"]:
         out.append(("p", fixes["answer"]))
     else:
+        costs = fixes.get("costs")
         spread = lambda r: f"{signed(r['low'])} to {signed(r['high'])}" if r["draws"] > 1 else ""
         out += [
             ("bars", [(r["name"], r["cut"], r["words"]) for r in fixes["rows"]]),
@@ -516,6 +522,11 @@ def blocks(v: dict, name: str) -> list[tuple]:
                 ],
             ),
             ("p", "Range is over the random draws. Made worse counts the periods where waiting grew."),
+            *([("p", f"Sharing: {t}") for t in [next((r.get("trade") for r in fixes["rows"] if r["id"] == "share"), "")] if t]),
+            *([("h3", "What each fix costs"), ("p", costs["line"]),
+               ("table", ["Fix", "Waiting", "Cost a month", "What that covers"],
+                [[r["name"], r["drop"], f"${r['month']:,.0f}", r["covers"]] for r in costs["rows"]]),
+               ("p", costs["note"]), ("p", f"Next: {costs['next']}")] if costs else []),
             ("ul", [*fixes["assumed"], *(f"{x['name']}: {x['words']}" for x in fixes["left_out"])]),
         ]
         if fixes["caution"]:
@@ -542,6 +553,15 @@ def report(v: dict, name: str, form: str) -> str:
         return export("Why jobs wait", {k: x for k, x in v.items() if k not in ("settings", "seed", "version", "error")},
                       {"name": name, "log": v["log"], **v["settings"]}, v["seed"], form)
     return draw(blocks(v, name), f"Why jobs wait: {name}", form)
+
+
+def costs(text: str) -> str:
+    """For the app: what the ranked fixes cost at someone's own prices. No replay is needed."""
+    try:
+        ask = json.loads(text)
+        return json.dumps({"error": None, "costs": rounded(cost(ask["rows"], ask["prices"]))})
+    except (ImportProblem, ValueError) as problem:
+        return json.dumps({"error": str(problem)})
 
 
 def start(raw: RawLog | None, text: str) -> tuple[Diagnosis | None, str]:

@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 from . import modelpick
 from .demand import MIN_WEEKS
-from .diagnose import Diagnosis, start
+from .diagnose import Diagnosis, costs, start
 from .diagnose import report as waiting_report
 from .economics import MARGIN, percent
 from .export import export
@@ -154,6 +154,10 @@ class Session:
         ask = json.loads(text)
         return waiting_report(ask["view"], ask["name"], ask["form"])
 
+    def why_costs(self, text: str) -> str:
+        """What the ranked fixes cost at someone's own prices. text holds rows and prices."""
+        return costs(text)
+
     def replay(self, ids: str) -> str:
         """One week of jobs under each named option."""
         return json.dumps(replay(self.study, json.loads(ids)))
@@ -178,7 +182,7 @@ class Session:
     def export(self, text: str) -> str:
         """A model page's result as json or csv. text holds tool, inputs and form."""
         ask = json.loads(text)
-        tools = {"pick": ("Which model should you run", modelpick.analyze), "choose": ("AI Model Economics", analyze)}
+        tools = {"pick": ("Which model should you run", modelpick.analyze), "choose": ("Balancing models", analyze)}
         name, work = tools[ask["tool"]]
         return export(name, work(ask["inputs"]), ask["inputs"], None, ask["form"])
 
