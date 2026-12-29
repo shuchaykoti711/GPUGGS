@@ -1,4 +1,6 @@
-# Is the bigger model worth it?
+# Balancing models
+
+Split the work between a big model and a small one. The page was first called AI Model Economics, then "Is the bigger model worth it?".
 
 A second mode. It takes measured results for a few AI models and shows which one to use, and when that changes.
 

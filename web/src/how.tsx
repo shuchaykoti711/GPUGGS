@@ -40,7 +40,7 @@ const Out = ({ to, children }: { to: string; children: string }) => <a href={to}
 export const Sources = () => (
   <ol className="sources">
     <li>
-      <b>Joules-to-GDP.</b> Zeinali, Saad-Falcon, Narayan, Abbasi, Hartley, Hennessy, Ré and Mirhoseini, 2026. The AI models page opens on
+      <b>Joules-to-GDP.</b> Zeinali, Saad-Falcon, Narayan, Abbasi, Hartley, Hennessy, Ré and Mirhoseini, 2026. Balancing models opens on
       its Table 23 and uses its net value per task. <Out to="https://arxiv.org/abs/2610.30858v2">arXiv 2610.30858</Out>
     </li>
     <li>
@@ -95,9 +95,9 @@ export const HowShort = () => (
       <h3>Which model should you run?</h3>
       <p>
         Each model gets a likely range from its test score. The best plan is worked out at the low, measured and high end of every
-        range. If it never changes, you have tested enough.
+        range. If it never changes, you have tested enough. With a price or watts, you also see what each right answer costs.
       </p>
-      <h3>AI Model Economics</h3>
+      <h3>Balancing models</h3>
       <p>
         Each model has a value per task: what the finished work is worth, times how often it succeeds, minus running, review and
         failure costs. The solver then finds the split of tasks between models that is worth the most under your limits on tasks,
@@ -202,6 +202,11 @@ export const How = () => (
       thing changed at a time. No savings are shown when the plain replay is more than 2x off the real waits. On Helios, with
       estimated run times, 68% of the windows were within 2x, so it would show no savings for about a third of them.
     </p>
+    <p>
+      Each fix also gets a cost. More GPUs use the monthly cost below. Other fixes cost staff time: hours to set up, spread over the
+      same years as a GPU, plus hours every month, at an hourly rate. The hours are guesses you can change. A fix helps when it cuts
+      waiting by 5% or more. When no savings are shown, no costs are shown either.
+    </p>
     <p><a href="#research">Research</a> has what this showed on real logs.</p>
 
     <h2>Checking it against real queues</h2>
@@ -214,9 +219,9 @@ export const How = () => (
     <p>
       Both averages cover the same jobs. A job bigger than the pool cannot be replayed, so it is left out of both and counted.
     </p>
-    <h2>Comparing AI models</h2>
+    <h2>Balancing models</h2>
     <p>
-      The <a href="#models">AI models page</a> does not simulate a queue. Each model has a net value per task:
+      <a href="#models">Balancing models</a> does not simulate a queue. This is what a task is worth on each model:
     </p>
     <p className="formula">success rate × value − running cost − review − failure rate × cost of a failure</p>
     <p>
@@ -230,7 +235,7 @@ export const How = () => (
 
     <h2 id="checked">How this was checked</h2>
     <p>
-      725 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
+      748 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
       check that your browser gives the same numbers as Python.
     </p>
     <p>

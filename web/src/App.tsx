@@ -126,7 +126,7 @@ export function App() {
         <a className="nav" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
         <small className="more">More tools</small>
         <a className="nav" href="#pick" aria-current={place.page === 'pick' ? 'page' : undefined}>Pick a model</a>
-        <a className="nav" href="#models" aria-current={place.page === 'models' ? 'page' : undefined}>AI models</a>
+        <a className="nav" href="#models" aria-current={place.page === 'models' ? 'page' : undefined}>Balancing models</a>
         <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Star on GitHub</a>
       </nav>
       <div className="page">

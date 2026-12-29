@@ -3,7 +3,7 @@
 Open-source GPU economics simulator. Python engine plus a static web app that runs the same engine in the browser through Pyodide. Thin CLI.
 
 - @docs/spec.md is the source of truth. If code and spec disagree, the spec wins; if the spec is wrong, fix it and note why in docs/decisions.md.
-- docs/bigger-model.md is the source of truth for the AI model comparison: `modelchoice.py`, `ipw.py` and the AI models page.
+- docs/bigger-model.md is the source of truth for the AI model comparison: `modelchoice.py`, `ipw.py` and the Balancing models page.
 - docs/math.md has every formula and hand-checked values.
 - docs/test-cases.md has worked queue schedules.
 - `reference/` holds an earlier, separate implementation and its results. Use it to check answers. Never import it.

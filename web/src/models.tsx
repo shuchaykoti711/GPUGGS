@@ -370,7 +370,8 @@ export function ModelsPage({ engine }: { engine: Engine }) {
   const typed = !inputs.models.every(isPublished)
   return (
     <main className="models">
-      <h1>Is the bigger model worth it?</h1>
+      <h1>Balancing models</h1>
+      <p className="lead">Split the work between a big model and a small one.</p>
       {damaged && <p className="notice bad" role="alert">This link is damaged, so {saved() ? 'your own comparison' : 'the example'} is shown.</p>}
       {visiting && <p className="notice">
         This is not your saved comparison. Yours is untouched. <button className="link" onClick={() => { location.hash = '#models' }}>Open mine</button> or{' '}
@@ -387,13 +388,13 @@ export function ModelsPage({ engine }: { engine: Engine }) {
           </p>
           <p className="note">
             {result.whole.words}{result.whole.proved ? ' in whole tasks' : ''}.{' '}
-            {example && <>Built on published results from <a href={PAPER_URL} target="_blank" rel="noreferrer">Joules to GDP</a>, Table 23, arXiv 2610.30858v2, 2 November 2026.</>}
+            {example && <>The starting numbers come from the <a href={PAPER_URL} target="_blank" rel="noreferrer">Joules to GDP</a> paper, Table 23, arXiv 2610.30858v2, 2 November 2026. They were measured on large servers.</>}
           </p>
           {(inputs === START || inputs === PAPER) && <p className="line">{inputs === START
             ? <a href="#models/paper">See it with {energy(PAPER.limits.energy!)}</a> : <a href="#models/energy">See it with {energy(START.limits.energy!)}</a>}</p>}
         </>}
         {result && <SaveImage name="models" disabled={working || !!problem} picture={() => ({
-          tool: 'AI Model Economics', action: result.action, assumes: result.assumes, chart: modelMap(result, of, blend),
+          tool: 'Balancing models', action: result.action, assumes: result.assumes, chart: modelMap(result, of, blend),
           fact: `${result.why} ${result.turn} ${dollars(result.whole.worth)} a day, estimated from benchmark tasks. This is not income.`.trim(),
           tag: EXAMPLES.some((x) => x.inputs === of) ? 'Example data, from arXiv 2610.30858' : of.models === PAPER.models ? 'Published results, arXiv 2610.30858' : of.models.some(isPublished) ? 'Published and entered numbers' : 'Entered numbers',
         })} />}
@@ -434,7 +435,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
           <DecisionMap result={result} inputs={inputs} />
         </Section>
         <Section id="measures-title" title={result.models.some((m) => m.per.hour !== null) ? 'Three ways to rank them' : 'Two ways to rank them'}>
-          <p className="note">Net value, estimated from benchmark tasks: value minus the cost of running, reviewing and failing.</p>
+          <p className="note">What a finished task is worth, estimated from benchmark tasks, minus the cost of running, reviewing and failing.</p>
           <Measures result={result} inputs={of.models.length === result.models.length ? of : null} />
           {result.models.some((m) => m.range) && <p className="note">The published ranges describe value per MJ as one ratio. They are not used in the answer.</p>}
           {result.notes.filter((x) => !Object.values(result.off).includes(x)).map((x) => <p className="note" key={x}>{x}</p>)}

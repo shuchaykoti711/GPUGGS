@@ -34,7 +34,7 @@ export function Home({ store }: { store: Pools }) {
       const said = [
         n ? `Restored ${n} pool${n > 1 ? 's' : ''}.` : models || pick ? '' : 'Everything in this backup is already here.',
         models === 'restored' ? 'Restored your AI model comparison.' : models === 'blocked' ? 'This browser refused to store the model comparison.'
-          : models === 'kept' ? 'You already have an AI model comparison here, so it was kept. To use the one in the backup, import this file on the AI models page.' : '',
+          : models === 'kept' ? 'You already have an AI model comparison here, so it was kept. To use the one in the backup, import this file on the Balancing models page.' : '',
         pick === 'restored' ? 'Restored your model test.' : pick === 'blocked' ? 'This browser refused to store the model test.'
           : pick === 'kept' ? 'You already have a model test here, so it was kept.' : '',
       ]
@@ -69,9 +69,9 @@ export function Home({ store }: { store: Pools }) {
           <a className="button" href="#pick" aria-label="Open Which model should you run?">Open</a>
         </li>
         <li>
-          <span><b>AI Model Economics</b></span>
-          <p>Is the bigger model worth it when tasks, energy, money or machine time run out?</p>
-          <a className="button" href="#models" aria-label="Open AI Model Economics">Open</a>
+          <span><b>Balancing models</b></span>
+          <p>Split the work between a big model and a small one.</p>
+          <a className="button" href="#models" aria-label="Open Balancing models">Open</a>
         </li>
       </ul>
     </section>
