@@ -12,4 +12,6 @@ Example, 4 GPUs: A uses 3 GPUs from 0 to 10. B arrives at 1 and needs all 4, so 
 
 **Why refused jobs are not rechecked.** Between releases, the reservation gets closer and free and spare GPUs only shrink. A job refused earlier would be refused again, so only new arrivals are checked. The reference simulator in `tests/` rechecks everything and gives identical schedules.
 
+**Limited cloud.** Without a limit, an overdue job always gets cloud GPUs. With one, overdue jobs take what is free, oldest first. The rest stay in line and try again each time cloud GPUs come back, and may start on an owned GPU first. A faster or slower cloud divides run time by its speed.
+
 **Overdue jobs.** A job past its estimate keeps its GPUs and is expected to end any moment. Ties are compared on original estimates, or several overdue jobs would look tied and spare GPUs would appear from nowhere.
