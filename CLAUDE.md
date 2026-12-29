@@ -30,4 +30,4 @@ Open-source GPU economics simulator. Python engine plus a static web app that ru
 - Web: `cd web && npm install && npm run dev`, `npm run build`, `npm test`
 - After changing the engine, study, bridge, default scenario or `modelchoice.py`: `python web/scripts/precompute.py` (`--words` when only prices or text changed)
 - CLI: `gpuggs check | run | report | diagnose`
-- Backtest: `python studies/helios/run.py`. Waiting and fixes: `studies/why_waiting/run.py`, `studies/which_fix/run.py`
+- Backtest: `python studies/helios/run.py`. Waiting and fixes: `studies/why_waiting/run.py`, `studies/which_fix/run.py`, `studies/which_fix/orders.py`, `studies/job_cost/run.py`

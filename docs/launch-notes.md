@@ -16,7 +16,7 @@ Why jobs waited uses recorded times only and does not depend on the simulation.
 No. Fairshare, user limits, preemption and node placement are left out too. If they decide most of your queue, the replay should miss, and the tool then shows no savings. A match is not proof that they do not matter, so the page always says they are not modeled.
 
 ## Did AI write this?
-Yes, mostly. I built it with Claude Code. I chose what to build and what it may claim. The checks are open: 748 automated tests, a slower simulator written separately that must give every job the same start time, and studies on public data that one command repeats. Please report anything that looks wrong.
+Yes, mostly. I built it with Claude Code. I chose what to build and what it may claim. The checks are open: 778 automated tests, a slower simulator written separately that must give every job the same start time, and studies on public data that one command repeats. Please report anything that looks wrong.
 
 ## How is it different from ComputeScope?
 [ComputeScope](https://github.com/deionchaudhary1/compute-scope) is close. It also runs in the browser, replays Slurm and Helios jobs, and compares queue rules, buying and cloud. It handles mixed GPU types and which machine a job lands on. G-PUGGs does neither, so use ComputeScope if those matter most to you.

@@ -156,7 +156,7 @@ Readings chosen where the spec left room, newest section last.
 ## Launch
 - **New queue rules** are a number for each job, in `RANKS`. The shortest-first rule already worked that way, so it became the first entry and its results did not change.
 - **CSV is one long table** of where, measure and value. Every page has different results, and one shape reads the same everywhere.
-- **Startup lab** has made-up numbers. Renting beats free backfill there by about 6% at $5 an hour, so the page shows fixing, renting and buying side by side and not only the winner.
+- **Startup lab** has made-up numbers. Renting beats backfill there by about 8% at $5 an hour, so backfill leads by the 90% rule and renting is named second.
 - With `start` and `end` but no run time, a job without an end counts as still running. Its size is unknown, so it counts as an average job when deciding if too much of the log is missing.
 
 ## Costs and names
@@ -165,6 +165,22 @@ Readings chosen where the spec left room, newest section last.
 - **A price per prompt wins over watts** when both are entered, so an API is never charged twice.
 - **The 4-GPU example** is a pool with 5% more work than it can do. That is what makes jobs wait for days, and stopping idle jobs brings it back under.
 - **AI Model Economics is now Balancing models.** Addresses, saved comparisons and files keep their old names inside, so they still open.
+
+## One answer everywhere
+- **The cheapest fix that gets 90% of the best gain leads.** Before, Startup lab said to rent for $1,867 a month when backfill got nearly the same. The 90% is a judgment, so it can be changed.
+- **Backfill costs staff time everywhere.** Overview said $0 and Which fix said $126. Both now use the same hours, kept in the scenario. Its net gain fell by $126 a month in Traffic jam, Blocked line and Startup lab.
+- **The list of pools repeats Which fix** when that names a fix with no new hardware. It used to say Buy 4 more GPUs for the 4-GPU example, while Which fix said to stop idle jobs.
+- When no such fix gets 90%, Which fix now leads with more GPUs instead of the best of the smaller fixes.
+- What would change the answer, break-even prices and the safest option still go by gain alone. The rule would make them hard to follow, and the page says so.
+
+## Job order and the cost of one job
+- **Smallest jobs first never leads when big jobs would wait over 25% longer.** On the Helios logs they waited 90% longer. The average alone would hide that.
+- **Its true run time row is a ceiling** and has no price, because nobody can buy it.
+- **The order is looked at when a job arrives or ends,** not at the moment a job passes the 24 hours. Looking then as well changed no result by more than 1 point on the Helios logs.
+- **Moving the costliest job** is tried only on days its period still covers. After the end nobody is left to wait, so it would look free.
+- **Auctions, markets and credits** (Themis, Shockwave) are left out. Users would have to bid, or the lab would need a new scheduler, and a log cannot show how people would act.
+- **ServerFilling-SRPT** is left out. It is proven best for heavily loaded queues under its assumptions, but it pauses running jobs, and most labs do not.
+- **Learned schedulers** are left out. They are hard to explain and easy to overfit.
 
 ## Repository
 - The README was left out at first and added before launch, at the owner's request. Details are in docs/usage.md.

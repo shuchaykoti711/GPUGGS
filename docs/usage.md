@@ -23,6 +23,7 @@ Open http://localhost:5173. Open an example report, or choose New pool and enter
 | Most cloud GPUs at once | Jobs beyond it stay in line and take whichever GPU comes free first |
 | Time to start in the cloud, cloud GPU speed | How long a cloud job takes to start, and how fast it runs next to yours |
 | Never recommend GPUs this busy | Options that leave your GPUs busier than this are not recommended. 95% to start |
+| Lead with a fix that needs no new hardware | It is the main answer when it gets this share of the best gain. 90% to start |
 | A low and high price | Shows the best option at each, without simulating again |
 | Measured run times | Times before and after a code change. The speedup is worked out from the totals |
 
@@ -70,9 +71,11 @@ A pool with a log that has start times opens on **Why we wait**. It splits past 
 | `--won-back 0.03` | GPU time held by idle jobs, when the log has no GPU use |
 | `--share 0.5` | One-GPU jobs that would share a GPU |
 | `--slower 1.2` | How much longer a shared job runs |
+| `--patience 24` | With smallest jobs first, hours after which a job goes ahead of all others |
+| `--enough 0.9` | A fix with no new hardware leads when it gets this share of the biggest drop |
 | `--gpu-price 33000` | Price of one GPU. Resale, running costs and years stay at the example values |
 | `--wage 100` | An hour of staff time |
-| `--hours idle=24,8` | Staff hours for a fix: to set up, and a month after that. Also `share`, `limits` and `backfill` |
+| `--hours idle=24,8` | Staff hours for a fix: to set up, and a month after that. Also `share`, `limits`, `small` and `backfill` |
 
 If the log shows more GPUs in use than you entered, it stops and asks for the right size. If the replay is off by more than 2x, it still explains the waits but shows no savings. On the Helios logs, with estimated run times, 68% of windows were within 2x, so expect that for about a third of them.
 
@@ -86,8 +89,25 @@ More GPUs use the ownership formula. Other fixes need no new hardware, so they c
 | Better time limits | 16 h | 4 h |
 | Stop idle jobs | 24 h | 8 h |
 | Let small jobs share a GPU | 40 h | 8 h |
+| Smallest jobs first | 40 h | 4 h |
 
-Change them on Which fix, under Staff time. A fix counts as helping when it cuts waiting by 5% or more. When the replay does not match, no savings and no costs are shown.
+Change them on Which fix, under Staff time. Overview uses the same numbers, so backfill costs the same on both. In a pool without a log they are under Edit inputs, Options to compare. A fix counts as helping when it cuts waiting by 5% or more. When the replay does not match, no savings and no costs are shown.
+
+### What comes first
+
+If a fix with no new hardware gets at least 90% of the best gain, it is the main answer, and the best one is named second. When several do, the cheapest leads. A few percent more gain is rarely worth new hardware or a cloud bill, and it is often less than the error in the inputs. The 90% is a choice, not a measurement. Change it under Edit inputs, Advanced settings, or with `--enough`. At 100% the biggest gain always leads.
+
+### Smallest jobs first
+
+The job with the smallest expected run time x GPUs goes first, with backfill around it. Run times come from the log's time limits, or from each user's earlier jobs. A job that has waited over 24 hours goes ahead of all others.
+
+Big jobs usually pay for this, so the page always shows how their waiting changes, and the longest wait. When big jobs would wait over 25% longer, the headline says so if it names this fix, and it is never the main answer.
+
+It needs a scheduler change. Slurm's job size factor is not the same: it counts nodes or CPUs, and `SMALL_RELATIVE_TO_TIME` divides that by the time limit instead of multiplying.
+
+### What one job cost everyone else
+
+At the bottom of Why we wait. Your log is replayed without each of its 20 largest jobs, one at a time. The costliest is then tried up to 7 days later. The order used is the one you said the pool runs. No user is shown. The numbers do not add up across jobs.
 
 ### Files to keep
 
@@ -115,6 +135,8 @@ Each is one command. The first run of any of them downloads 36 MB of Helios data
 | How accurate the replay is | `python studies/helios/run.py` | about a minute |
 | Were GPUs free while jobs waited? | `python studies/why_waiting/run.py` | about 15 seconds |
 | When does sharing GPUs shorten the queue? | `python studies/which_fix/run.py` | about 6 minutes on 8 cores |
+| Smallest jobs first | `python studies/which_fix/orders.py` | about half a minute on 8 cores |
+| What does one job cost everyone else? | `python studies/job_cost/run.py` | about half a minute on 8 cores |
 
 ## Add a scheduling rule
 
@@ -149,7 +171,7 @@ On a Mac with Google Chrome, this records the Traffic jam replay as a 12 second 
 
 | | Modeled | How, or why it matters |
 | --- | --- | --- |
-| Queue order | Yes | First come, first served, or EASY backfill |
+| Queue order | Yes | First come, first served, or EASY backfill. Smallest jobs first only in Which fix |
 | Time limits | Yes | From the log, or the user's earlier jobs |
 | Jobs that need several GPUs at once | Yes | All start and end together |
 | Buying, renting, faster code | Yes | In dollars a month |

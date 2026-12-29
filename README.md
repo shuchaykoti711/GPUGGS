@@ -5,7 +5,7 @@ Find the cheapest way to shorten your GPU queue.
 For people who run or study shared GPUs. Load a job log and it answers two questions:
 
 1. **Why are we waiting?** For how much of the waiting were too few GPUs free, and for how much were enough free while the job still waited?
-2. **Which fix would help most?** Your own jobs are replayed with one thing changed at a time, such as backfill, stopping idle jobs, sharing GPUs or adding more. Each fix gets a monthly cost.
+2. **Which fix would help most?** Your own jobs are replayed with one thing changed at a time, such as backfill, stopping idle jobs, sharing GPUs, a different job order or more GPUs. Each fix gets a monthly cost.
 
 **Live app: [gpuggs.pages.dev](https://gpuggs.pages.dev/)**. It runs in your browser. There is no server and no account, and job logs stay on your computer.
 
@@ -20,27 +20,38 @@ This made-up team shares 16 GPUs, waits two hours on average and wants to buy mo
 It prints this, and more:
 
     Enough GPUs were free for 63% of your waiting. Only 37% was a real shortage.
-    Backfill would help most here. Waiting falls by about 74%, more than 1 more GPU would do.
+    Backfill gets most of the benefit here. Waiting falls by about 74%, more than 1 more GPU would do.
+    Smallest jobs first would do more, 80% less, for about $528 a month.
 
     Which fix would help most, over 3 periods
-      Use backfill                 74% less               $126 a month   worse in 0
-      2 more GPUs                  11% less             $2,233 a month   worse in 0
-      Let small jobs share a GPU   9% less                $928 a month   worse in 0
-      1 more GPU                   9% less              $1,117 a month   worse in 0
-      Stop idle jobs               7% less                $877 a month   worse in 0
-      Cheapest fix that helps: Use backfill, about $126 a month for 74% less waiting. Biggest drop: the same one.
+      Smallest first, if run times were known at most 80% less          a ceiling   worse in 0
+      Smallest jobs first                     80% less               $528 a month   worse in 0
+      Use backfill                            74% less               $126 a month   worse in 0
+      2 more GPUs                             11% less             $2,233 a month   worse in 0
+      Let small jobs share a GPU              9% less                $928 a month   worse in 0
+      1 more GPU                              9% less              $1,117 a month   worse in 0
+      Stop idle jobs                          7% less                $877 a month   worse in 0
+      Cheapest fix that helps: Use backfill, about $126 a month for 74% less waiting. Biggest drop: Smallest jobs first, 80% less, about $528 a month.
 
 GPU costs come from the price, resale and running costs. The other fixes need no new hardware, so they cost staff time. Those hours are my guesses, and you can change them.
 
+The cheapest fix that gets most of the benefit comes first. If a fix with no new hardware gets at least 90% of the best gain, it is the main answer and the best one comes second. You can change the 90%.
+
+It also shows what one job cost everyone else. Here, one 10-GPU job added about 866 hours of waiting for others.
+
 No log? Enter your GPUs, how many people share them, how busy they are and a typical job length. You get fixing, renting and buying side by side in dollars a month. That is less certain than using a log.
 
-## What two studies found
+## What three studies found
 
-Both use Helios, a public record of real GPU clusters.
+All use Helios, a public record of real GPU clusters.
 
 [Were GPUs free while jobs waited?](studies/why_waiting/README.md) Mostly not: for 82% of the time jobs spent waiting, too few GPUs were free. In about 1 busy period in 10, at least half of the waiting happened with enough GPUs free.
 
-[When does sharing GPUs shorten the queue?](studies/which_fix/README.md) Where one-GPU jobs used 10 to 30% of the GPU time, sharing cut waiting by 44% in the typical period, and where they used under 2% it did almost nothing. This one is exploratory, because its plan was written after a first look at the same data.
+[When does sharing GPUs shorten the queue?](studies/which_fix/README.md) Where one-GPU jobs used 10 to 30% of the GPU time, sharing cut waiting by 44% in the typical period, and where they used under 2% it did almost nothing. The same study put the smallest jobs first: 14% less waiting in all, but big jobs waited 90% longer.
+
+[What does one job cost everyone else?](studies/job_cost/README.md) Of the largest jobs, 63% cost others almost nothing. In the typical busy period, the costliest one accounted for 31% of all the waiting.
+
+The last two are exploratory, because their plans were written after a first look at the same data.
 
 ## How accurate it is
 
@@ -92,7 +103,7 @@ For the app:
 
 Then open http://localhost:5173.
 
-The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 748 automated tests run on every update.
+The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 778 automated tests run on every update.
 
 ## More tools
 
@@ -108,6 +119,7 @@ G-PUGGs is not connected to any of these authors. None of them made, reviewed or
 - [Plenty of Room in the Middle](https://arxiv.org/abs/2610.36329), Sheinberg et al., 2026. The fixes follow its suggestions.
 - [Helios traces](https://github.com/S-Lab-System-Group/HeliosData), Hu et al., SC 2021, CC BY 4.0. The test data.
 - [EASY backfill](https://doi.org/10.1007/3-540-60153-8_35), Lifka, 1995. The default queue rule.
+- [Smallest area first](https://hal.science/hal-02237895), Carastan-Santos et al., CCGrid 2019. The rule behind smallest jobs first. I read summaries of it, not the full paper.
 - [Joules-to-GDP](https://arxiv.org/abs/2610.30858v2), Zeinali et al., 2026, and [Intelligence Per Watt](https://arxiv.org/abs/2511.07885), Saad-Falcon et al., 2025. For the AI model tools.
 
 **Closest work**

@@ -147,8 +147,21 @@ Each period is replayed with the jobs and arrival times as recorded, then again 
 - Sharing: half of the one-GPU jobs count as half a GPU and run 1.2x as long. With GPU use, only jobs under 20% of compute and memory.
 - Time limits: the estimate is the true run time.
 - More GPUs: 5% and 10%, rounded, at least 1.
+- Smallest jobs first: in order of expected run time x GPUs, with backfill. Jobs that have waited over 24 hours go first, oldest first. The order is looked at whenever a job arrives or ends.
+
+Example: 4 GPUs are busy until hour 10. Then 4 GPUs x 5 h, 2 x 3 h and 1 x 2 h wait, in that order of arrival. Smallest first starts the last two at 10 and the big one at 13. In order of arrival the big one starts at 10 and the others at 15.
 
 Savings are shown only when the replayed average wait is within 2x of the recorded one.
+
+## What one job cost
+    added = waiting of all other jobs with it - their waiting without it
+
+Example: 1 GPU. A runs from 0 to 10. B and C arrive at 1 and 2, for 1 hour each, and wait 9 hours each. Without A nobody waits, so A added 18 hours. The costs of A, B and C do not add up to the total.
+
+## What comes first
+    lead = the cheapest option with no new hardware whose gain >= 90% of the best gain, else the best
+
+Startup lab: renting gains $11,086. Backfill gains $10,284 after $126 of staff time, which is 93%, so backfill leads. Gain is dollars a month on Overview, and the drop in waiting on Which fix.
 
 ## What a fix costs
     GPUs a month  = GPUs added x monthly ownership cost

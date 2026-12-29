@@ -24,10 +24,10 @@ simulate(jobs, gpus, policy="easy", overflow=None) -> Result   # Result gains .c
 | keep | none | current pool and policy | 0 |
 | buy | add_gpus | more GPUs | add_gpus x monthly ownership cost |
 | rent | max_wait_h | overflow rule | cloud price x cloud GPU-hours + fee x cloud jobs |
-| reschedule | policy | fcfs to easy | 0 |
+| reschedule | policy | fcfs to easy | staff time, the same as backfill in section 12 |
 | optimize | speedup, share of jobs, engineering hours, wage | runtime and estimate divided by speedup for a fixed seeded share of jobs | engineering cost per month |
 
-Optional inputs, left out of a scenario when unused: `pool.cutoff` (the busy level above which nothing is recommended, .5 to .99, default .95), `cloud.max_gpus`, `cloud.speed`, `price_range` (a low and high price for GPUs and cloud, which reprices without simulating), `options[].other_cost` and `options[].measured` (run times before and after; the speedup is total before over total after, rounded down).
+Optional inputs, left out of a scenario when unused: `pool.cutoff` (the busy level above which nothing is recommended, .5 to .99, default .95), `cloud.max_gpus`, `cloud.speed`, `price_range` (a low and high price for GPUs and cloud, which reprices without simulating), `enough` (section 4, .5 to 1, default .9), `staff` (hourly rate, and hours to set up and hours a month for each fix), `options[].other_cost` and `options[].measured` (run times before and after; the speedup is total before over total after, rounded down).
 
 Offer reschedule only when the current policy is fcfs. Show sjf_oracle, if at all, as a hindsight bound and never as an option. The user can edit the list: default is keep, buy 1, buy 2, buy 4, rent after 4 h, rent after 24 h, optimize 1.2x.
 
@@ -58,7 +58,9 @@ For each scenario and option, across replicates: mean wait, mean turnaround, cas
 - Never pick an option at the cutoff or more as best. The cutoff is a chosen safety margin, 95% unless the user changes it, not a limit of the queue. The levels above and the overload warning do not move with it.
 - If the current pool is at 95% or more, hide net benefit in that scenario and rank the remaining options by total cost: cash + v x turnaround hours. Say which of the two levels it is.
 
-**Best option** per scenario: highest expected net benefit among options that can carry it. **Safest option:** smallest largest-regret among options that carry every scenario. Baseline cancels in regret, so it still works when the current pool is overloaded.
+**Best option** per scenario: highest expected net benefit among options that can carry it. **What comes first.** If an option with no new hardware (reschedule or optimize) gets at least 90% of the best option's net benefit, the cheapest such option is the main answer, and the best one is named second with its gain. The 90% can be changed. It does not apply when the current pool is overloaded, where options are ranked by total cost. What would change the answer, break-even prices and the safest option go by gain alone, and say so.
+
+**Safest option:** smallest largest-regret among options that carry every scenario. Baseline cancels in regret, so it still works when the current pool is overloaded.
 
 **Value of an hour (v)** is dollars per job-hour of earlier results. Also show unique-user queue hours, where each hour counts once per user with a job waiting, so users see that 50 queued jobs may be one person. Do not call it lost working time.
 
@@ -100,7 +102,7 @@ Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the 
 
 The app is a workspace of saved GPU pools. A sidebar lists them on every page (phones use the list on the opening page). Interface text is short. The page is in the address, so Back and reload work.
 
-**Pools (opening page).** Every pool with its best option, monthly gain and date, then recent results, and the data section with backup and restore. It has three entries: a shared cluster (load a log), a startup (a few numbers, no log) and models at home (Which model should you run). The two model tools are under More tools. Until the person adds a pool of their own it also shows the pug, the headline, one main button that opens the finished Blocked line report, what to do in three steps, and a short How it works with its sources that links to the full method.
+**Pools (opening page).** Every pool with what to do first, monthly gain and date. For a pool with a log this is the answer of Which fix, when that needs no new hardware. Then buying, renting and scheduling come second. After the pools, then recent results, and the data section with backup and restore. It has three entries: a shared cluster (load a log), a startup (a few numbers, no log) and models at home (Which model should you run). The two model tools are under More tools. Until the person adds a pool of their own it also shows the pug, the headline, one main button that opens the finished Blocked line report, what to do in three steps, and a short How it works with its sources that links to the full method.
 
 **New pool.** An ordinary form: name, GPUs, jobs (described with people, how busy and a typical length, or a log file), how jobs start, value of an hour. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load. It also says what the tool fits and does not fit.
 
@@ -116,7 +118,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 
 **Storage.** Pools, results, history and job logs are saved in the browser's own database (IndexedDB) as they change. Nothing is sent anywhere, and a content security policy stops the page from connecting to other sites. A saved pool opens with its results and does not simulate again. Deleting a pool deletes everything stored for it. A backup file has a version, holds pools, history, the model comparison and the model test, and never job logs. Restoring checks every field, refuses newer versions, and never replaces a model comparison or test silently. Saved work belongs to one web address, and the app says so. An address the app has left shows where it moved.
 
-1. **Answer.** First one action, such as "Switch to backfill. It costs nothing." Directly under it, what that assumes, and whether it rests on a guess. Then one line across demand levels, such as "At today's demand, speeding up code pays best. At +25%, renting after a 4 hour wait takes over." Built from results, with the reliability badge beside it. When faster code is best today, the headline states the hours and speedup it assumes, links to the input, and names the best option that needs no speedup. The report does the same. Save image makes a 1200x675 picture of the action, the assumption and the map, in the browser.
+1. **Answer.** First one action, such as "Switch to backfill. It needs no new hardware, and about $126 a month of staff time." Directly under it, what that assumes, and whether it rests on a guess. Then one line across demand levels, such as "At today's demand, speeding up code pays best. At +25%, renting after a 4 hour wait takes over." Built from results, with the reliability badge beside it. When faster code is best today, the headline states the hours and speedup it assumes, links to the input, and names the best option that needs no speedup. The report does the same. Save image makes a 1200x675 picture of the action, the assumption and the map, in the browser.
 2. **Decision map.** Demand on one axis, v on the other, cells labeled and colored by best option. Neighboring cells with the same answer join into one region, named once. Demand the current pool cannot carry is marked "little headroom" or "over capacity". Clicking a cell selects it for the views below. The safest option is stated under the map.
 3. **Outcomes** for the selected cell: every option with cash, wait, expected net benefit, chance it pays off, 10th percentile. A chart shows the spread across replicates.
 4. **Marginal GPUs.** Net benefit of each added GPU over the previous one, 1 to 8.
@@ -179,7 +181,11 @@ Approved on 28 December 2026. Code in `waiting.py`, `fixes.py`, `jobstats.py` an
 
 **Pool size.** Earlier sizes can be entered with dates. If more GPUs were in use than the pool has, stop and ask for the right size.
 
-**Which fix** replays the same jobs with one thing changed, and ranks: backfill when it is not used, stopping idle jobs, sharing GPUs, exact time limits, and 5% and 10% more GPUs, at least 1. One bar chart. One-GPU and multi-GPU jobs are shown apart. Assumptions can be changed, and what each fix takes is stated.
+**Which fix** replays the same jobs with one thing changed, and ranks: backfill when it is not used, stopping idle jobs, sharing GPUs, exact time limits, smallest jobs first, and 5% and 10% more GPUs, at least 1. The rule of section 4 decides what leads, with the drop in waiting as the gain. One bar chart. One-GPU and multi-GPU jobs are shown apart. Assumptions can be changed, and what each fix takes is stated.
+
+**Smallest jobs first.** Code in `smallest.py`. Size is expected run time x GPUs. The smallest is first in line, with backfill around it. A job that has waited over 24 hours, which can be changed, goes ahead of all others, oldest first. A second row with true run times is labeled hindsight, has no price and never leads. The change for big jobs (a quarter of the pool or more) and the longest wait are always shown. If big jobs would wait over 25% longer, it cannot be the main answer, and any headline that names it says so.
+
+**What one job cost everyone else.** Code in `jobcost.py`, shown on Why we wait after the fixes are ranked, for logs the replay matches. The log is replayed without each of its 20 largest jobs by GPU time. One line for the costliest, a table of five (day, GPUs, hours, waiting added), and the costliest again up to 7 days later, labeled hindsight. It says the job may have been worth it, that the numbers do not add up, and that people would have acted differently. No user or account, and never the word blame.
 
 **Match.** Every result starts with real against replayed waits, for one-GPU and multi-GPU jobs. If the average is off by more than 2x, waits are explained but no savings are shown.
 
@@ -187,7 +193,7 @@ Approved on 28 December 2026. Code in `waiting.py`, `fixes.py`, `jobstats.py` an
 
 **Storage.** The settings are kept with the pool and are in backups. The finished diagnosis is kept with the results and is not.
 
-**Research.** `studies/why_waiting/` and `studies/which_fix/`, linked from the menu.
+**Research.** `studies/why_waiting/`, `studies/which_fix/` and `studies/job_cost/`, linked from the menu.
 
 ## Claims the product must not make
 That it predicts purchase returns, finds the optimal purchase, or is validated for capacity changes. Public data had only 9 clean capacity changes, too few to test that.
