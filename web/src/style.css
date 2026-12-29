@@ -274,7 +274,7 @@ label.button { display: inline-flex; position: relative; }
 .stages li { counter-increment: stage; border-top: 2px solid var(--axis); padding-top: 12px; }
 .stages li::before { content: counter(stage); display: block; font: 700 40px/1 var(--display); color: var(--accent); }
 .stages b { display: block; margin: 6px 0 4px; font-size: 18px; }
-.how .sum-line { display: flex; flex-wrap: wrap; gap: 4px 14px; max-width: none; margin-top: 28px; font: 700 28px/1.2 var(--display); }
+.how .sum-line { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px .25em; max-width: none; margin-top: 28px; font: 700 28px/1.2 var(--display); }
 .sum-line span:last-child { color: var(--accent); }
 .how .spans { margin: 20px 0 0; max-width: none; }
 .how .spans p { max-width: none; }
