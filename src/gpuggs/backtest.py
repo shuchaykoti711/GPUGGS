@@ -4,7 +4,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections import defaultdict, deque
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from .engine import simulate
 from .job import Job
@@ -31,6 +31,7 @@ class Backtest:
     recorded: list[float]
     simulated: list[float]
     too_large: int          # jobs submitted in the window and left out
+    gpus: list[int] = field(default_factory=list)      # what each job asked for
 
 
 def window_jobs(records: Sequence[Record], begin: float, end: float, gpus: int) -> tuple[list[Job], list[Record], int, int]:
@@ -67,7 +68,8 @@ def replay_window(records: Sequence[Record], begin: float, end: float, gpus: int
     later jobs overtake.
     """
     jobs, sources, warm, too_large = window_jobs(records, begin, end, gpus)
-    return Backtest([r.wait for r in sources[warm:]], simulate(jobs, gpus, policy).waits[warm:], too_large)
+    return Backtest([r.wait for r in sources[warm:]], simulate(jobs, gpus, policy).waits[warm:], too_large,
+                    [j.gpus for j in jobs[warm:]])
 
 
 def with_history_estimates(records: Sequence[Record], *, recent: int = 5, default: float = 86400.0) -> list[Record]:

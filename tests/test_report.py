@@ -1,5 +1,6 @@
 import json
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 from logs import csv_text, history
@@ -131,3 +132,13 @@ def test_cli_errors_are_one_clear_line(tmp_path, capsys, args, words):
     assert main([a.format(jobs=jobs, imported=imported, bad=bad) for a in args]) == 2
     err = capsys.readouterr().err.strip()
     assert words in err and "Traceback" not in err and len(err.splitlines()) == 1
+
+
+def test_a_report_from_a_log_shows_real_beside_replayed_waits(example):
+    log = (Path(__file__).parents[1] / "web/public/sample-jobs.csv").read_text()
+    s = session(raw(workload={"kind": "import"}), log)
+    rows, page = json.loads(s.view())["reliability"]["by_size"], s.report("html")
+    assert [r["who"] for r in rows] == ["One-GPU jobs", "Multi-GPU jobs", "All jobs"]
+    assert rows[2]["jobs"] == rows[0]["jobs"] + rows[1]["jobs"] and rows[2]["factor"] < 1.05
+    assert page.index("How well this matches your cluster") < page.index("not modeled") < page.index("<h2>Inputs")
+    assert "How well this matches" not in example[2]

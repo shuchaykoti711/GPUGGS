@@ -102,6 +102,13 @@ def _turn(ends: dict, places: int) -> str:
     return "; ".join(parts) or "no change"
 
 
+def match_table(rows: list[dict]) -> tuple:
+    """Recorded waits beside replayed ones."""
+    span = lambda h: f"{h * 60:.0f} min" if h < 1 else f"{h:,.1f} h"
+    return ("table", ["Jobs", "Count", "Real average wait", "Replayed", "Off by"],
+            [[r["who"], f"{r['jobs']:,}", span(r["real_h"]), span(r["replayed_h"]), f"{r['factor']:.2f}x"] for r in rows])
+
+
 def blocks(s: Scenario, view: dict) -> list[tuple]:
     k = min(range(len(s.v_grid)), key=lambda i: abs(s.v_grid[i] - s.v))
     grade, q, dollars = view["reliability"], view["quality"], view["advice"] != "none"
@@ -114,6 +121,8 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
     if note:
         assumed.append(("p", f"G-PUGGs did not measure this speedup itself. {note['without']}"))
     out = [("h1", f"G-PUGGs report: {s.name}"), ("p", PURPOSE), ("answer", answer), *assumed,
+           *([("h2", "How well this matches your cluster"), match_table(grade["by_size"]),
+              ("p", "Slurm priorities, fairshare and limits are not modeled.")] if grade.get("by_size") else []),
            ("h2", "Reliability"), ("p", f"{grade['label']}. {grade['reason']}"), ("p", grade["note"])]
     if q:
         dropped = ", ".join(f"{name}: {n:,}" for name, n in q["dropped"].items()) or "none"

@@ -38,12 +38,20 @@ def decide(windows: int, factor: float | None, zero: float | None) -> tuple[str,
     return "not_supported", text + f" That is further off than the limit of {CAUTION_FACTOR:g}x."
 
 
+def by_size(jobs: list[int], real: list[float], replayed: list[float]) -> list[dict]:
+    """Average waits, recorded beside replayed, from totals in hours for one-GPU and multi-GPU jobs."""
+    return [{"who": who, "jobs": n, "real_h": a / n, "replayed_h": b / n, "factor": error_factor(b / n * 3600, a / n * 3600)}
+            for who, n, a, b in (("One-GPU jobs", jobs[0], real[0], replayed[0]), ("Multi-GPU jobs", jobs[1], real[1], replayed[1]),
+                                 ("All jobs", sum(jobs), sum(real), sum(replayed))) if n]
+
+
 def grade(ready: Ready, gpus: int, policy: str) -> dict:
     """Replay consecutive 28 day windows under the policy the pool is said to run."""
     def result(verdict, reason, windows=(), factor=None, zero=None):
         return {"grade": verdict, "label": LABELS[verdict], "reason": reason, "windows": list(windows), "median_factor": factor,
-                "median_zero_factor": zero, "note": DISCLAIMER}
+                "median_zero_factor": zero, "note": DISCLAIMER, "by_size": by_size(jobs, real, replayed)}
 
+    jobs, real, replayed = [0, 0], [0.0, 0.0], [0.0, 0.0]
     if not ready.has_starts:
         return result("not_supported", "The log has no start times, so past waits are unknown.")
     begin = ready.log.origin
@@ -53,6 +61,10 @@ def grade(ready: Ready, gpus: int, policy: str) -> dict:
     windows = []
     while begin + WINDOW <= end:
         b = replay_window(ready.records, begin, begin + WINDOW, gpus, policy)
+        for gpus_, a, s in zip(b.gpus, b.recorded, b.simulated):
+            jobs[gpus_ > 1] += 1
+            real[gpus_ > 1] += a / 3600
+            replayed[gpus_ > 1] += s / 3600
         if b.simulated:
             simulated, recorded = mean(b.simulated), mean(b.recorded)
             windows.append({"begin": begin, "jobs": len(b.recorded), "recorded_h": recorded / 3600, "simulated_h": simulated / 3600,

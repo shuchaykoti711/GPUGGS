@@ -19,8 +19,8 @@ from .engine import POLICIES
 from .fixes import GROWTH, IDLE_AFTER, SMALL, Fixes, Settings, growth, window
 from .importer import ImportProblem, RawLog, prepare
 from .job import Job
-from .metrics import error_factor
-from .report import draw
+from .reliability import by_size
+from .report import draw, match_table
 from .waiting import DELAY, Pool, Sizes, split
 
 DAY = 86400
@@ -198,16 +198,7 @@ class Diagnosis:
             for x, j in zip(w.real, w.jobs[w.warm :]):
                 real[j.gpus > 1] += x / 3600
                 jobs[j.gpus > 1] += 1
-        got = [now["one"], now["many"]]
-        rows = [
-            {"who": who, "jobs": n, "real_h": a / n, "replayed_h": b / n, "factor": error_factor(b / n * 3600, a / n * 3600)}
-            for who, n, a, b in (
-                ("One-GPU jobs", jobs[0], real[0], got[0]),
-                ("Multi-GPU jobs", jobs[1], real[1], got[1]),
-                ("All jobs", sum(jobs), sum(real), sum(got)),
-            )
-            if n
-        ]
+        rows = by_size(jobs, real, [now["one"], now["many"]])
         all_, ok = rows[-1], rows[-1]["factor"] <= MATCH
         words = (
             f"The average job really waited {hours(all_['real_h'])}. Replayed, it waits {hours(all_['replayed_h'])}, "
@@ -464,16 +455,7 @@ def blocks(v: dict, name: str) -> list[tuple]:
         out.append(("answer", fixes["answer"]))
     out += [("h2", "How well this matches your cluster"), ("p", match["words"] if match else "No period was long enough to replay.")]
     if match:
-        out.append(
-            (
-                "table",
-                ["Jobs", "Count", "Real average wait", "Replayed", "Off by"],
-                [
-                    [r["who"], f"{r['jobs']:,}", hours(r["real_h"]), hours(r["replayed_h"]), f"{r['factor']:.2f}x"]
-                    for r in match["rows"]
-                ],
-            )
-        )
+        out.append(match_table(match["rows"]))
     out += [
         ("p", LIMITS[0]),
         ("h2", "Why jobs waited"),
@@ -514,7 +496,7 @@ def blocks(v: dict, name: str) -> list[tuple]:
             ("bars", [(r["name"], r["cut"], r["words"]) for r in fixes["rows"]]),
             (
                 "table",
-                ["Fix", "Waiting", "Range over draws", "One-GPU jobs", "Multi-GPU jobs", "Periods made worse"],
+                ["Fix", "Waiting", "Range", "One-GPU jobs", "Multi-GPU jobs", "Made worse"],
                 [
                     [
                         r["name"],
@@ -527,6 +509,7 @@ def blocks(v: dict, name: str) -> list[tuple]:
                     for r in fixes["rows"]
                 ],
             ),
+            ("p", "Range is over the random draws. Made worse counts the periods where waiting grew."),
             ("ul", [*fixes["assumed"], *(f"{x['name']}: {x['words']}" for x in fixes["left_out"])]),
         ]
         if fixes["caution"]:
