@@ -130,7 +130,7 @@ G-PUGGs is not connected to any of these authors. None of them made, reviewed or
 - [Slurm simulators](https://ubccr-slurm-simulator.github.io/) run Slurm's own code on past jobs, so they can test priorities and limits that G-PUGGs leaves out.
 - [ComputeScope](https://github.com/deionchaudhary1/compute-scope) is the most similar tool. It also runs in the browser, replays Slurm and Helios jobs, and compares queue rules, buying and cloud. It covers mixed GPU types and which machine each job lands on, which G-PUGGs does not. G-PUGGs adds why jobs waited, the ranked fixes, and hiding savings when a replay is far off.
 
-G-PUGGs was built with Claude Code. To cite it, see [CITATION.cff](CITATION.cff).
+To cite it, see [CITATION.cff](CITATION.cff).
 
 More: [how the engine works](docs/engine.md), [formulas](docs/math.md), [decisions](docs/decisions.md).
 
