@@ -14,6 +14,9 @@
   --openui-success-background: var(--surface); --openui-text-success-primary: var(--ink); --openui-border-success-emphasis: var(--axis);
   --openui-space-000: 0; --openui-space-3xs: 2px; --openui-space-2xs: 4px; --openui-space-xs: 6px; --openui-space-s: 8px; --openui-space-s-m: 10px; --openui-space-m: 12px;
   --openui-radius-3xs: 1px; --openui-radius-xs: 3px; --openui-radius-s: 4px; --openui-radius-m: 4px; --openui-radius-l: 5px; --openui-radius-2xl: 8px; --openui-radius-full: 999px;
+  --openui-elevated: var(--surface); --openui-text-white: #fff; --openui-radius-none: 0; --openui-radius-xl: 5px; --openui-space-m-l: 14px; --openui-space-l: 16px; --openui-space-xl: 24px;
+  --openui-text-label-xs: 500 13px/1.4 'Sofia Sans Variable', sans-serif; --openui-text-label-xs-letter-spacing: 0;
+  --openui-text-label-default-heavy: 600 15px/1.4 'Sofia Sans Variable', sans-serif; --openui-text-label-default-heavy-letter-spacing: 0;
   --openui-shadow-s: none; --openui-shadow-m: none;
   --openui-font-variation-regular: normal; --openui-font-variation-medium: normal;
   --openui-text-body-sm: 400 14px/1.45 'Sofia Sans Variable', sans-serif; --openui-text-body-sm-letter-spacing: 0;

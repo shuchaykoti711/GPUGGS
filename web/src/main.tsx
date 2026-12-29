@@ -7,8 +7,17 @@ import './openui/button.css'
 import './openui/iconButton.css'
 import './openui/callout.css'
 import './openui/checkBoxItem.css'
+import './openui/tabs.css'
+import './openui/input.css'
+import './openui/select.css'
+import './openui/radioItem.css'
+import './openui/radioGroup.css'
+import './openui/accordion.css'
 import './theme.css'
+import { calm } from './handover'
+import { menu } from './ui'
 import { App } from './App'
 import './style.css'
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+void calm.then(menu).catch(() => {})

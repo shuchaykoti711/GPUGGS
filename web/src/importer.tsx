@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { count, percent } from './format'
 import type { Engine } from './useEngine'
 import type { Scenario } from './types'
-import { Button, buttonClass } from './ui'
+import { Button, buttonClass, Choice, Fold, RadioGroup, RadioItem } from './ui'
 
 const SACCT = `sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \\
   --format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES,AdminComment > jobs.txt`
@@ -31,8 +31,10 @@ export function WorkloadSource({ scenario: s, change, engine, synthetic, chooseL
     <>
       <fieldset className="source">
         <legend className="hidden">Where jobs come from</legend>
-        <label className="check"><input type="radio" name="source" checked={!own} onChange={() => source(false)} /> Describe my jobs</label>
-        <label className="check"><input type="radio" name="source" checked={own} onChange={() => source(true)} /> Use my job log</label>
+        <RadioGroup aria-label="Jobs" value={own ? 'log' : 'describe'} onValueChange={(x) => source(x === 'log')}>
+          <RadioItem value="describe" label="Describe my jobs" />
+          <RadioItem value="log" label="Use my job log" />
+        </RadioGroup>
       </fieldset>
       {own && <>
         <p className="note">Slurm or CSV. The file is stored in this browser with the pool and is not uploaded. Results never show user names.</p>
@@ -50,10 +52,7 @@ export function WorkloadSource({ scenario: s, change, engine, synthetic, chooseL
         {info && info.partitions.length > 1 && (
           <div className="field">
             <label htmlFor="partition">Partition that matches the pool</label>
-            <select id="partition" value={partition ?? ''} onChange={(e) => pick(e.target.value)}>
-              <option value="" disabled>Pick one</option>
-              {info.partitions.map((p) => <option key={p.name} value={p.name}>{p.name || '(no name)'}, {count(p.jobs)} jobs</option>)}
-            </select>
+            <Choice id="partition" value={partition ?? null} onChange={pick} placeholder="Pick one" options={info.partitions.map((p) => [p.name, `${p.name || '(no name)'}, ${count(p.jobs)} jobs`])} />
           </div>
         )}
         {chosen?.peak_gpus && chosen.peak_gpus !== s.pool.gpus && (
@@ -68,14 +67,13 @@ export function WorkloadSource({ scenario: s, change, engine, synthetic, chooseL
             {q.warnings.map((w) => <p key={w}>{w}</p>)}
           </div>
         )}
-        <details>
-          <summary>How to export a log</summary>
+        <Fold title="How to export a log">
           <p className="note">Slurm, with your own dates. Use at least 4 weeks, or 16 for a full reliability grade:</p>
           <pre tabIndex={0}>{SACCT}</pre>
           <Button onClick={() => { void navigator.clipboard.writeText(SACCT).then(() => setCopied(true)) }}>{copied ? 'Copied' : 'Copy command'}</Button>
           <p className="note">AdminComment holds GPU use at sites that run Jobstats. Leave it out elsewhere.</p>
           <p className="note">CSV needs a header with submit, gpus and runtime_s, or start and end in place of runtime_s. Optional: job_id, start, user, estimate_s, state, gpu_util, gpu_mem_gb, gpu_mem (average percent). Times are ISO 8601 or Unix seconds.</p>
-        </details>
+        </Fold>
       </>}
     </>
   )

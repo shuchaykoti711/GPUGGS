@@ -5,7 +5,7 @@ import { NumberField } from './inputs'
 import { modelMap } from './picture'
 import { SaveImage } from './save-image'
 import type { Engine } from './useEngine'
-import { Button, buttonClass, CheckBoxItem, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
+import { Button, buttonClass, CheckBoxItem, Fold, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
 
 const PAPER_URL = 'https://arxiv.org/abs/2610.30858v2'
 const KWH = 3.6      // MJ
@@ -50,7 +50,7 @@ export function Optional({ label, unit, value, max = 1e9, scale = 1, round, help
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <span className="with-unit">
-        <input id={id} type="number" inputMode="decimal" step="any" min={0} max={max} value={text} aria-invalid={bad(text)}
+        <Input id={id} type="number" inputMode="decimal" step="any" min={0} max={max} value={text} aria-invalid={bad(text)}
           onChange={(e) => {
             const t = e.target.value
             setText(t)
@@ -199,7 +199,7 @@ function Limits({ result, inputs, set }: { result: ChoiceResult; inputs: ChoiceI
                   <RowHead>{label}{x.full && <small className="never">Used up</small>}</RowHead>
                   <TableCell data-label="Used">{unit === '$' ? dollars(x.whole_used) : exactly(x.whole_used / size)} of {power ? `${exactly(x.cap / size)} kWh` : amount(x.cap, unit)}{power && <small className="never">{exactly(x.whole_used)} of {exactly(x.cap)} MJ</small>}</TableCell>
                   <TableCell data-label="Value of a little more">{dollars(x.worth * size)} per {one}{power && <small className="never">{dollars(x.worth)} per MJ</small>}{x.full && !x.worth && limits.length > 1 && <small className="never">More of this alone adds nothing</small>}</TableCell>
-                  <TableCell data-label="Raise it by"><input type="number" aria-label={`Raise ${label.toLowerCase()} by`} min={0} step="any" defaultValue={step} key={inputs.raise[x.limit]}
+                  <TableCell data-label="Raise it by"><Input type="number" aria-label={`Raise ${label.toLowerCase()} by`} min={0} step="any" defaultValue={step} key={inputs.raise[x.limit]}
                     onBlur={(e) => { const t = e.target.value, n = Number(t); if (t === step) return; if (t && n >= 0 && n <= 1e9) set({ raise: { ...inputs.raise, [x.limit]: Number((n * size).toPrecision(12)) } }); else e.target.value = step }}
                     onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /> <span className="unit">{unit}</span>{power && <small className="never">{plain(x.step)} MJ</small>}</TableCell>
                   <TableCell data-label="Actual gain">{x.gain_exact ? dollars(x.gain) : <>{dollars(x.gain_low)} to {dollars(x.gain_high)}<small className="never">Not proved closer</small></>}</TableCell>
@@ -237,7 +237,7 @@ function ModelForm({ m, n, focus, change, remove }: { m: ModelInput; n: number; 
   // Behind an API only the price and the results are visible.
   const api = m.machine === API && m.energy_kj == null && m.seconds == null
   const text = (key: 'name' | 'machine', label: string, example: string) => (
-    <label className="field"><span>{label}</span><input type="text" value={m[key]} maxLength={80} placeholder={example} autoComplete="off" autoFocus={focus && key === 'name'} onChange={(e) => change({ [key]: e.target.value })} /></label>
+    <label className="field"><span>{label}</span><Input type="text" value={m[key]} maxLength={80} placeholder={example} autoComplete="off" autoFocus={focus && key === 'name'} onChange={(e) => change({ [key]: e.target.value })} /></label>
   )
   const rest = <>
     <Optional label="Energy per task" unit="kWh" value={m.energy_kj} scale={1 / KWH / 1000} round help={m.energy_kj == null ? 'Blank means unknown.' : `${plain(m.energy_kj / 1000)} MJ`} onChange={(energy_kj) => change({ energy_kj, range: null })} />
@@ -257,7 +257,7 @@ function ModelForm({ m, n, focus, change, remove }: { m: ModelInput; n: number; 
       <Optional label={api ? 'Price per task' : 'Cost per task'} unit="$" value={m.cost} onChange={(cost) => change({ cost, range: null })} />
       {api ? <>
         <p className="note">Energy is blank because the API does not report it. Blank means unknown, not zero, so the energy limit is off for this comparison.</p>
-        <details><summary>I know more about it</summary><div className="knobs">{text('machine', 'Machine', '8x H100')}{rest}</div></details>
+        <Fold title="I know more about it"><div className="knobs">{text('machine', 'Machine', '8x H100')}{rest}</div></Fold>
       </> : rest}
       {remove && <Button type="button" look="quiet" onClick={remove}>Remove</Button>}
     </fieldset>
@@ -372,7 +372,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
         This is not your saved comparison. Yours is untouched. <button className="link" onClick={() => { location.hash = '#models' }}>Open mine</button> or{' '}
         <button className="link" onClick={() => { touched.current = true; setVisiting(false) }}>save this one instead</button>.
       </Notice>}
-      <div className={`choice${working ? ' working' : ''}`} aria-live="polite">
+      <div className={`choice reply${working ? ' working' : ''}`} aria-live="polite">
         {working && result && <p className="calculating">Calculating. Below is your earlier result.</p>}
         {result && <>
           <p className="pick">{result.action}</p>
@@ -407,8 +407,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
             : <Optional key={key} label={label} unit={unit} value={inputs.limits[key]} {...(key === 'energy' && { scale: 1 / KWH, round: true, help: inputs.limits.energy === null ? undefined : `${plain(inputs.limits.energy)} MJ` })}
                 onChange={(x) => set({ limits: { ...inputs.limits, [key]: x } })} />)}
         </div>
-        <details className="advanced">
-        <summary>Advanced settings</summary>
+        <Fold className="advanced" title="Advanced settings">
         <div className="knobs">
           <Slider label="Value of a success" shown={`${inputs.scale.toFixed(2)}x`} value={inputs.scale} max={3} step={.05} help="1 is expert time at the median wage." onChange={(scale) => set({ scale })} />
           <Slider label="Review cost per task" shown={dollars(inputs.review)} value={inputs.review} max={100} step={1} help="Checking each result by hand. The paper leaves this out." onChange={(x) => set({ review: x })} />
@@ -421,7 +420,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
               : <small>Cloud prices already include power.</small>}
           </div>
         </div>
-        </details>
+        </Fold>
       </Section>
 
       {result && <div className={`choice${working ? ' working' : ''}`}>
@@ -443,7 +442,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
           <p className="note">Each input is moved alone, until a different set of models gets tasks. This assumes tasks can be split. In whole tasks the change can come slightly sooner or later.</p>
           <div className="knobs"><NumberField label="Move every input by" unit="%" value={inputs.percent} min={0} max={100} onChange={(x) => set({ percent: x })} /></div>
           <Changes rows={main} wide={result.percent} />
-          <details><summary>Cost, energy, time and success rate of each model</summary><Changes rows={rest} wide={result.percent} /></details>
+          <Fold title="Cost, energy, time and success rate of each model"><Changes rows={rest} wide={result.percent} /></Fold>
           {small.map((m) => (
             <p className="line" key={m.label}>
               {m.label} was tested on {m.sure!.tested} tasks. Its success rate is likely between {percent(m.sure!.low)} and {percent(m.sure!.high)} (90% range).{' '}

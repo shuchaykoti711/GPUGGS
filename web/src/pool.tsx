@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
 import { assignColors, complete, cutoffOf, demandTitle, ENOUGH, exact, download, formatName, formats, gridIndex, hours, leadOf, money, rate, readScenario, short, smallEnough, when } from './format'
 import { WorkloadSource } from './importer'
-import { Inputs } from './inputs'
+import { Inputs, Locked } from './inputs'
 import { baseOf, fixFirst, headline, mainAnswer, type Pool, type Pools, type Run } from './pools'
 import type { Story } from './examples'
 import { BacktestView, BreakEven, DecisionMap, MarginalView, Outcomes } from './results'
@@ -12,7 +13,7 @@ import { SaveImage } from './save-image'
 import { FixFirst, gain, Verdict } from './verdict'
 import { FixTab, hasStarts, WhyTab, type Costs, type WaitingState } from './waiting'
 import { Watch } from './watch'
-import { Button, buttonClass, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
+import { Button, buttonClass, Choice, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
 
 export const TABS = [['why', 'Why we wait'], ['fix', 'Which fix'], ['overview', 'Overview'], ['watch', 'Watch'], ['compare', 'Compare'], ['history', 'History'], ['accuracy', 'Accuracy'], ['report', 'Report']] as const
 export type Tab = (typeof TABS)[number][0]
@@ -38,7 +39,7 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
   const main = engine.stale || engine.invalid ? null : mainAnswer(pool, view, scenario.v)
 
   useEffect(() => {
-    const close = (e: KeyboardEvent) => { if (e.key === 'Escape' && innerWidth < 1200) setInputs(false) }
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && innerWidth < 1200) setInputs(false) }
     addEventListener('keydown', close)
     return () => removeEventListener('keydown', close)
   }, [])
@@ -53,11 +54,11 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
     setTimeout(() => {
       const hour = document.querySelector<HTMLInputElement>('#hour input')
       if (hour && view && !view.speedup?.[gridIndex(view, scenario.v)]) return hour.focus()
-      const group = document.querySelector<HTMLDetailsElement>('#options')
-      if (!group) return
-      group.open = true
+      const group = document.querySelector('#options'), top = group?.querySelector('button')
+      if (!group || !top) return
+      if (top.ariaExpanded === 'false') flushSync(() => top.click())
       group.scrollIntoView({ block: 'start' })
-      ;(group.querySelector<HTMLElement>('[data-kind="optimize"] input') ?? group.querySelector('summary'))?.focus()
+      ;(group.querySelector<HTMLElement>('[data-kind="optimize"] input') ?? top).focus()
     })
   }
   const copy = async () => { location.hash = `#pool/${await store.duplicate(pool.id)}` }
@@ -79,9 +80,11 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
             </>}
           </div>
         </div>
-        <nav className="tabs" aria-label="Pool">
-          {TABS.filter(([id]) => logged || (id !== 'why' && id !== 'fix')).map(([id, name]) => <a key={id} href={`#pool/${pool.id}/${id}`} aria-current={tab === id ? 'page' : undefined}>{name}{id === 'history' && runs.length > 0 && <small>{runs.length}</small>}</a>)}
-        </nav>
+        <Tabs value={tab} onValueChange={(to) => { location.hash = `#pool/${pool.id}/${to}` }} activationMode="manual">
+        <TabsList aria-label="Pool">
+          {TABS.filter(([id]) => logged || (id !== 'why' && id !== 'fix')).map(([id, name]) => <TabsTrigger key={id} value={id} text={<>{name}{id === 'history' && runs.length > 0 && <small>{runs.length}</small>}</>} />)}
+        </TabsList>
+        <TabsContent value={tab}>
         {story && (tab === 'watch' || tab === 'overview' || tab === 'why' || tab === 'fix') && <p className="story">{story.question && <><b>{story.question}</b>{' '}</>}{story.story} {tab === 'watch' && story.watch} <small>Made-up data.</small></p>}
         {lost && <div className="empty">
           <p>This pool uses a job log that is not in this browser. Backups leave logs out, so choose the file again to run it.</p>
@@ -96,22 +99,24 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
               : tab === 'fix' ? <FixTab main={main} pool={pool} store={store} engine={engine} state={session.waiting} costs={session.costs} />
             : view ? <Results tab={tab} pool={pool} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} editOptions={editOptions} />
               : !lost && !engine.invalid && status !== 'failed' && <FirstRun engine={engine} />}
+        </TabsContent>
+        </Tabs>
       </main>
 
       {inputs && (
         <aside aria-label="Inputs">
           <div className="bar"><h2>Inputs</h2><Button className="done" onClick={() => setInputs(false)}>Done</Button></div>
           {status === 'loading' && <p className="note" role="status">The engine is loading. Inputs unlock in a few seconds.</p>}
-          <fieldset disabled={waiting} className="plain">
+          <Locked value={waiting}>
             <Inputs scenario={scenario} base={baseOf(pool)} measured={view && !engine.stale ? view.options.map((o) => o.measured) : []} change={change} workload={
               <WorkloadSource key={scenario.workload.kind} scenario={scenario} change={change} engine={engine} synthetic={synthetic.current}
                 chooseLog={(f) => { setExplore(false); session.chooseLog(f) }} stored={pool.logName} reuseLog={session.reuseLog} />} />
-            <div className="row files">
+            <fieldset className="plain row files" disabled={waiting}>
               <Button onClick={() => download('scenario.json', 'application/json', JSON.stringify(scenario, null, 2))}>Export inputs</Button>
               <label className={buttonClass()}>Import inputs<input type="file" accept=".json,application/json" onChange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = '' }} /></label>
-            </div>
+            </fieldset>
             {fileProblem && <p className="problem" role="alert">{fileProblem}</p>}
-          </fieldset>
+          </Locked>
         </aside>
       )}
     </div>
@@ -123,7 +128,7 @@ function Name({ name, rename }: { name: string; rename: (name: string) => void }
   const [text, setText] = useState(name)
   const keep = () => { const t = text.trim(); if (t && t !== name) rename(t); else setText(name) }
   return (
-    <input className="name" aria-label="Pool name" value={text} maxLength={60} size={Math.max(6, text.length)} onChange={(e) => setText(e.target.value)} onBlur={keep}
+    <Input className="name" aria-label="Pool name" value={text} maxLength={60} styles={{ '--letters': Math.max(6, text.length) } as CSSProperties} onChange={(e) => setText(e.target.value)} onBlur={keep}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setText(name) }} />
   )
 }
@@ -180,6 +185,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
         </div>
         {dollars && <Ways view={view} k={k} described={scenario.workload.kind === 'synthetic'} />}
         {dollars && <>
+          <div className="mapped">
           <DecisionMap view={view} k={k} demand={s.name} colors={colors} onSelect={(d, v) => { setDemand(d); if (v !== scenario.v) change({ ...scenario, v }) }} />
           <p className="picked">
             <b>Selected: {demandTitle(s.name)} at {rate(view.v_grid[k])} an hour.</b>{' '}
@@ -190,6 +196,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
                     : `${best.id} is best, worth about ${money(best.by_v[k].net!)} a month more than changing nothing.`}{' '}
             <a href={`#pool/${pool.id}/compare`}>Compare all options</a>
           </p>
+          </div>
           <section aria-labelledby="change-title">
             <h2 id="change-title">What would change the answer</h2>
             <p className="note">This and the two tables below go by gain alone. A fix with no new hardware leads when it gets {exact(view.enough ?? ENOUGH)} of the best gain. You can change that under Edit inputs, Advanced settings.</p>
@@ -216,9 +223,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
       {tab === 'compare' && (dollars ? <>
         <div className="field at">
           <label htmlFor="at">Future demand</label>
-          <select id="at" value={s.name} onChange={(e) => setDemand(e.target.value)}>
-            {view.scenarios.map((x) => <option key={x.name} value={x.name}>{x.name === 'same' ? 'Same as today' : `${x.name} jobs`}</option>)}
-          </select>
+          <Choice id="at" value={s.name} onChange={setDemand} options={view.scenarios.map((x) => [x.name, x.name === 'same' ? 'Same as today' : `${x.name} jobs`])} />
         </div>
         <Outcomes view={view} s={s} k={k} colors={colors} />
         <MarginalView view={view} s={s} k={k} />
@@ -320,6 +325,6 @@ function History({ runs, current, store, restore }: { runs: Run[]; current: Scen
 
 function Note({ text, keep }: { text: string; keep: (t: string) => void }) {
   const [now, setNow] = useState(text)
-  return <input className="memo" type="text" aria-label="Note" placeholder="Add a note" maxLength={300} value={now} onChange={(e) => setNow(e.target.value)} onBlur={() => keep(now.trim())}
+  return <Input className="memo" type="text" aria-label="Note" placeholder="Add a note" maxLength={300} value={now} onChange={(e) => setNow(e.target.value)} onBlur={() => keep(now.trim())}
     onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
 }

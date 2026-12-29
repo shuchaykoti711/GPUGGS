@@ -75,14 +75,16 @@ export const Star = () => <p className="star">If you like this, <Out to={SOURCE}
 /** The short version, under the opening sentence. */
 export const HowShort = () => (
   <section className="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it works</h2>
     <div>
-      <h2 id="how-title">How it works</h2>
       <h3>Why jobs waited, and which fix</h3>
       <p>
         From your log, each wait is split into the time when too few GPUs were free and the time when enough were. Then the same
         jobs are replayed with one thing changed at a time. If the plain replay is more than 2x off what happened, no savings are
         shown.
       </p>
+    </div>
+    <div>
       <h3>Fix, rent or buy</h3>
       <p>
         This is a discrete-event simulator. Its clock jumps from one job arrival or finish to the next. At each stop, finished
@@ -97,20 +99,24 @@ export const HowShort = () => (
         Pricing comes last. Hours saved are multiplied by the dollar value you set, then the monthly cost of the option is
         subtracted.
       </p>
+    </div>
+    <Schedules />
+    <div>
       <h3>Which model should you run?</h3>
       <p>
         Each model gets a likely range from its test score. The best plan is worked out at the low, measured and high end of every
         range. If it never changes, you have tested enough. With a price or watts, you also see what each right answer costs.
       </p>
+    </div>
+    <div>
       <h3>Balancing models</h3>
       <p>
         Each model has a value per task: what the finished work is worth, times how often it succeeds, minus running, review and
         failure costs. The solver then finds the split of tasks between models that is worth the most under your limits on tasks,
         energy, money and machine time.
       </p>
-      <p><a className={buttonClass('normal', 'large')} href="#how">Read the full method</a></p>
     </div>
-    <Schedules />
+    <p><a className={buttonClass('normal', 'large')} href="#how">Read the full method</a></p>
     <div className="cited">
       <h3>Sources</h3>
       <Sources />
@@ -128,6 +134,7 @@ export const How = () => (
       and simulated on your own machine.
     </p>
 
+    <section>
     <h2>Jobs</h2>
     <p>
       Without a log, arrivals follow a Poisson process and run times are lognormal. The median is the job length you enter. The
@@ -138,7 +145,8 @@ export const How = () => (
       With a log, each run is filled by drawing whole weeks from it at random, with repeats. Drawing weeks keeps the quiet
       weekends and the Monday rush. Fewer than four full weeks is too little to draw from.
     </p>
-
+    </section>
+    <section>
     <h2>Scheduler</h2>
     <p>
       The default is EASY backfill, a common rule on shared clusters. The oldest waiting job gets a reservation at the earliest time
@@ -151,7 +159,8 @@ export const How = () => (
       their true length. For a log, the estimate is the Slurm time limit. When there is no limit, it is the longest of the
       user's last five finished jobs.
     </p>
-
+    </section>
+    <section>
     <h2>Future demand</h2>
     <p>Every job is given a random number u between 0 and 1. At a demand multiplier m, copy k of that job is kept when</p>
     <p className="formula">k + u &lt; m</p>
@@ -160,7 +169,8 @@ export const How = () => (
       12 hours either way. For made-up jobs the extra ones are drawn fresh, because exact copies of long jobs would bunch up and
       inflate the waits.
     </p>
-
+    </section>
+    <section>
     <h2>Options</h2>
     <p>
       Buying adds GPUs to the pool. Renting sends a job to the cloud once it has waited past your limit, and it starts there 10
@@ -172,7 +182,8 @@ export const How = () => (
       before divided by total run time after, from jobs you timed. One you only type is a guess. It is priced and listed below the
       answer, and it is never the answer.
     </p>
-
+    </section>
+    <section>
     <h2>Money</h2>
     <p>Turnaround is wait plus run time. For an option x compared with today's pool:</p>
     <p className="formula">net benefit = v × (turnaround today − turnaround x) × jobs − added cost</p>
@@ -181,7 +192,8 @@ export const How = () => (
       plus yearly running costs, spread into equal monthly payments. At the example prices, a $33,000 GPU kept for three years
       costs $1,116.60 a month.
     </p>
-
+    </section>
+    <section>
     <h2>Picking a winner</h2>
     <p>
       The best option has the highest average net benefit. An option that leaves the GPUs 95% busy or more is
@@ -200,7 +212,8 @@ export const How = () => (
       The safest option is chosen by regret. For each demand level, regret is the gap to the best option there. The safest one
       has the smallest worst gap. Demand levels are what-ifs. They have no odds attached and are never averaged.
     </p>
-
+    </section>
+    <section>
     <h2>Why jobs waited</h2>
     <p>
       A log with start times shows how many GPUs were free at every moment. Each job's wait is split into the time when too few were
@@ -223,7 +236,8 @@ export const How = () => (
       numbers do not add up across jobs.
     </p>
     <p><a href="#research">Research</a> has what this showed on real logs.</p>
-
+    </section>
+    <section>
     <h2>Checking it against real queues</h2>
     <p>
       If your log has start times, the engine replays it in 28-day windows and compares its average waits with the recorded ones. A
@@ -234,6 +248,8 @@ export const How = () => (
     <p>
       Both averages cover the same jobs. A job bigger than the pool cannot be replayed, so it is left out of both and counted.
     </p>
+    </section>
+    <section>
     <h2>Balancing models</h2>
     <p>
       <a href="#models">Balancing models</a> does not simulate a queue. This is what a task is worth on each model:
@@ -247,10 +263,11 @@ export const How = () => (
     <p>
       Dollar values are expert hours times a wage on benchmark tasks. They are not income or profit.
     </p>
-
+    </section>
+    <section>
     <h2 id="checked">How this was checked</h2>
     <p>
-      826 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
+      827 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
       check that your browser gives the same numbers as Python.
     </p>
     <p>
@@ -276,20 +293,23 @@ export const How = () => (
       random workloads. An earlier implementation, kept in the reference folder, must pick the same best option for the example lab at -20%, today's and +25% demand,
       with average waits within about 20%.
     </p>
-
+    </section>
+    <section>
     <h2>Left out</h2>
     <p>
       The model has one pool of identical GPUs. It ignores priorities, fairshare, user limits, node placement and preemption. GPU
       sharing is modeled only in Which fix. Two jobs share when their peak memory adds up to at most 90% of the GPU, if the log has it. If not, memory is not checked and the result may be too optimistic. It does not forecast demand, and matching past queues does not prove that a purchase will pay off.
     </p>
-
+    </section>
+    <section>
     <h2>Sources</h2>
     <Sources />
     <Apart />
     <p>
-      The code, tests and the Helios study are open. <a href={SOURCE} target="_blank" rel="noreferrer">Source on GitHub</a>. Tables, buttons, notices and checkboxes come from <a href="https://github.com/thesysdev/openui" target="_blank" rel="noreferrer">OpenUI</a>, <a href="openui-license.txt">MIT license</a>.
+      The code, tests and the Helios study are open. <a href={SOURCE} target="_blank" rel="noreferrer">Source on GitHub</a>. Tables, buttons, tabs, fields, menus and other controls come from <a href="https://github.com/thesysdev/openui" target="_blank" rel="noreferrer">OpenUI</a>, <a href="openui-license.txt">MIT license</a>.
     </p>
     <Star />
     <p><a href="#">All pools</a></p>
+    </section>
   </main>
 )

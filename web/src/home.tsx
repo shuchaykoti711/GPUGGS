@@ -11,7 +11,7 @@ import { fixFirst, headline, type Pools } from './pools'
 import { PugOnRack } from './pug'
 import type { Scenario } from './types'
 import { EXAMPLE } from './useEngine'
-import { Button, buttonClass } from './ui'
+import { Button, buttonClass, Choice, Input, RadioGroup, RadioItem } from './ui'
 
 const TryExamples = () => <p className="no-data">Don't have any data? <a href="#examples">Simulate with examples</a></p>
 
@@ -198,13 +198,15 @@ export function NewPool({ store }: { store: Pools }) {
         <h1>New pool</h1>
         <div className="field">
           <label htmlFor="pool-name">Name</label>
-          <input id="pool-name" type="text" value={name} maxLength={60} placeholder="Vision lab" autoComplete="off" onChange={(e) => setName(e.target.value)} />
+          <Input id="pool-name" type="text" value={name} maxLength={60} placeholder="Vision lab" autoComplete="off" onChange={(e) => setName(e.target.value)} />
         </div>
         <NumberField label="GPUs in the pool" unit="GPUs" value={gpus} min={1} max={512} whole onChange={setGpus} />
         <fieldset className="source">
           <legend>Jobs</legend>
-          <label className="check"><input type="radio" name="jobs" checked={!own} onChange={() => setOwn(false)} /> Describe them</label>
-          <label className="check"><input type="radio" name="jobs" checked={own} onChange={() => setOwn(true)} /> Use a Slurm or CSV job log</label>
+          <RadioGroup aria-label="Jobs" value={own ? 'log' : 'describe'} onValueChange={(x) => setOwn(x === 'log')}>
+            <RadioItem value="describe" label="Describe them" />
+            <RadioItem value="log" label="Use a Slurm or CSV job log" />
+          </RadioGroup>
         </fieldset>
         {own ? (
           <div className="field">
@@ -224,10 +226,7 @@ export function NewPool({ store }: { store: Pools }) {
         </>}
         <div className="field">
           <label htmlFor="rule">How jobs start</label>
-          <select id="rule" value={policy} onChange={(e) => setPolicy(e.target.value)}>
-            <option value="easy">Small jobs can go ahead into gaps (backfill)</option>
-            <option value="fcfs">Strictly in order</option>
-          </select>
+          <Choice id="rule" value={policy} onChange={setPolicy} options={[['easy', 'Small jobs can go ahead into gaps (backfill)'], ['fcfs', 'Strictly in order']]} />
           <small>Slurm uses backfill unless it was turned off. A plain list or a chat channel is in order.</small>
         </div>
         <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={v} min={0} max={1e6} onChange={setV}

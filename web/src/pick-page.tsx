@@ -5,7 +5,7 @@ import { CASES, FIRST_PICK, BLANK_CSV, madeUp, MOST_TESTED, pickLink, PICKS, rea
 import { planChart } from './picture'
 import { SaveImage } from './save-image'
 import type { Engine } from './useEngine'
-import { Button, buttonClass, CheckBoxItem, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
+import { Button, buttonClass, CheckBoxItem, Fold, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
 
 const color = (j: number) => `var(--series-${j + 1})`
 const whole = (x: number) => `${Math.round(x * 100)}%`
@@ -149,7 +149,7 @@ export function PickPage({ engine }: { engine: Engine }) {
         These are not your saved numbers. Yours are untouched. <button className="link" onClick={() => { location.hash = '#pick' }}>Open mine</button> or{' '}
         <button className="link" onClick={() => { touched.current = true; setVisiting(false) }}>save these instead</button>.
       </Notice>}
-      <div className={`choice${working ? ' working' : ''}`} aria-live="polite">
+      <div className={`choice reply${working ? ' working' : ''}`} aria-live="polite">
         {working && result && <p className="calculating">Calculating. Below is your earlier result.</p>}
         {story && <p className="story"><b>{story.question}</b> {story.story} <small>Made-up numbers.</small></p>}
         {made && !story && <p className="note">Example with made-up scores.</p>}
@@ -186,7 +186,7 @@ export function PickPage({ engine }: { engine: Engine }) {
         {inputs.models.map((m, i) => (
           <fieldset className="model test" key={i}>
             <legend><span className="swatch" style={{ background: color(i) }} />Model {i + 1}</legend>
-            <label className="field"><span>Name</span><input type="text" value={m.name} maxLength={60} placeholder={`Model ${i + 1}`} autoComplete="off" onChange={(e) => setModel(i, { name: e.target.value })} /></label>
+            <label className="field"><span>Name</span><Input type="text" value={m.name} maxLength={60} placeholder={`Model ${i + 1}`} autoComplete="off" onChange={(e) => setModel(i, { name: e.target.value })} /></label>
             <Optional label="Number right" value={m.right} max={1e6} onChange={(right) => setModel(i, { right })} />
             <Optional label="Number tested" value={m.tested} max={1e6} onChange={(tested) => setModel(i, { tested })} />
             <Optional label="Average seconds per prompt" unit="seconds" value={m.seconds} max={1e7} onChange={(seconds) => setModel(i, { seconds })} />
@@ -198,8 +198,7 @@ export function PickPage({ engine }: { engine: Engine }) {
           <Optional label="Number of tasks" unit="tasks" value={inputs.tasks} onChange={(tasks) => edit({ tasks })} />
           <Optional label="Hours available" unit="hours" value={inputs.hours} max={1e6} help={inputs.hours === null ? 'Blank means no time limit.' : 'On one machine, one prompt at a time.'} onChange={(hours) => edit({ hours })} />
         </div>
-        <details className="advanced" open={[inputs.kwh, inputs.budget, inputs.energy, ...inputs.models.flatMap((m) => [m.price, m.watts])].some((x) => x !== null) || undefined}>
-          <summary>Prices, power and more</summary>
+        <Fold className="advanced" open={[inputs.kwh, inputs.budget, inputs.energy, ...inputs.models.flatMap((m) => [m.price, m.watts])].some((x) => x !== null)} title="Prices, power and more">
           <div className="knobs">
             <Optional label="Price of electricity" unit="$ / kWh" value={inputs.kwh} max={1000} help="For models on your own computer. Your power bill has it." onChange={(kwh) => edit({ kwh })} />
             <Optional label="Money limit" unit="$" value={inputs.budget} help="Needs a price per prompt, or watts, for each model." onChange={(budget) => edit({ budget })} />
@@ -215,7 +214,7 @@ export function PickPage({ engine }: { engine: Engine }) {
             <CheckBoxItem checked={inputs.different} onChange={(on) => edit({ different: on, matched: null })} label="The models got different prompts" />
             <CheckBoxItem checked={inputs.judged} onChange={(on) => edit({ judged: on })} label="An AI judge gave the scores" />
           </div>
-        </details>
+        </Fold>
         <div className="row tools">
           <Button disabled={inputs.models.length >= MOST_TESTED} onClick={() => edit({ models: [...inputs.models, untested()], matched: null })}>Add a model</Button>
           <Button onClick={() => { setNote({ lines: ['Started empty.'], undo: inputs }); edit({ ...FIRST_PICK, models: [untested(), untested()], tasks: null, hours: null }) }}>Start empty</Button>

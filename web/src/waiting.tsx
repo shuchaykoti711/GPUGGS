@@ -4,7 +4,7 @@ import { NumberField } from './inputs'
 import { WAITING, waitingAsk, waitingKey, type Diagnosis, type Pool, type Pools, type Waiting } from './pools'
 import type { Format, Diagnosed, FixCosts, Staff } from './types'
 import type { Engine } from './useEngine'
-import { Button, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
+import { Button, Fold, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
 
 /** What is known about why the open pool waits. old: it belongs to earlier inputs. */
 export interface WaitingState { view: Diagnosed | null; problem: string; fraction: number; done: boolean; old: boolean }
@@ -135,17 +135,16 @@ function Sizes({ settings, set }: { settings: Waiting; set: (before: Waiting['be
   const [size, setSize] = useState('')
   const ok = /^\d{4}-\d\d-\d\d$/.test(date) && /^\d{1,6}$/.test(size) && +size > 0 && +size <= 100_000 && !settings.before.some(([d]) => d === date)
   return (
-    <details className="settings" open={settings.before.length > 0 || undefined}>
-      <summary>The number of GPUs changed during the log</summary>
+    <Fold className="settings" open={settings.before.length > 0} title="The number of GPUs changed during the log">
       {settings.before.length > 0 && <ul className="plain-list">{settings.before.map(([d, n]) => (
         <li key={d}>{n} GPUs before {d} <button className="link" aria-label={`Remove the size before ${d}`} onClick={() => set(settings.before.filter(([x]) => x !== d))}>Remove</button></li>
       ))}</ul>}
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (ok) { set([...settings.before, [date, +size] as [string, number]].sort()); setDate(''); setSize('') } }}>
-        <label>Before <input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label>there were <input type="number" min={1} max={100000} value={size} onChange={(e) => setSize(e.target.value)} /> GPUs</label>
+        <label>Before <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label>there were <Input type="number" min={1} max={100000} value={size} onChange={(e) => setSize(e.target.value)} /> GPUs</label>
         <Button disabled={!ok}>Add</Button>
       </form>
-    </details>
+    </Fold>
   )
 }
 

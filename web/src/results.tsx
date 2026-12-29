@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, type ComponentType } from 'react'
 import type * as Charts from './charts'
 import { busy, colorOf, count, cutoffOf, demandTitle, ENOUGH, exact, hours, leadOf, money, percent, rate, short, tooBusy } from './format'
 import type { DemandView, View } from './types'
-import { Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
+import { Fold, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
 
 /** The drawing library is large, so it loads with the first chart. */
 function late<P extends object>(pick: (x: typeof Charts) => ComponentType<P>) {
@@ -146,13 +146,12 @@ export function MarginalView({ view, s, k }: { view: View; s: DemandView; k: num
         : <Notice>Even with 8 more GPUs the pool is {exact(cutoffOf(view))} busy or more.</Notice>)}
       {rows && <MarginalBars rows={rows} k={k} />}
       {rows?.some((r) => r.net_by_v) && (
-        <details>
-          <summary>Show as table</summary>
+        <Fold title="Show as table">
           <ScrollableTable className="data narrow">
             <TableHeader><TableRow><TableHead scope="col">Added GPU</TableHead><TableHead align="right" scope="col">Net benefit / mo</TableHead><TableHead align="right" scope="col">Load</TableHead></TableRow></TableHeader>
             <TableBody>{rows.map((r) => <TableRow key={r.gpu}><RowHead>{r.gpu}</RowHead><TableCell>{r.net_by_v ? money(r.net_by_v[k]) : '-'}</TableCell><TableCell>{busy(r.load, cutoffOf(view))}</TableCell></TableRow>)}</TableBody>
           </ScrollableTable>
-        </details>
+        </Fold>
       )}
     </section>
   )
@@ -173,15 +172,14 @@ export function BacktestView({ view }: { view: View }) {
         <p className="note">
           Both sides cover the same jobs.{view.quality?.dropped['larger than the pool'] ? ` ${count(view.quality.dropped['larger than the pool'])} jobs larger than the pool are left out of both, because it cannot run them.` : ''}
         </p>
-        <details>
-          <summary>Show as table</summary>
+        <Fold title="Show as table">
           <ScrollableTable className="data narrow" aria-label="Backtest table">
               <TableHeader><TableRow><TableHead scope="col">28 days from</TableHead><TableHead align="right" scope="col">Jobs</TableHead><TableHead align="right" scope="col">Recorded wait</TableHead><TableHead align="right" scope="col">Simulated wait</TableHead><TableHead align="right" scope="col">Off by</TableHead><TableHead align="right" scope="col">Predicting zero</TableHead></TableRow></TableHeader>
               <TableBody>{r.windows.map((w) => (
                 <TableRow key={w.begin}><RowHead>{new Date(w.begin * 1000).toISOString().slice(0, 10)}</RowHead><TableCell>{count(w.jobs)}</TableCell><TableCell>{hours(w.recorded_h)}</TableCell><TableCell>{hours(w.simulated_h)}</TableCell><TableCell>{w.factor.toFixed(2)}x</TableCell><TableCell>{w.zero_factor.toFixed(2)}x</TableCell></TableRow>
               ))}</TableBody>
             </ScrollableTable>
-        </details>
+        </Fold>
       </>}
       {r.grade === 'example' && <p className="note">To check your own queue, open Your jobs in the inputs, choose "Use my job log" and pick a Slurm or CSV export.</p>}
       <p className="note">{r.note}</p>

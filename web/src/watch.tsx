@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { count, move } from './format'
 import type { Replay, ReplayPool, View } from './types'
 import type { Engine } from './useEngine'
-import { Button } from './ui'
+import { Button, Choice } from './ui'
 
 type Job = { n: number; submit: number; left: number; start: number; end: number; gpus: number; cloud: boolean; bays: number[] }
 interface Played { id: string; gpus: number; jobs: Job[] }
@@ -107,11 +107,11 @@ export function Watch({ engine, view, best }: { engine: Engine; view: View; best
         <Button onClick={() => { if (t >= end) { setT(0); setPlaying(true) } else setPlaying(!playing) }}>{t >= end ? 'Play again' : playing ? 'Pause' : 'Play'}</Button>
         <output>Day {day}, {String(hour).padStart(2, '0')}:00</output>
         <input type="range" aria-label="Time in the week" aria-valuetext={`Day ${day}, ${hour}:00`} min={0} max={end} step={1} value={t} onChange={(e) => setT(+e.target.value)} />
-        <select aria-label="Speed" value={speed} onChange={(e) => setSpeed(+e.target.value)}>{SPEEDS.map(([name, x]) => <option key={name} value={x}>{name}</option>)}</select>
+        <Choice aria-label="Speed" value={String(speed)} onChange={(x) => setSpeed(+x)} options={SPEEDS.map(([name, x]) => [String(x), name])} />
       </div>
       {others.length > 0 && <div className="field at">
         <label htmlFor="other">Compare with</label>
-        <select id="other" value={other?.id} onChange={(e) => setPicked(e.target.value)}>{others.map((o) => <option key={o.id} value={o.id}>{move(o)}{o.id === best ? ' (comes first)' : ''}</option>)}</select>
+        <Choice id="other" value={other?.id ?? null} onChange={setPicked} options={others.map((o) => [o.id, `${move(o)}${o.id === best ? ' (comes first)' : ''}`])} />
       </div>}
       <div className="pair">
         {pools.map((p, i) => <Side key={i} pool={p} t={shown} title={i ? move(view.options.find((o) => o.id === p.id) ?? { id: p.id, kind: 'keep' }) : 'The pool today'} />)}

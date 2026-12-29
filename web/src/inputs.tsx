@@ -1,18 +1,18 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { CUTOFF, demandName, ENOUGH, STAFF } from './format'
 import type { OptionInput, Scenario, View, Workload } from './types'
 import { EXAMPLE, SOURCES } from './useEngine'
-import { Button, CheckBoxItem } from './ui'
+import { Button, CheckBoxItem, Choice, Fold, Input } from './ui'
 
 export const HOUR_HELP = 'People often keep working while a job waits, so this is usually well below hourly pay. If unsure, see which answers hold across the whole map.'
 const Source = ({ of: x }: { of: (typeof SOURCES)['gpu'] }) => (
   <div className="source">
     <small>{x.text}</small>
-    <details><summary>Prices seen</summary>
+    <Fold title="Prices seen">
       <ul className="plain-list">{x.listings.map((i) => (
         <li key={i.url}><a href={i.url} target="_blank" rel="noreferrer">{i.seller}</a>: {i.price}. {i.item}. {i.status}. Seen {i.seen}.</li>
       ))}</ul>
-    </details>
+    </Fold>
   </div>
 )
 
@@ -36,7 +36,7 @@ export function NumberField({ label, unit, value, min, max, step = 'any', whole,
     <div className="field">
       <label htmlFor={id}>{label}{from && <span className="from">{from}</span>}</label>
       <span className="with-unit">
-        <input
+        <Input
           id={id} type="number" inputMode="decimal" value={text} min={min} max={max} step={step} aria-invalid={!!problem}
           aria-describedby={problem || help ? `${id}-note` : undefined}
           onChange={(e) => {
@@ -51,8 +51,10 @@ export function NumberField({ label, unit, value, min, max, step = 'any', whole,
   )
 }
 
+/** True while the engine loads. The fields are off, and the sections still open and close. */
+export const Locked = createContext(false)
 function Group({ title, open, id, children }: { title: string; open?: boolean; id?: string; children: ReactNode }) {
-  return <details className="group" id={id} open={open}><summary>{title}</summary><div className="fields">{children}</div></details>
+  return <Fold className="group" id={id} open={open} title={title}><fieldset className="plain fields" disabled={useContext(Locked)}>{children}</fieldset></Fold>
 }
 
 const ADD: { label: string; make: OptionInput }[] = [
@@ -82,7 +84,7 @@ function AddCommit({ add, full }: { add: (o: OptionInput) => void; full: boolean
         return (
           <div className="field" key={key}>
             <label htmlFor={id + key}>{label}</label>
-            <span className="with-unit"><input id={id + key} type="number" inputMode="decimal" step="any" value={text[key]} aria-invalid={!!problem} onChange={(e) => setText({ ...text, [key]: e.target.value })} /><span className="unit">{unit}</span></span>
+            <span className="with-unit"><Input id={id + key} type="number" inputMode="decimal" step="any" value={text[key]} aria-invalid={!!problem} onChange={(e) => setText({ ...text, [key]: e.target.value })} /><span className="unit">{unit}</span></span>
             {problem && <small className="problem">{problem}</small>}
           </div>
         )
@@ -123,7 +125,7 @@ function Speedup({ option: o, found, start, set }: { option: Optimize; found: Fo
       {rows.map(([a, b], i) => (
         <span className="with-unit" key={i}>
           {([0, 1] as const).map((side) => (
-            <input key={side} type="number" inputMode="decimal" step="any" min={0} aria-label={`Job ${i + 1}, hours ${side ? 'after' : 'before'}`} value={side ? b : a}
+            <Input key={side} type="number" inputMode="decimal" step="any" min={0} aria-label={`Job ${i + 1}, hours ${side ? 'after' : 'before'}`} value={side ? b : a}
               aria-invalid={!!(side ? b : a) && !good(side ? b : a)} onChange={(e) => update(rows.map((r, j) => (j === i ? (side ? [r[0], e.target.value] : [e.target.value, r[1]]) : r)))} />
           ))}
           {rows.length > 1 && <Button type="button" look="quiet" aria-label={`Remove job ${i + 1}`} onClick={() => update(rows.filter((_, j) => j !== i))}>Remove</Button>}
@@ -178,8 +180,7 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
         {w.kind === 'synthetic' && <>
           <NumberField label="How busy the GPUs are today" unit="% of GPU-hours" value={w.load * 100} min={1} max={300} onChange={(x) => setWork({ load: x / 100 })} from={origin(w.load, bw?.load)} />
           <NumberField label="Typical job length (median)" unit="hours" value={w.median_runtime_h} min={0.01} max={1000} onChange={(x) => setWork({ median_runtime_h: x })} from={origin(w.median_runtime_h, bw?.median_runtime_h)} />
-          <details>
-          <summary>More about the jobs</summary>
+          <Fold title="More about the jobs">
           <div className="fields">
           <NumberField label="Runtime spread (sigma)" unit="log scale" value={w.sigma} min={0} max={3} onChange={(x) => setWork({ sigma: x })} from={origin(w.sigma, bw?.sigma)} help="0 makes all jobs equal. 1.8 gives a few very long jobs." />
           <NumberField label="Longest job" unit="hours" value={w.max_runtime_h} min={0.01} max={2000} onChange={(x) => setWork({ max_runtime_h: x })} from={origin(w.max_runtime_h, bw?.max_runtime_h)} />
@@ -195,7 +196,7 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
           </fieldset>
           <NumberField label="Users" value={w.users} min={1} max={1000} whole onChange={(x) => setWork({ users: x })} from={origin(w.users, bw?.users)} />
           </div>
-          </details>
+          </Fold>
         </>}
       </Group>
 
@@ -203,15 +204,10 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
         <NumberField label="GPUs you own" unit="GPUs" value={s.pool.gpus} min={1} max={512} whole onChange={(x) => set('pool', { gpus: x })} from={origin(s.pool.gpus, base.pool.gpus)} />
         <div className="field">
           <label htmlFor="policy">Scheduler</label>
-          <select id="policy" value={s.pool.policy} onChange={(e) => {
-            const policy = e.target.value
+          <Choice id="policy" value={s.pool.policy} onChange={(policy) => {
             const others = s.options.filter((o) => o.kind !== 'reschedule')
             change({ ...s, pool: { ...s.pool, policy }, options: policy === 'fcfs' ? [...others, { kind: 'reschedule' as const }].slice(0, 9) : others })
-          }}>
-            <option value="easy">Backfill (EASY)</option>
-            <option value="fcfs">First come, first served</option>
-            {s.pool.policy.endsWith('_oracle') && <option value={s.pool.policy}>{s.pool.policy} (hindsight)</option>}
-          </select>
+          }} options={[['easy', 'Backfill (EASY)'], ['fcfs', 'First come, first served'], ...(s.pool.policy.endsWith('_oracle') ? [[s.pool.policy, `${s.pool.policy} (hindsight)`] as const] : [])]} />
         </div>
       </Group>
 
