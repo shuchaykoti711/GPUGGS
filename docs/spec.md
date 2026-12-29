@@ -67,13 +67,14 @@ For each scenario and option, across replicates: mean wait, mean turnaround, cas
 **Check against reference/demand_map.csv.** Same lab: 8 GPUs, exact load 0.70, median runtime 1.187 h, sigma 1.8, cap 168 h, default GPU mix, policy easy_oracle, ownership $882.27, cloud $2.73, optimize 1.2x on all jobs for $256.52. Expect the same best option at v = 1 for every scenario from -20% to +25%, and mean waits within about 20% in stable rows. Random streams differ, so exact matches are not expected. Expected order at v = 1: optimize, optimize, rent after 4 h, for -20%, same, +25%. The last is close to other options.
 
 ## 5. Import
-**CSV columns:** job_id, submit, start, runtime_s, gpus, user, estimate_s, state. Required: submit, runtime_s, gpus. Times are ISO 8601 or Unix seconds.
+**CSV columns:** job_id, submit, start, runtime_s, gpus, user, estimate_s, state, gpu_util, gpu_mem (average percent). Required: submit, runtime_s, gpus. Times are ISO 8601 or Unix seconds.
 
 **Slurm,** pipe-separated with header:
 ```text
 sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \
-  --format=JobIDRaw,User,Partition,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES
+  --format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES,AdminComment
 ```
+- AdminComment holds the Jobstats summary at sites that run it. Average GPU use and memory are read from it. An unreadable or missing summary is unknown, never zero.
 - Submit time is Eligible, so dependency holds are not counted as queueing. Fall back to Submit if it is missing.
 - GPUs come from `gres/gpu=N` in AllocTRES; if absent, sum `gres/gpu:type=N`. Do not count both.
 - Timelimit looks like [DD-]HH:MM:SS, or UNLIMITED / Partition_Limit (no estimate).
@@ -103,13 +104,13 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 
 **New pool.** An ordinary form: name, GPUs, jobs (described, or a log file), value of an hour. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load. It also says what the tool fits and does not fit.
 
-**One pool.** Editable name, Duplicate, Delete (two steps), and inputs in a panel on the right (a drawer on small screens). Tabs: Overview (1, 2 and what would change it), Watch, Compare (3 and 4), History, Accuracy (5 and limits) and Report.
+**One pool.** Editable name, Duplicate, Delete (two steps), and inputs in a panel on the right (a drawer on small screens). Tabs: Why we wait and Which fix (section 12, only for logs with start times, and first), Overview (1, 2 and what would change it), Watch, Compare (3 and 4), History, Accuracy (5 and limits) and Report.
 
-**Research.** Reads finished studies from `studies/*/research.json`. The page does not open or get a link until there is one.
+**Research.** Reads finished studies from `studies/*/research.json`. Linked from the menu since the first two.
 
 **Watch.** One simulated week played back, the current pool beside one option with the same jobs. Each block is a GPU. It shows who is waiting and the hours spent waiting so far. Play, pause, speed and a slider. The jobs and starts come from the engine (`src/gpuggs/replay.py`).
 
-**Examples.** Six made-up pools with a plain story, Traffic jam first, reachable from the opening page and the new pool form. They open on Watch with finished results. A made-up job log can be loaded to try the import.
+**Examples.** Eight made-up pools with a plain story, Traffic jam first, reachable from the opening page and the new pool form. They open on Watch with finished results. Two come with a made-up job log and open on Why we wait: one where waiting is mostly not a shortage, one where it is. A made-up job log can be loaded to try the import.
 
 **History.** Each finished result with the inputs that changed, a note, and a button to go back to those inputs. Trying several values of an hour in a row makes one entry.
 
@@ -140,6 +141,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 gpuggs check jobs.csv --gpus 8          quality report and grade
 gpuggs run scenario.json [--jobs FILE]  results as JSON
 gpuggs report scenario.json -o report.html
+gpuggs diagnose jobs.csv --gpus 64 [-o FILE]   why jobs waited, and the ranked fixes
 ```
 Use argparse. File access lives only in cli.py. The scenario JSON is the same object the web app edits, versioned with `schema_version`, and the app can load and save it.
 
@@ -165,6 +167,23 @@ A third mode, approved on 28 December 2026: which of 2 to 4 models to run on a b
 **Warnings.** Fewer than 20 prompts, different prompts, an AI judge. A line always says the test prompts must look like the real tasks.
 
 **Page.** `#pick`, first on the opening page. Opens on the 3,000 task example, which is made up and says so. The other two worked cases are one click away. Saved numbers are never replaced without a yes. Copy link and Save image. Links hold names and numbers, never prompts or answers. No benchmark runner.
+
+## 12. Why are we waiting, and which fix would help most
+Approved on 28 December 2026. Code in `waiting.py`, `fixes.py`, `jobstats.py` and `diagnose.py`, formulas in [math.md](math.md). For any log with start times.
+
+**Why we wait** uses recorded times only. Each wait over a minute is split into time when too few GPUs were free and time when enough were free. Jobs that held GPUs and barely used them are a part of the first, shown only when the log has GPU use. Without it the page says this could not be checked. The page says what the log cannot show, then what to do next. It never says to buy first when most waiting happened with enough GPUs free.
+
+**Pool size.** Earlier sizes can be entered with dates. If more GPUs were in use than the pool has, stop and ask for the right size.
+
+**Which fix** replays the same jobs with one thing changed, and ranks: backfill when it is not used, stopping idle jobs, sharing GPUs, exact time limits, and 5% and 10% more GPUs, at least 1. One bar chart. One-GPU and multi-GPU jobs are shown apart. Assumptions can be changed, and what each fix takes is stated.
+
+**Match.** Every result starts with real against replayed waits, for one-GPU and multi-GPU jobs. If the average is off by more than 2x, waits are explained but no savings are shown.
+
+**Always say:** Slurm priorities, fairshare and limits are not modeled. People may submit more once waits fall. Low use is not always waste. Sharing is optimistic. No user is named or ranked.
+
+**Storage.** The settings are kept with the pool and are in backups. The finished diagnosis is kept with the results and is not.
+
+**Research.** `studies/why_waiting/` and `studies/which_fix/`, linked from the menu.
 
 ## Claims the product must not make
 That it predicts purchase returns, finds the optimal purchase, or is validated for capacity changes. Public data had only 9 clean capacity changes, too few to test that.
