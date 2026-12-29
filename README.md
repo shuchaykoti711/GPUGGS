@@ -56,16 +56,6 @@ The worst window with estimated run times was off by 328x. This checks the queue
 
 You can repeat it with `python studies/helios/run.py`. It downloads 36 MB.
 
-## How it compares with ComputeScope
-
-[ComputeScope](https://github.com/deionchaudhary1/compute-scope) is a similar tool. It also runs in the browser, compares buying, scheduling and renting, and was checked on Helios data.
-
-ComputeScope does things G-PUGGs does not. It simulates mixed GPU types and which machine each job lands on. It has more queue policies, and you can set a target for the longest waits. It needs no build step.
-
-G-PUGGs works on a different question: which option wins as demand grows and as an hour of waiting is worth more. It simulates 60 years per option, includes speeding up code, saves your pools, and grades how well it reproduces your own log before it gives dollar advice.
-
-If your GPUs are not all the same, or jobs often fail to fit on one machine, use ComputeScope.
-
 ## Limits
 
 - It models one pool of identical GPUs. It leaves out priorities, fairshare, node placement, preemption and GPU sharing.
