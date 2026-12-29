@@ -1,0 +1,13 @@
+{
+ "title": "Were GPUs free while jobs waited?",
+ "date": "2026-12-28",
+ "question": "When a job waits, is it short of GPUs, or does something else hold it up?",
+ "answer": "Mostly short of GPUs. In the Helios logs, too few were free for 82% of the time jobs spent waiting. In about 1 busy period in 10, it was mostly something else.",
+ "method": "Recorded times only, no simulation. 251 periods of 28 days from 73 pools, with 196,392 job-hours of waiting.",
+ "limits": [
+  "A log cannot say why a job waited when enough GPUs were free.",
+  "Two waiting jobs may count the same free GPUs.",
+  "People may wait before they submit, and a log does not show that."
+ ],
+ "code": "https://github.com/shuchaykoti711/GPUGGS/tree/main/studies/why_waiting"
+}
