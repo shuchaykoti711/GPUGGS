@@ -1,0 +1,14 @@
+{
+ "title": "What does one job cost everyone else?",
+ "date": "2026-12-29",
+ "question": "A big job on a full pool makes everyone behind it wait. How much, and is it many jobs or a few?",
+ "answer": "Mostly a few. Of the largest jobs, 63% cost others almost nothing. In the typical busy period, the costliest one accounted for 31% of all the waiting.",
+ "method": "Exploratory. 100 busy periods of 28 days from the Helios logs. Each period was replayed without each of its 8 largest jobs, one at a time, to see how much less the others waited.",
+ "limits": [
+  "It had been tried on the same data before the plan was written, so this is not a fresh test.",
+  "The numbers do not add up across jobs.",
+  "People would have acted differently without the job.",
+  "Only the 8 largest jobs of each period were tried."
+ ],
+ "code": "https://github.com/shuchaykoti711/GPUGGS/tree/main/studies/job_cost"
+}
