@@ -11,6 +11,7 @@ from .bridge import Session
 from .diagnose import Diagnosis, read_ask
 from .diagnose import report as waiting_report
 from .engine import POLICIES
+from .fixcost import HOURS, OWNERSHIP, WAGE, cost
 from .importer import SACCT_JOBSTATS, ImportProblem, prepare, read_log
 from .reliability import grade
 
@@ -76,6 +77,20 @@ def diagnose(args) -> None:
         if not size.isdigit():
             raise Problem(f"--before {text}: write it as DATE=GPUS, such as 2026-05-10=56")
         before.append([date, int(size)])
+    hours = {}
+    for text in args.hours or []:
+        fix, _, pair = text.partition("=")
+        try:
+            hours[fix] = [float(x) for x in pair.split(",")]
+        except ValueError:
+            raise Problem(f"--hours {text}: write it as FIX=SETUP,MONTHLY, such as idle=24,8") from None
+    prices = {"wage": args.wage, "hours": hours, "ownership": dict(OWNERSHIP)}
+    if args.gpu_price is not None:
+        prices["ownership"]["price"] = args.gpu_price
+    try:
+        cost([], prices)        # wrong prices stop here, before the replay
+    except ValueError as problem:
+        raise Problem(str(problem)) from None
     ask = {"gpus": args.gpus, "policy": args.policy, "partition": args.partition, "before": before,
            "won_back": args.won_back, "share": args.share, "slower": args.slower}
     try:
@@ -89,6 +104,9 @@ def diagnose(args) -> None:
     if show:
         print(file=sys.stderr)
     view, name = d.view(), Path(args.log).stem
+    costs = None
+    if view["fixes"] and view["fixes"]["rows"]:
+        costs = view["fixes"]["costs"] = cost(view["fixes"]["rows"], prices)
     if out:
         _write(out, waiting_report(view, name, _form(out)))
         return
@@ -104,8 +122,12 @@ def diagnose(args) -> None:
     print(f"  {held['words']}\n  Next: {why['next']}" if held["known"] else f"  Next: {why['next']}")
     if fixes and fixes["rows"]:
         print(f"\nWhich fix would help most, over {fixes['periods']} period{'s' if fixes['periods'] > 1 else ''}")
+        month = {r["id"]: f"${r['month']:,.0f} a month" for r in costs["rows"]}
         for r in fixes["rows"]:
-            print(f"  {r['name']:28} {r['words']:18} worse in {r['worse']}")
+            print(f"  {r['name']:28} {r['words']:18} {month[r['id']]:>16}   worse in {r['worse']}")
+        print(f"  {costs['line']}\n  {costs['note']}".rstrip())
+        if trade := next((r["trade"] for r in fixes["rows"] if r["trade"]), ""):
+            print(f"  Sharing: {trade}")
         print("\n".join(f"  {x}" for x in fixes["assumed"]))
     print("\nWhat could not be checked")
     print("\n".join(f"  {x}" for x in why["cannot"] + ([] if held["known"] else [held["words"]])) or "  Nothing to add.")
@@ -168,6 +190,11 @@ def main(argv: list[str] | None = None) -> int:
                    help="one-GPU jobs that would share a GPU (default: 0.5)")
     d.add_argument("--slower", type=float, default=1.2, metavar="TIMES",
                    help="how much longer a job runs when it shares (default: 1.2)")
+    d.add_argument("--wage", type=float, metavar="DOLLARS", help=f"an hour of staff time (default: {WAGE})")
+    d.add_argument("--hours", action="append", metavar="FIX=SETUP,MONTHLY",
+                   help=f"staff hours for {', '.join(HOURS)}, such as idle=24,8. The defaults are guesses. Can be repeated")
+    d.add_argument("--gpu-price", type=float, metavar="DOLLARS",
+                   help=f"price of one GPU (default: {OWNERSHIP['price']:,}, an example)")
     d.add_argument("-o", "--output", metavar="FILE", help="save as .html, .md, .json or .csv")
     d.set_defaults(go=diagnose)
     for name, go, words in (("run", run, "simulate a scenario and print results as JSON"),
