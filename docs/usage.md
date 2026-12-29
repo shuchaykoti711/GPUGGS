@@ -89,6 +89,24 @@ On a Mac with Google Chrome, this records the Traffic jam replay as a 12 second 
 - Demand above today's in an imported log repeats recorded jobs within 12 hours, so those waits lean high.
 - G-PUGGs compares options under demand you choose. It does not predict purchase returns, find the optimal purchase, or claim to be validated for capacity changes.
 
+## Which model should you run
+
+1. Pick about 30 real tasks with answers you can check. Run them on each model.
+2. Open Pick a model. Enter the number right, the number tested and the average seconds per prompt for 2 to 4 models, then the number of tasks and the hours you have.
+3. Read the plan, whether to test more, and what you could lose by going ahead now.
+
+Leave hours blank for no time limit. Money and energy limits are under More options. A money limit needs a price per prompt. An energy limit needs watts and seconds.
+
+Load results takes one CSV:
+
+    prompt,model,right,seconds
+    Invoice 14,Big,1,40
+    Invoice 14,Small,0,12
+
+`right` is 1 or 0. `seconds` can be left out. Use one row for each prompt and model. When two models have the same prompts, the page compares them prompt by prompt. It also takes one summary.json from Intelligence Per Watt for each model, chosen together. The page has a blank CSV and a filled sample.
+
+Prompts are only used to match rows. They are not saved and are not in links.
+
 ## Comparing AI models
 
 The AI models page answers "Is the bigger model worth it?" for tasks like coding or office work done by AI models. It opens on published results from [Joules to GDP](https://arxiv.org/abs/2610.30858v2), Table 23, with 1,000 tasks and 55.6 kWh (200 MJ) a day. Energy is typed in kWh. Exported files and links hold it in MJ and kJ.
