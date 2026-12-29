@@ -2,9 +2,11 @@
 
 Two calculators for people who pay for compute. One works out whether a team that shares GPUs should buy more. The other works out which AI model to use when energy, money or time is limited.
 
-Try it: https://gpuggs.pages.dev
+**Live app: [gpuggs.pages.dev](https://gpuggs.pages.dev/)**
 
-![The opening page with both calculators](docs/home.jpg)
+You can go straight to the [examples](https://gpuggs.pages.dev/#examples), the [AI model comparison](https://gpuggs.pages.dev/#models) or [how it works, with sources](https://gpuggs.pages.dev/#how).
+
+[![The opening page with both calculators](docs/home.jpg)](https://gpuggs.pages.dev/)
 
 It runs in your browser. There is no server and no account, and job logs stay on your computer.
 
