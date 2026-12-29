@@ -89,6 +89,14 @@ Dollar values are expert hours times wage on benchmark tasks. They are not incom
 
 `.github/workflows/pages.yml` tests, builds and publishes to GitHub Pages after every push to `main`. If a test fails, the site stays as it was.
 
+The build uses relative paths, so the same files work at the root of a domain and in a folder like `/GPUGGS/`. To put a copy on Cloudflare Pages:
+
+1. Build it: `cd web && npm ci && npm run build`.
+2. In a free Cloudflare account, open Workers & Pages, create a Pages project by uploading files, name it `gpuggs` and upload the folder `web/dist`. Or run `npx wrangler pages deploy web/dist --project-name gpuggs`.
+3. Open the new address and check it. Then set `VITE_SITE_URL` in `web/.env` to it, which moves the canonical link and the share preview, update the link in the README, and build and publish again.
+
+An uploaded copy does not update by itself after a push. Pools are saved per address, so anyone moving from the old one should use Back up and Restore. Old links to the GitHub Pages address keep working.
+
 ## More
 
 [Specification](spec.md), [AI model comparison](bigger-model.md), [formulas](math.md), [engine](engine.md), [decisions](decisions.md), [worked schedules](test-cases.md).
