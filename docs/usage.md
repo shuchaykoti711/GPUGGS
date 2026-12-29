@@ -178,7 +178,8 @@ On a Mac with Google Chrome, this records the Traffic jam replay as a 12 second 
 | Queue order | Yes | First come, first served, or EASY backfill. Smallest jobs first only in Which fix |
 | Time limits | Yes | From the log, or the user's earlier jobs |
 | Jobs that need several GPUs at once | Yes | All start and end together |
-| Buying, renting, faster code | Yes | In dollars a month |
+| Buying, renting, faster code | Yes | In dollars a month. Faster code is never the main answer without measured run times |
+| A committed rental | Yes | Paid for every hour. The GPUs are taken to be as fast as yours and in the same pool |
 | Cloud limits, speed and start time | Yes | Unlimited and equally fast unless you set them |
 | GPU sharing | Simply | Only in Which fix. With peak memory in the log, two jobs share only if both fit. Without it, memory is not checked |
 | Idle jobs | Simply | Stopped after 2 hours. Without GPU use in the log, random long jobs stand in for them |

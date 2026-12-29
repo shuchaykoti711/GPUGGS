@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { assignColors, complete, cutoffOf, demandTitle, ENOUGH, exact, download, formatName, formats, gridIndex, hours, leadOf, money, rate, readScenario, short, smallEnough, when } from './format'
 import { WorkloadSource } from './importer'
 import { Inputs } from './inputs'
-import { baseOf, fixFirst, headline, type Pool, type Pools, type Run } from './pools'
+import { baseOf, fixFirst, headline, mainAnswer, type Pool, type Pools, type Run } from './pools'
 import type { Story } from './examples'
 import { BacktestView, BreakEven, DecisionMap, MarginalView, Outcomes } from './results'
 import type { Scenario, View } from './types'
@@ -34,6 +34,7 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
   const { view, checked, status } = engine
   const lost = session.open && scenario.workload.kind === 'import' && !engine.log && !engine.readingLog && tab !== 'history'
   const waiting = status !== 'ready' || !session.open
+  const main = engine.stale || engine.invalid ? null : mainAnswer(pool, view, scenario.v)
 
   useEffect(() => {
     const close = (e: KeyboardEvent) => { if (e.key === 'Escape' && innerWidth < 1200) setInputs(false) }
@@ -90,8 +91,8 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
         {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so nothing new can be simulated. Saved results still open. Reload the page to try again. ({engine.failure})</p>}
         {tab === 'history' ? <History runs={runs} current={scenario} store={store} restore={(s) => change({ ...s, name: scenario.name })} />
           : !session.open ? null
-            : tab === 'why' ? <WhyTab pool={pool} store={store} state={session.waiting} edit={() => setInputs(true)} />
-              : tab === 'fix' ? <FixTab pool={pool} store={store} engine={engine} state={session.waiting} costs={session.costs} />
+            : tab === 'why' ? <WhyTab main={main} pool={pool} store={store} state={session.waiting} edit={() => setInputs(true)} />
+              : tab === 'fix' ? <FixTab main={main} pool={pool} store={store} engine={engine} state={session.waiting} costs={session.costs} />
             : view ? <Results tab={tab} pool={pool} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} editOptions={editOptions} />
               : !lost && !engine.invalid && status !== 'failed' && <FirstRun engine={engine} />}
       </main>
@@ -211,6 +212,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
           <BreakEven view={view} k={k} name={name} />
         </>}
       </>}
+      {tab === 'watch' && !old && mainAnswer(pool, view, scenario.v) && <p className="line"><b>What to do: {mainAnswer(pool, view, scenario.v)}</b> <a href={`#pool/${pool.id}/overview`}>See why</a></p>}
       {tab === 'watch' && <Watch engine={engine} view={view} best={today ? leadOf(today.cells[k]) : null} />}
       {tab === 'compare' && (dollars ? <>
         <div className="field at">

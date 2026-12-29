@@ -61,6 +61,10 @@ export const headline = (s: Summary | null) => (!s ? 'Not run yet' : s.advice !=
 export const fixFirst = ({ lead, summary }: Pick<Pool, 'lead' | 'summary'>) =>
   (lead && !(lead.id === 'backfill' && summary?.advice === 'full' && summary.move === 'Switch to backfill') ? lead : null)
 
+/** The main answer as an instruction. The overview, Which fix and the first page of a pool all say this one. Null while there is none. */
+export const mainAnswer = (pool: Pick<Pool, 'lead' | 'summary'>, view: View | null, v: number) =>
+  fixFirst(pool)?.do ?? (view?.advice === 'full' ? view.action?.[gridIndex(view, v)]?.do ?? null : null)
+
 const HOUR_LINE = 'Value of an hour'
 const describe = (o: Scenario['options'][number]) =>
   o.kind === 'buy' ? `buy ${o.add_gpus}` : o.kind === 'rent' ? `rent after ${o.max_wait_h} h`

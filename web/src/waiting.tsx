@@ -85,7 +85,7 @@ function OneJob({ view, done }: { view: Diagnosed; done: boolean }) {
   )
 }
 
-export function WhyTab({ pool, store, state, edit }: { pool: Pool; store: Pools; state: WaitingState; edit: () => void }) {
+export function WhyTab({ main, pool, store, state, edit }: { main: string | null; pool: Pool; store: Pools; state: WaitingState; edit: () => void }) {
   const { view, problem, old, done } = state
   const settings = pool.waiting ?? WAITING
   const most = view ? Math.max(...view.why.by_size.map((r) => r.waited_h), 1e-9) : 1
@@ -96,6 +96,7 @@ export function WhyTab({ pool, store, state, edit }: { pool: Pool; store: Pools;
         <div className="answer">
           <h1>{view.why.answer}</h1>
           <p className="line">{view.why.next}</p>
+          {main && done && !old && <p className="line"><b>What to do: {main}</b></p>}
           <p className="line"><a href={`#pool/${pool.id}/fix`}>See which fix would help most</a> or <a href={`#pool/${pool.id}/compare`}>compare the cost of buying, renting and scheduling</a>.</p>
         </div>
         <Match view={view} pool={pool} />
@@ -171,13 +172,14 @@ export function useCosts(pool: Pool | undefined, view: Diagnosed | null, engine:
   return priced?.rows === rows && priced?.prices === prices ? priced : { costs: null, problem: '' }
 }
 
-export function FixTab({ pool, store, engine, state, costs: { costs, problem: unpriced } }: { pool: Pool; store: Pools; engine: Engine; state: WaitingState; costs: Costs }) {
+export function FixTab({ main, pool, store, engine, state, costs: { costs, problem: unpriced } }: { main: string | null; pool: Pool; store: Pools; engine: Engine; state: WaitingState; costs: Costs }) {
   const { view, problem, old, done, fraction } = state
   const settings = { ...WAITING, ...pool.waiting }
   const set = (patch: Partial<Waiting>) => store.setWaiting(pool.id, { ...settings, ...patch })
   const fixes = view?.fixes
   const rows = fixes?.rows ?? []
   const most = Math.max(...rows.map((r) => Math.abs(r.cut)), 1e-9)
+  const answer = (!!costs && costs.answer) || fixes?.answer
   const working = !!view && !problem && engine.status === 'ready' && (old || !(done || view.ranked))
   const month = (id: string) => costs?.rows.find((r) => r.id === id)?.month
   const staffed = costs?.rows.filter((r) => r.id in costs.hours) ?? []
@@ -192,8 +194,9 @@ export function FixTab({ pool, store, engine, state, costs: { costs, problem: un
       {problem && <p className="notice bad" role="alert">{problem}</p>}
       {!view ? <Empty state={state} engine={engine} /> : <>
         <div className="answer">
-          <h1>{fixes ? (!working && costs?.answer) || fixes.answer : view.finished ? 'No savings are shown for this log' : 'Replaying your log'}</h1>
+          <h1>{fixes ? (!working && rows.length > 0 && main) || (!working && answer) || fixes.answer : view.finished ? 'No savings are shown for this log' : 'Replaying your log'}</h1>
           {!fixes && view.finished && <p className="line">The replay does not match what happened, so any saving would be a guess. <a href={`#pool/${pool.id}/why`}>Why jobs waited</a> still holds, because it uses recorded times only.</p>}
+          {!working && rows.length > 0 && main && <p className="line">What the replay found: {answer}</p>}
           {costs && !working && <>
             <p className="line">{costs.line}</p>
             {costs.note && <p className="note">{costs.note} <button className="link" onClick={() => document.getElementById('staff-title')?.scrollIntoView()}>Edit the hours</button></p>}

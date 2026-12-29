@@ -444,7 +444,7 @@ class Diagnosis:
             who = ("one-GPU jobs that could really share" if self.fixes.checked else
                    f"one-GPU jobs that use under {SMALL}% of compute and memory" if self.fixes.known else "one-GPU jobs")
             out.append(
-                f"Sharing: {s.share:.0%} of {who} share, two to a GPU, and run {s.slower:g}x as long"
+                f"Sharing: {s.share:.0%} of the {who} are put two to a GPU. They run {s.slower:g}x as long"
                 f"{', even when nobody joins them' if self.fixes.checked else ''}. "
                 f"That adds {x['extra'] / 3600:,.0f} hours of running."
             )

@@ -103,7 +103,7 @@ For the app:
 
 Then open http://localhost:5173.
 
-The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 778 automated tests run on every update.
+The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 809 automated tests run on every update.
 
 ## More tools
 

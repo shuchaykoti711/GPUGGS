@@ -249,7 +249,7 @@ export const How = () => (
 
     <h2 id="checked">How this was checked</h2>
     <p>
-      778 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
+      809 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
       check that your browser gives the same numbers as Python.
     </p>
     <p>

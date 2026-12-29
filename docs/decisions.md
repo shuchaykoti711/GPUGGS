@@ -207,3 +207,8 @@ Readings chosen where the spec left room, newest section last.
 - The rented GPUs are taken to be as fast as the pool's own and to join it. Networking between a cloud and a local cluster is not modeled.
 - The percentage compares two prices only. The table next to it says what the commitment does to waiting. Fees per job are left out of the percentage.
 - The length does not change the monthly cost. It sets the total that is owed.
+
+## One main answer (29 December 2026)
+- Full house said "Buy 8 more GPUs" on the overview and "3 more GPUs" on Which fix. Both meant more GPUs, but Which fix only tries 5% and 10%. Now the home page, a pool's first page, the overview and Which fix all state the same answer, and Which fix gives what the replay found on the line below.
+- A fix with no new hardware from the log still comes first. If there is none, the dollar comparison decides.
+- A test goes through every example and compares them.

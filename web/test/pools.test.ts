@@ -2,9 +2,9 @@ import { expect, test } from 'vitest'
 import { FIRST_PICK } from '../src/pick'
 import { complete, STAFF, when } from '../src/format'
 import line from '../src/generated/examples/example-line.json'
-import type { Diagnosed } from '../src/types'
+import type { Diagnosed, Scenario, View } from '../src/types'
 import { PAPER } from '../src/choice'
-import { baseOf, changes, dropGuess, fixFirst, headline, readBackup, record, summarize, type Run } from '../src/pools'
+import { baseOf, changes, dropGuess, fixFirst, headline, mainAnswer, readBackup, record, summarize, type Run } from '../src/pools'
 import { EXAMPLE, EXAMPLE_VIEW } from '../src/useEngine'
 
 const run = (over: Partial<Run> = {}) =>
@@ -126,4 +126,19 @@ test('an answer that rested on a guessed speedup is dropped from older saved wor
   expect(dropGuess(pool({})).summary).toBeNull()
   expect(dropGuess(pool({ measured: [[12, 10]] })).summary).toBe(old)
   expect(dropGuess({ id: 'example', scenario: EXAMPLE, summary: old }).summary!.move).toBe('Rent cloud after 4 h')
+})
+
+test('every example gives one main answer on the home page, its first page and Which fix', () => {
+  const files = import.meta.glob<{ scenario: Scenario; view: View; diagnosis?: Diagnosed }>('../src/generated/examples/*.json', { eager: true, import: 'default' })
+  const shipped = [{ scenario: EXAMPLE, view: EXAMPLE_VIEW, diagnosis: undefined }, ...Object.values(files)]
+  expect(shipped.length).toBe(10)
+  const said = shipped.map(({ scenario, view, diagnosis }) => {
+    const pool = { lead: diagnosis?.fixes?.costs?.lead ?? null, summary: summarize(view, scenario.v) }
+    const main = mainAnswer(pool, view, scenario.v)!
+    const start = (fixFirst(pool)?.name ?? headline(pool.summary)).replace('Rent cloud after 4 h', 'Rent cloud GPUs for jobs that have waited 4 hours')
+    expect(main.startsWith(start)).toBe(true)
+    return main
+  })
+  expect(said.some((x) => x.startsWith('Speed up'))).toBe(false)
+  expect(said.filter((x) => x.startsWith('Stop idle jobs')).length).toBe(1)
 })
