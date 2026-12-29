@@ -8,8 +8,10 @@ from pathlib import Path
 
 from . import __version__
 from .bridge import Session
+from .diagnose import Diagnosis, read_ask
+from .diagnose import report as waiting_report
 from .engine import POLICIES
-from .importer import ImportProblem, prepare, read_log
+from .importer import SACCT_JOBSTATS, ImportProblem, prepare, read_log
 from .reliability import grade
 
 
@@ -66,6 +68,50 @@ def check(args) -> None:
     print(g["note"])
 
 
+def diagnose(args) -> None:
+    out = _output(args.output) if args.output else None
+    before = []
+    for text in args.before or []:
+        date, _, size = text.partition("=")
+        if not size.isdigit():
+            raise Problem(f"--before {text}: write it as DATE=GPUS, such as 2026-05-10=56")
+        before.append([date, int(size)])
+    ask = {"gpus": args.gpus, "policy": args.policy, "partition": args.partition, "before": before,
+           "won_back": args.won_back, "share": args.share, "slower": args.slower}
+    try:
+        d = Diagnosis(read_log(_read(args.log)), read_ask(ask))
+    except ImportProblem as problem:
+        raise Problem(f"{args.log}: {problem}") from None
+    show = sys.stderr.isatty()
+    for n, total in d.steps():
+        if show:
+            print(f"\rreplaying {n}/{total} ", end="", file=sys.stderr)
+    if show:
+        print(file=sys.stderr)
+    view, name = d.view(), Path(args.log).stem
+    if out:
+        _write(out, waiting_report(view, name, "md" if out.suffix.lower() == ".md" else "html"))
+        return
+    why, match, fixes = view["why"], view["match"], view["fixes"]
+    print(f"{why['answer']}\n{fixes['answer'] if fixes else ''}".rstrip())
+    print(f"\nHow well this matches your cluster\n  {match['words'] if match else 'No period was long enough to replay.'}")
+    print(f"  {view['limits'][0]}")
+    print(f"\nWhy jobs waited, {why['first']} to {why['last']}")
+    for r in why["by_size"]:
+        print(f"  {r['who']:15} {r['waited_h']:10,.0f} h waited: {r['waited_h'] - r['free_h']:,.0f} h short of GPUs, "
+              f"{r['free_h']:,.0f} h with enough free")
+    held = why["held"]
+    print(f"  {held['words']}\n  Next: {why['next']}" if held["known"] else f"  Next: {why['next']}")
+    if fixes and fixes["rows"]:
+        print(f"\nWhich fix would help most, over {fixes['periods']} period{'s' if fixes['periods'] > 1 else ''}")
+        for r in fixes["rows"]:
+            print(f"  {r['name']:28} {r['words']:18} worse in {r['worse']}")
+        print("\n".join(f"  {x}" for x in fixes["assumed"]))
+    print("\nWhat could not be checked")
+    print("\n".join(f"  {x}" for x in why["cannot"] + ([] if held["known"] else [held["words"]])) or "  Nothing to add.")
+    print("\nPeople may submit more once waits fall, so real gains are probably smaller. Use -o report.html for the full report.")
+
+
 def run(args) -> None:
     session = _simulate(args)
     s = session.study.scenario
@@ -73,10 +119,17 @@ def run(args) -> None:
 
 
 def report(args) -> None:
-    out = Path(args.output)
-    if out.suffix.lower() not in (".html", ".htm", ".md"):
+    out = _output(args.output)
+    _write(out, _simulate(args).report("md" if out.suffix.lower() == ".md" else "html"))
+
+
+def _output(path: str) -> Path:
+    if Path(path).suffix.lower() not in (".html", ".htm", ".md"):
         raise Problem("The report file must end in .html or .md")
-    text = _simulate(args).report("md" if out.suffix.lower() == ".md" else "html")
+    return Path(path)
+
+
+def _write(out: Path, text: str) -> None:
     try:
         out.write_text(text, encoding="utf-8")
     except OSError as error:
@@ -95,6 +148,23 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--policy", choices=list(POLICIES), default="easy", help="how the pool is scheduled (default: easy)")
     c.add_argument("--partition", help="Slurm partition that matches the pool")
     c.set_defaults(go=check)
+    d = commands.add_parser("diagnose", help="why jobs waited, and which fix would shorten the queue most",
+                            formatter_class=argparse.RawDescriptionHelpFormatter,
+                            epilog=f"To export a Slurm log, with your own dates:\n\n  {SACCT_JOBSTATS} > jobs.txt\n\n"
+                                   "Leave out AdminComment if your site does not use Jobstats.")
+    d.add_argument("log", help="CSV or sacct export with start times")
+    d.add_argument("--gpus", type=int, required=True, help="GPUs in the pool now")
+    d.add_argument("--before", action="append", metavar="DATE=GPUS",
+                   help="pool size before a date, such as 2026-05-10=56. Can be repeated")
+    d.add_argument("--policy", choices=["easy", "fcfs"], default="easy", help="easy is backfill, fcfs is strict order (default: easy)")
+    d.add_argument("--partition", help="Slurm partition that matches the pool")
+    d.add_argument("--won-back", type=float, default=.03, metavar="SHARE",
+                   help="GPU time idle jobs hold, when the log has no usage (default: 0.03)")
+    d.add_argument("--share", type=float, default=.5, metavar="SHARE",
+                   help="one-GPU jobs that would share a GPU (default: 0.5)")
+    d.add_argument("--slower", type=float, default=1.2, metavar="TIMES", help="how much longer a job runs when it shares (default: 1.2)")
+    d.add_argument("-o", "--output", metavar="FILE", help="save the report as report.html or report.md")
+    d.set_defaults(go=diagnose)
     for name, go, words in (("run", run, "simulate a scenario and print results as JSON"),
                             ("report", report, "write an HTML or Markdown report")):
         p = commands.add_parser(name, help=words)
