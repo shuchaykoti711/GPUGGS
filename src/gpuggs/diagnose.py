@@ -19,6 +19,7 @@ from .engine import POLICIES
 from .fixes import GROWTH, IDLE_AFTER, SMALL, Fixes, Settings, growth, window
 from .importer import ImportProblem, RawLog, prepare
 from .job import Job
+from .metrics import rounded
 from .reliability import by_size
 from .report import draw, match_table
 from .waiting import DELAY, Pool, Sizes, split
@@ -430,7 +431,7 @@ class Diagnosis:
     def view(self) -> dict:
         match, total = self.match(), len(self.fixes.tasks)
         finished = self.done >= total or bool(match and not match["ok"])
-        return {
+        view = {
             "error": None,
             "version": __version__,
             "gpus": self.ask.gpus,
@@ -445,6 +446,7 @@ class Diagnosis:
             "credit": CREDIT,
             "finished": finished,
         }
+        return rounded(view)
 
 
 def blocks(v: dict, name: str) -> list[tuple]:

@@ -54,3 +54,12 @@ def offered_load(jobs: Iterable[Job], gpus: int, period: float) -> float:
 def error_factor(simulated: float, recorded: float, *, unit: float = 60.0) -> float:
     """Symmetric ratio error on 1 + minutes. 1.0 is exact; 2.0 is off by a factor of two."""
     return exp(abs(log((1 + simulated / unit) / (1 + recorded / unit))))
+
+
+def rounded(x):
+    """Four decimals everywhere in a result. Python 3.12 adds floats more exactly than 3.10, so the last digits differ."""
+    if isinstance(x, float):
+        return round(x, 4)
+    if isinstance(x, dict):
+        return {k: rounded(v) for k, v in x.items()}
+    return [rounded(v) for v in x] if isinstance(x, (list, tuple)) else x

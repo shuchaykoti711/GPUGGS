@@ -14,6 +14,7 @@ from .diagnose import report as waiting_report
 from .economics import MARGIN, percent
 from .importer import ImportProblem, RawLog, prepare, read_log
 from .ipw import read_summaries
+from .metrics import rounded
 from .modelchoice import ChoiceError, analyze
 from .modelpick import pick, results
 from .reliability import EXAMPLE, grade
@@ -233,7 +234,7 @@ def view(study: Study, checked: Checked) -> dict:
     out["advice"] = advice(checked.reliability, checked.log and checked.log.weeks)
     out["limits"] = limits(study.scenario)
     out["simulations"] = study.simulations
-    return _rounded(out)
+    return rounded(out)
 
 
 def default_scenario() -> str:
@@ -246,11 +247,3 @@ def dump(study: Study) -> list:
 
 def undump(rows: list) -> dict:
     return {(tuple(p), m, r): Outcome(*o) for p, m, r, o in rows}
-
-
-def _rounded(x):
-    if isinstance(x, float):
-        return round(x, 4)
-    if isinstance(x, dict):
-        return {k: _rounded(v) for k, v in x.items()}
-    return [_rounded(v) for v in x] if isinstance(x, (list, tuple)) else x
