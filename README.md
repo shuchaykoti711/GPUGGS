@@ -5,7 +5,7 @@ Find the cheapest way to shorten your GPU queue.
 For people who run or study shared GPUs. Load a job log and it answers two questions:
 
 1. **Why are we waiting?** For how much of the waiting were too few GPUs free, and for how much were enough free while the job still waited?
-2. **Which fix would help most?** Your own jobs are replayed with one thing changed at a time, such as backfill, stopping idle jobs, sharing GPUs or adding more.
+2. **Which fix would help most?** Your own jobs are replayed with one thing changed at a time, such as backfill, stopping idle jobs, sharing GPUs or adding more. Each fix gets a monthly cost.
 
 **Live app: [gpuggs.pages.dev](https://gpuggs.pages.dev/)**. It runs in your browser. There is no server and no account, and job logs stay on your computer.
 
@@ -23,11 +23,14 @@ It prints this, and more:
     Backfill would help most here. Waiting falls by about 74%, more than 1 more GPU would do.
 
     Which fix would help most, over 3 periods
-      Use backfill                 74% less           worse in 0
-      2 more GPUs                  11% less           worse in 0
-      Let small jobs share a GPU   9% less            worse in 0
-      1 more GPU                   9% less            worse in 0
-      Stop idle jobs               7% less            worse in 0
+      Use backfill                 74% less               $126 a month   worse in 0
+      2 more GPUs                  11% less             $2,233 a month   worse in 0
+      Let small jobs share a GPU   9% less                $928 a month   worse in 0
+      1 more GPU                   9% less              $1,117 a month   worse in 0
+      Stop idle jobs               7% less                $877 a month   worse in 0
+      Cheapest fix that helps: Use backfill, about $126 a month for 74% less waiting. Biggest drop: the same one.
+
+GPU costs come from the price, resale and running costs. The other fixes need no new hardware, so they cost staff time. Those hours are my guesses, and you can change them.
 
 No log? Enter your GPUs, how many people share them, how busy they are and a typical job length. You get fixing, renting and buying side by side in dollars a month. That is less certain than using a log.
 
@@ -50,7 +53,7 @@ I replayed 251 four-week windows from 73 Helios pools. The table shows how far t
 | First come, first served | 1.97x | 51% |
 | Assume nobody waits | 8.73x | 16% |
 
-**It often says no.** When the replay is off by more than 2x, no savings are shown. With estimated run times, 68% of these windows were within 2x, so it would show no savings for about a third of them.
+**It often says no.** When the replay is off by more than 2x, no savings or costs are shown. With estimated run times, 68% of these windows were within 2x, so it would show no savings for about a third of them.
 
 **The worst window was off by 328x.** The pool was 98% busy. Jobs that asked for a quarter of it or more had room about 0.4% of the time, yet 99% of them started within a minute. People may have waited before they submitted, or the record may show submission late. The log cannot say which.
 
@@ -64,6 +67,7 @@ This checks past queues. It does not check a forecast or a purchase.
 - A log cannot say why a job waited while enough GPUs were free.
 - The dollar comparison does not predict demand. You choose the levels to compare.
 - Cloud GPUs are unlimited and as fast as yours unless you set a limit or a speed.
+- The staff hours for each fix are guesses, not measurements.
 - Prices are examples for one NVIDIA H100 PCIe 80GB, looked up on 28 December 2026. Put in your own quotes. The 1.2x code speedup is a guess.
 
 The usage guide has a [table of what is and is not modeled](docs/usage.md#what-is-and-is-not-modeled).
@@ -88,13 +92,13 @@ For the app:
 
 Then open http://localhost:5173.
 
-The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 725 automated tests run on every update.
+The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 748 automated tests run on every update.
 
 ## More tools
 
-[Which model should you run?](https://gpuggs.pages.dev/#pick) is for running the same kind of task many times. Enter how each model did on a small test. You get a plan, and whether you have tested enough to choose.
+[Which model should you run?](https://gpuggs.pages.dev/#pick) is for running the same kind of task many times. Enter how each model did on a small test. You get a plan, whether you have tested enough to choose, and with a price or watts, what 1,000 right answers cost on each. Local and API models can be compared.
 
-[AI Model Economics](https://gpuggs.pages.dev/#models) finds the mix of models worth the most when tasks, energy, money or machine time run out. Its dollar values are estimated from benchmark tasks. They are not income or profit.
+[Balancing models](https://gpuggs.pages.dev/#models) splits the work between a big model and a small one when tasks, energy, money or machine time run out. The starting numbers come from the Joules to GDP paper and large servers. Its dollar values are estimated from benchmark tasks. They are not income or profit.
 
 ## Credits
 
