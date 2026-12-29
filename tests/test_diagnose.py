@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 from logs import csv_text, history
 
-from gpuggs.bridge import Session
+from gpuggs.bridge import Session, text_hash
 from gpuggs.cli import main
-from gpuggs.diagnose import PARTS, SHARING, change, read_ask
-from gpuggs.importer import ImportProblem
+from gpuggs.diagnose import PARTS, SHARING, change, read_ask, start
+from gpuggs.importer import ImportProblem, read_log
 
 T = 1_767_225_600       # 2026-01-01
 
@@ -152,3 +152,15 @@ def test_command_line(tmp_path, capsys):
                          (["--gpus", "8", "-o", "x.pdf"], "must end in"),
                          (["--gpus", "8", "--before", "2026-02-01=7"], "Enter the right size")):
         assert main(["diagnose", str(path), *wrong]) == 2 and words in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["example-line", "example-full"])
+def test_the_shipped_diagnoses_are_current(name):
+    """If this fails, run python web/scripts/precompute.py --words"""
+    folder = Path(__file__).parents[1] / "web/src/generated/examples"
+    data, text = json.loads((folder / f"{name}.json").read_text()), (folder / f"{name}.csv").read_text()
+    d, first = start(read_log(text), json.dumps(data["scenario"]["pool"]))
+    assert d is not None, first
+    for _ in d.steps():
+        pass
+    assert json.loads(json.dumps(d.view())) == data["diagnosis"] and text_hash(text) == data["hash"]

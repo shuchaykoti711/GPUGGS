@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { loadPyodide } from 'pyodide'
 import { beforeAll, expect, test } from 'vitest'
-import { openSession, step, type Session } from '../src/engine'
+import { diagnoseStep, openSession, step, type Session } from '../src/engine'
 
 const file = (path: string) => readFileSync(new URL(path, import.meta.url))
 const text = (path: string) => file(path).toString()
@@ -74,4 +74,14 @@ test('tasks shared between two engines give the same results as one', async () =
   const { simulations: _a, ...here } = JSON.parse(session.view())
   const { simulations: _b, ...there } = parity.view
   expect(here).toEqual(there)
+}, 120_000)
+
+test('the browser gives the same diagnosis as Python', () => {
+  const { scenario, diagnosis } = JSON.parse(text('../src/generated/examples/example-line.json'))
+  expect(JSON.parse(session.read_log(text('../src/generated/examples/example-line.csv'))).error).toBeNull()
+  expect(JSON.parse(session.diagnose(JSON.stringify(scenario.pool))).error).toBeNull()
+  while (diagnoseStep(session) !== null);
+  const here = JSON.parse(session.diagnosed())
+  expect(here).toEqual(diagnosis)
+  expect(session.why_report(JSON.stringify({ view: here, name: 'Lab', form: 'md' }))).toContain('Which fix would help most')
 }, 120_000)
