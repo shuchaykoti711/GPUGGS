@@ -53,6 +53,10 @@ export const Sources = () => (
       model. <Out to="https://doi.org/10.1145/3458817.3476223">Paper</Out>, <Out to="https://github.com/S-Lab-System-Group/HeliosData">data, CC BY 4.0</Out>
     </li>
     <li>
+      <b>Plenty of Room in the Middle.</b> Sheinberg, Gupta, Plazonic, Halverson and Li, 2026. It measured idle and lightly used
+      GPUs on one Princeton cluster. Which fix replays its suggestions on your log. <Out to="https://arxiv.org/abs/2610.36329">arXiv 2610.36329</Out>
+    </li>
+    <li>
       <b>EASY backfill.</b> Lifka, The ANL/IBM SP scheduling system, 1995. The queue rule used here.{' '}
       <Out to="https://doi.org/10.1007/3-540-60153-8_35">Paper</Out>
     </li>
@@ -185,6 +189,14 @@ export const How = () => (
       has the smallest worst gap. Demand levels are what-ifs. They have no odds attached and are never averaged.
     </p>
 
+    <h2>Why jobs waited</h2>
+    <p>
+      A log with start times shows how many GPUs were free at every moment. Each job's wait is split into the time when too few were
+      free for it and the time when enough were. That uses recorded times only. To rank the fixes, your jobs are replayed with one
+      thing changed at a time. No savings are shown when the plain replay is more than 2x off the real waits.
+    </p>
+    <p><a href="#research">Research</a> has what this showed on real logs.</p>
+
     <h2>Checking it against real queues</h2>
     <p>
       If your log has start times, the engine replays it in 28-day windows and compares its average waits with the recorded ones. A
@@ -211,7 +223,7 @@ export const How = () => (
 
     <h2 id="checked">How this was checked</h2>
     <p>
-      612 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
+      709 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
       check that your browser gives the same numbers as Python.
     </p>
     <p>

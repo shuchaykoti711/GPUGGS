@@ -13,7 +13,7 @@ export function entries(files: Record<string, unknown>): Entry[] {
 }
 export const FILES = import.meta.glob('../../studies/*/research.json', { eager: true, import: 'default' })
 
-/** Not linked anywhere until the first study is finished. Without one, the address opens the home page. */
+/** Without a study, the address opens the home page. */
 export const Research = ({ list }: { list: Entry[] }) => (
   <main className="method">
     <h1>Research</h1>
