@@ -61,7 +61,7 @@ def test_actual_gain_from_one_more_mj():
 
 def test_answer_line():
     assert analyze(EXAMPLE)["answer"] == ["You run out of tasks before energy, so use GLM 5.2 on 8x H200.",
-                                          "Below 119 kWh a day, start moving tasks to Gemma 4 31B on 8x H100."]
+                                          "Below 119 kWh (430 MJ) a day, start moving tasks to Gemma 4 31B on 8x H100."]
 
 
 def test_gemma_would_need_1_78_times_the_value():
@@ -105,8 +105,29 @@ def test_every_limit_that_runs_out_is_named():
 
 
 def test_a_switching_point_that_is_the_limit_itself_is_mentioned():
-    assert analyze(example(limits={"energy": 97}))["answer"][1] == "Above 26.9 kWh a day, start moving tasks to GLM 5.2 on 8x H200."
-    assert analyze(example(limits={"energy": 430}))["answer"][1].startswith("Below 119 kWh a day, start moving tasks to Gemma")
+    turn = lambda energy: analyze(example(limits={"energy": energy}))["answer"][1]
+    assert turn(97) == "Above 26.9 kWh (97 MJ) a day, start moving tasks to GLM 5.2 on 8x H200."
+    assert turn(430).startswith("Below 119 kWh (430 MJ) a day, start moving tasks to Gemma")
+
+
+def test_the_action_comes_first_with_what_it_assumes():
+    got = analyze(example(limits={"energy": 200}))
+    assert got["action"] == "Split the work: 691 tasks to Gemma 4 31B on 8x H100 and 309 tasks to GLM 5.2 on 8x H200."
+    assert got["why"] == "You run out of tasks and energy."
+    assert "benchmark tasks" in got["assumes"] and "guess" not in got["assumes"]
+    typed = [{"name": "A", "machine": "API", "success": .5, "cost": 1}]
+    got = analyze(example(models=typed, limits={"energy": 200}))
+    assert got["action"] == "Use A on API." and got["why"] == "You run out of tasks."
+    assert got["assumes"] == ("Assumes a success is worth $50.00: 1 hour of expert time at $50 an hour. "
+                              "Both are guesses until you enter your own.")
+    assert "guess" not in analyze(example(models=typed, wage=80))["assumes"]
+
+
+def test_an_api_model_needs_only_a_name_a_price_and_a_success_rate():
+    got = analyze(example(models=[*EXAMPLE["models"], {"name": "A", "machine": "API", "success": .5, "cost": 1}]))
+    assert got["models"][-1]["energy_kj"] is None and got["models"][-1]["per"]["mj"] is None      # unknown, never zero
+    assert got["off"]["energy"] == "The energy limit is off. Energy per task is missing for A."
+    assert "energy" not in {x["limit"] for x in got["limits"]} and got["map"]["cells"] is None
 
 
 # Whole tasks

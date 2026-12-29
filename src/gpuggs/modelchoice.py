@@ -502,12 +502,12 @@ def _join(words: Sequence[str]) -> str:
 
 
 def amount(kind: str, x: Fraction) -> str:
-    """A limit in words. Energy is given in kWh, which people pay for."""
+    """A limit in words. Energy is given in kWh, which people pay for, with the paper's MJ beside it."""
     x = float(x)
+    short = lambda y: f"{y:,.{0 if y >= 100 or y == round(y) else 1 if y >= 1 else 3}f}"
     if kind == "energy":
-        x /= float(MJ_PER_KWH)
-    digits = 0 if x >= 100 or x == round(x) else 1 if x >= 1 else 3
-    return {"tasks": "{} tasks", "energy": "{} kWh", "budget": "${}", "hours": "{} machine-hours"}[kind].format(f"{x:,.{digits}f}")
+        return f"{short(x / float(MJ_PER_KWH))} kWh ({short(x)} MJ)"
+    return {"tasks": "{} tasks", "budget": "${}", "hours": "{} machine-hours"}[kind].format(short(x))
 
 
 def _names(c: Choice, which) -> str:
@@ -518,25 +518,25 @@ def _tasks(n: int) -> str:
     return f"{n:,} task{'' if n == 1 else 's'}"
 
 
-def _answer(c: Choice, x: list[Fraction], whole: Whole, spent: list[str], switches: dict) -> list[str]:
-    """The headline, in whole tasks: what runs out, what to use, and the nearest limit that changes the mix."""
+def _answer(c: Choice, x: list[Fraction], whole: Whole, spent: list[str], switches: dict) -> tuple[str, str, str]:
+    """The headline, in whole tasks: what to do, why, and the nearest limit that changes it. Empty when there is none."""
     names = {"tasks": "tasks", "energy": "energy", "budget": "money", "hours": "machine time"}
     counts, used = whole.counts, frozenset(j for j, a in enumerate(x) if a)
     if not any(counts):
         why = ("No model here is worth more than it costs." if all(n <= 0 for n in c.problem()[0])
                else "A limit is zero, so nothing can run." if not all(c.limits.values()) else "The limits are too small for one task.")
-        return [f"Leave the tasks undone. {why}"]
+        return "Leave the tasks undone.", why, ""
     rest = [names[k] for k in c.limits if k not in spent]
-    first = f"You run out of {_join([names[k] for k in spent])}{' before ' + _join(rest) if rest else ''}, so " if spent else "Here, "
+    why = f"You run out of {_join([names[k] for k in spent])}{' before ' + _join(rest) if rest else ''}." if spent else ""
     picked, left = sorted((j for j, n in enumerate(counts) if n), key=lambda j: -counts[j]), 0
     if "tasks" in c.limits:
         left = floor(c.limits["tasks"]) - sum(counts)
     if len(picked) > 1:
-        first += "split the work: " + _join([f"{_tasks(counts[j])} to {c.models[j].label}" for j in picked])
+        first = "Split the work: " + _join([f"{_tasks(counts[j])} to {c.models[j].label}" for j in picked])
     elif left:
-        first += f"give {_tasks(counts[picked[0]])} to {c.models[picked[0]].label}"
+        first = f"Give {_tasks(counts[picked[0]])} to {c.models[picked[0]].label}"
     else:
-        first += f"use {c.models[picked[0]].label}"
+        first = f"Use {c.models[picked[0]].label}"
     first += f", and leave {left:,} of {floor(c.limits['tasks']):,} tasks undone." if left else "."
     # A limit with room to spare matters when it shrinks, and a used-up one when it grows. One that sits exactly on a
     # switching point matters on both sides.
@@ -548,16 +548,39 @@ def _answer(c: Choice, x: list[Fraction], whole: Whole, spent: list[str], switch
                 if got and (up == (k in spent) or got[0] == cap):
                     near.append((abs(got[0] / cap - 1), k, up, *got))
     if not near:
-        return [first]
+        return first, why, ""
     _, k, up, at, then = min(near, key=lambda n: n[0])
     new = then - used
     start = f"{'Above' if up else 'Below'} {amount(k, at)} a day, "
     if not then:
-        return [first, start + "leave the tasks undone."]
+        return first, why, start + "leave the tasks undone."
     if new and used <= then:
         verb = "move more" if new & set(picked) else "start moving"
-        return [first, start + f"{verb} tasks to {_names(c, new)}."]
-    return [first, start + f"use {'only ' if then < used else ''}{_names(c, then)}."]
+        return first, why, start + f"{verb} tasks to {_names(c, new)}."
+    return first, why, start + f"use {'only ' if then < used else ''}{_names(c, then)}."
+
+
+def _sentences(action: str, why: str, turn: str) -> list[str]:
+    """The same answer as running text."""
+    if action.startswith("Leave"):
+        return [f"{action} {why}"]
+    lead = f"{why[:-1]}, so " if why else "Here, "
+    return [lead + action[0].lower() + action[1:], *([turn] if turn else [])]
+
+
+def _assumes(c: Choice, raw: dict) -> str:
+    """What the dollar values take for granted, said under the action."""
+    out = []
+    if any(m.value is not None for m in c.models):
+        out.append("Assumes finished work is worth what an expert would be paid to do it, judged on benchmark tasks.")
+    if any(m.success is not None for m in c.models):
+        hours, wage = raw["expert_hours"], raw["wage"]
+        times = f", times {float(c.scale):g}" if c.scale != 1 else ""
+        out.append(f"Assumes a success is worth ${float(c.success_value * c.scale):,.2f}: {hours:g} hour{'' if hours == 1 else 's'} "
+                   f"of expert time at ${wage:,g} an hour{times}.")
+        if (hours, wage) == (EXAMPLE["expert_hours"], EXAMPLE["wage"]):
+            out.append("Both are guesses until you enter your own.")
+    return " ".join(out)
 
 
 def _plane(c: Choice, some: tuple, tight: tuple, across: Fraction, down: Fraction) -> tuple[list, list]:
@@ -683,7 +706,9 @@ def analyze(raw: dict) -> dict:
         notes.append(f"Name the machine for {_join(unnamed)}. Results belong to a model on a machine.")
     if any(m.value is not None for m in c.models):
         notes.append("The cost of a missed failure is off for published rows. They give a value per task, not a success rate.")
-    return {"answer": _answer(c, x, whole, spent, switches), "models": models, "best": best, "total": float(total),
+    action, why, turn = _answer(c, x, whole, spent, switches)
+    return {"answer": _sentences(action, why, turn), "action": action, "assumes": _assumes(c, raw), "why": why, "turn": turn,
+            "models": models, "best": best, "total": float(total),
             "tasks": float(sum(x)), "spent": spent, "whole": _whole_view(whole),
             "undone": float(cap[limits.index("tasks")] - sum(x)) if "tasks" in limits else None,
             "limits": table, "changes": changes, "percent": float(percent * 100), "map": _map(c), "notes": notes, "off": c.off}
