@@ -11,3 +11,4 @@ studies/helios/data.zip
 web/public/pyodide/
 web/src/generated/gpuggs.whl
 build/
+web/clips/
