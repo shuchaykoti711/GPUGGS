@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shlex
 import sys
 from pathlib import Path
@@ -157,7 +158,7 @@ def diagnose(args) -> None:
         _write(out, waiting_report(view, name, _form(out)))
         return
     why, match, fixes = view["why"], view["match"], view["fixes"]
-    print("\n".join(x for x in (why["answer"], fixes and fixes["answer"], *caveats(view)) if x))
+    print("\n".join(x for x in (why["answer"], fixes and fixes["answer"], costs and costs["scope"], *caveats(view)) if x))
     print(f"\nHow well this matches your cluster\n  {match['words'] if match else 'No period was long enough to replay.'}")
     print(f"  {view['limits'][0]}")
     print(f"\nWhy jobs waited, {why['first']} to {why['last']}")
@@ -257,6 +258,17 @@ def _which(p: argparse.ArgumentParser) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        try:
+            return _main(argv)
+        finally:
+            sys.stdout.flush()
+    except BrokenPipeError:     # the reader left early, as head does
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())      # so Python's own last flush is quiet too
+        return 141              # what a shell reports for any program stopped this way
+
+
+def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="gpuggs", description=
                                      "Compare buying, renting, rescheduling and optimizing GPUs for one shared pool.")
     parser.add_argument("--version", action="version", version=__version__)
