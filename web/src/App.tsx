@@ -123,7 +123,7 @@ export function App() {
         {place.page === 'how' && <How />}
         {place.page === 'models' && <ModelsPage engine={engine} />}
         {place.page === 'examples' && store.ready && <ExamplesPage store={store} />}
-        {place.page === 'new' && <NewPool store={store} />}
+        {place.page === 'new' && store.ready && <NewPool store={store} />}
         {place.page === 'home' && store.ready && <Home store={store} />}
         {place.page === 'pool' && store.ready && (pool
           ? <PoolPage key={pool.id} pool={pool} story={storyOf(pool.id)} tab={place.tab} store={store} engine={engine} session={session} demand={demand} setDemand={setDemand} />
