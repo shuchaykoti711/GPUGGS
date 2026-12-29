@@ -10,6 +10,8 @@ export const exampleUrl = (id: string) => new URL(FILES[`./generated/examples/${
 
 /** The first example everywhere: in the list, on the opening page and in the sidebar of a new visitor. */
 export const FIRST = 'example-jam'
+/** The finished report behind the main button on the opening page. */
+export const LEAD = 'example-line'
 const others = list.map((x) => ({ id: x.id, name: x.scenario.name, gpus: x.scenario.pool?.gpus ?? EXAMPLE.pool.gpus, story: x.story, watch: x.watch, log: 'log' in x }))
 const ALL = [
   ...others.filter((x) => x.id === FIRST),

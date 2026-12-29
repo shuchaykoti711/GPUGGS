@@ -26,6 +26,7 @@ small, .note { color: var(--ink-2); font-size: 13px; }
 .nav:hover { color: var(--ink); }
 .nav[aria-current] { background: var(--line); color: var(--ink); }
 .nav.last { margin-top: auto; }
+.more { padding: 10px 10px 2px; }
 .page { min-width: 0; }
 .trouble { padding: 0 32px; }
 .moved { margin: 16px 32px 0; max-width: 76ch; }
@@ -162,15 +163,11 @@ a.button { display: inline-block; text-decoration: none; }
 .source legend { padding: 0; margin-bottom: 4px; font-size: 14px; }
 .big { font-size: 17px; padding: 11px 20px; }
 .welcome .go { margin-top: 24px; }
-.paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 40px; border-block: 1px solid var(--line); }
-.paths section { margin: 0; padding: 26px 40px 30px 0; display: flex; flex-direction: column; }
-.paths section + section { border-left: 1px solid var(--line); padding: 26px 0 30px 40px; }
-.paths .first { grid-column: 1 / -1; padding-right: 0; border-bottom: 1px solid var(--line); }
-.paths .first + section { border-left: 0; padding: 26px 40px 30px 0; }
-.paths h2 { font-size: 36px; }
-.paths .first p { font-size: 19px; margin-top: 4px; }
-.paths .ask { font-size: 19px; font-weight: 600; margin: 4px 0 10px; }
-.paths .go { margin-top: auto; padding-top: 20px; }
+.entries { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--line); }
+.entries section { margin: 0; padding: 24px 28px 26px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.entries section + section { border-left: 1px solid var(--line); padding-left: 28px; }
+.entries p { margin: 0; }
+.entries a { font-weight: 600; margin-top: auto; }
 .advanced { margin-top: 18px; }
 .tools { margin: 20px 0 10px; }
 .advanced > summary { cursor: pointer; font-weight: 600; }
@@ -384,10 +381,10 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
   .nav.last { margin: 0; }
   main { padding: 16px 16px 48px; }
   .home > .welcome, .new { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .paths { grid-template-columns: minmax(0, 1fr); }
-  .paths section { padding: 22px 0 26px; }
-  .paths section + section { border-left: 0; border-top: 1px solid var(--line); padding: 22px 0 26px; }
-  .paths .first { border-bottom: 0; }
+  .entries { grid-template-columns: minmax(0, 1fr); }
+  .entries section, .entries section + section { border-left: 0; padding: 20px 0 22px; }
+  .entries section + section { border-top: 1px solid var(--line); }
+  .more { padding: 6px 4px; }
   .welcome .rack { order: -1; max-height: 200px; }
   .welcome h1 { font-size: 40px; }
   .new .rack { display: none; }

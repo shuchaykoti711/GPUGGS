@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { download, hours, money, percent, smallEnough, when } from './format'
-import { ExampleList, FIRST } from './examples'
+import { LEAD } from './examples'
 import { HowShort, Star } from './how'
 import { NOT_MODELED } from './importer'
 import { HOUR_HELP, NumberField } from './inputs'
@@ -18,8 +18,8 @@ export function Home({ store }: { store: Pools }) {
   const { pools, runs } = store
   const first = pools.every((p) => p.id.startsWith('example'))
   const latest = runs.slice(0, 6)
-  const watch = async () => {
-    try { await store.addExample(FIRST); location.hash = `#pool/${FIRST}/watch` } catch { location.hash = '#examples' }
+  const open = async (id: string, tab: string) => {
+    try { await store.addExample(id); location.hash = `#pool/${id}/${tab}` } catch { location.hash = '#examples' }
   }
   const name = (id: string) => pools.find((p) => p.id === id)?.scenario.name
   const restore = async (file?: File) => {
@@ -37,58 +37,62 @@ export function Home({ store }: { store: Pools }) {
       setMessage({ text: said.filter(Boolean).join(' ') })
     } catch (e) { setMessage({ text: (e as Error).message, bad: true }) }
   }
-  const paths = (
-    <div className="paths">
-      <section className="first" aria-labelledby="pick-title">
-        <h2 id="pick-title">Which model should you run?</h2>
-        <p>See if you know enough to choose, or need to test more.</p>
-        <div className="go">
-          <a className="button main" href={`#pick/${PICKS[0].id}`}>See an example</a>
-          <a className="button big" href="#pick">Enter your results</a>
-        </div>
+  const paths = <>
+    <div className="entries">
+      <section aria-labelledby="cluster-title">
+        <h2 id="cluster-title">I run or study a shared cluster</h2>
+        <p>Load a Slurm or CSV job log. See why jobs waited, then which fix would help most.</p>
+        <a href="#new/log">Load a job log</a>
       </section>
-      <section aria-labelledby="gpu-title">
-        <h2 id="gpu-title">GPU Planning</h2>
-        <p className="ask">Should you buy more GPUs?</p>
-        <p>Buy, rent cloud or fix the queue. Simulates the GPUs your team shares and prices each option.</p>
-        <div className="go">
-          <button className="main" onClick={() => void watch()}>Watch an example</button>
-          <a className="button big" href="#new">Add your GPUs</a>
-        </div>
+      <section aria-labelledby="lab-title">
+        <h2 id="lab-title">Our startup shares a few GPUs</h2>
+        <p>No log needed. Enter GPUs, people, how busy and a typical job length. Compare fixing the queue, renting and buying in dollars a month.</p>
+        <a href="#new">Enter four numbers</a>
+        <button className="link" onClick={() => void open('example-lab', 'overview')}>See a made-up startup lab</button>
       </section>
-      <section aria-labelledby="models-title">
-        <h2 id="models-title">AI Model Economics</h2>
-        <p className="ask">Is the bigger model worth it?</p>
-        <p>Depends on what you run out of first: tasks, energy, money or machine time. Opens on published results.</p>
-        <div className="go">
-          <a className="button main" href="#models/energy">See an example</a>
-          <a className="button big" href="#models">Compare models</a>
-        </div>
+      <section aria-labelledby="solo-title">
+        <h2 id="solo-title">I run models at home</h2>
+        <p>Find out which model to run on a big batch of tasks, and if you have tested enough to choose.</p>
+        <a href={`#pick/${PICKS[0].id}`}>Which model should you run?</a>
       </section>
     </div>
-  )
+    <section aria-labelledby="tools-title">
+      <h2 id="tools-title">More tools</h2>
+      <ul className="examples">
+        <li>
+          <span><b>Which model should you run?</b></span>
+          <p>See if you know enough to choose, or need to test more.</p>
+          <a className="button" href="#pick" aria-label="Open Which model should you run?">Open</a>
+        </li>
+        <li>
+          <span><b>AI Model Economics</b></span>
+          <p>Is the bigger model worth it when tasks, energy, money or machine time run out?</p>
+          <a className="button" href="#models" aria-label="Open AI Model Economics">Open</a>
+        </li>
+      </ul>
+    </section>
+  </>
   return (
     <main className="home">
       {first && <>
         <div className="welcome">
           <div>
-            <h1>Get more out of your compute budget.</h1>
-            <p>Three free calculators for people who pay for GPUs or AI models. No account, and nothing is uploaded.</p>
+            <h1>Find the cheapest way to shorten your GPU queue.</h1>
+            <p>See why jobs are waiting, and which fix would help most, next to buying more GPUs. Free, no account, and nothing is uploaded.</p>
+            <div className="go">
+              <button className="main" onClick={() => void open(LEAD, 'why')}>Open an example report</button>
+              <a href="#examples">All examples</a>
+            </div>
           </div>
           <PugOnRack gpus={8} load={0.7} />
         </div>
         {paths}
-        <section aria-labelledby="examples-title">
-          <h2 id="examples-title">Start with an example</h2>
-          <ExampleList store={store} only={FIRST} />
-          <p className="no-data"><a href="#examples">All examples</a></p>
-        </section>
         <section aria-labelledby="do-title">
           <h2 id="do-title">With your own GPUs</h2>
           <ol className="steps">
-            <li>Enter how many GPUs you share and how busy they are. If you have a Slurm or CSV job log, load that and skip the guessing.</li>
-            <li>Wait a few seconds. The simulator runs your queue under each option, then keeps refining up to 60 simulated years.</li>
-            <li>Read the best move, what it costs and what it assumes. Change any number and it runs again.</li>
+            <li>Load a Slurm or CSV job log with start times. No log? Enter how many GPUs you share and how busy they are.</li>
+            <li>See why jobs waited. Then your own jobs are replayed with one change at a time, and the fixes are ranked.</li>
+            <li>Compare what fixing, renting and buying cost. Change any number and it runs again.</li>
           </ol>
           <TryExamples />
         </section>
@@ -153,14 +157,18 @@ export function Home({ store }: { store: Pools }) {
   )
 }
 
+const EXAMPLE_USERS = (EXAMPLE.workload as Extract<Scenario['workload'], { kind: 'synthetic' }>).users
+
 /** The few numbers a pool needs. The rest starts from the example and can be changed later. */
 export function NewPool({ store }: { store: Pools }) {
   const [name, setName] = useState('')
   const [gpus, setGpus] = useState(8)
-  const [own, setOwn] = useState(false)
+  const [own, setOwn] = useState(location.hash === '#new/log')
   const [file, setFile] = useState<File | null>(null)
   const [load, setLoad] = useState(70)
   const [length, setLength] = useState(1)
+  const [people, setPeople] = useState(EXAMPLE_USERS)
+  const [policy, setPolicy] = useState('easy')
   const [v, setV] = useState(1)
   const [making, setMaking] = useState(false)
   const [problem, setProblem] = useState('')
@@ -175,9 +183,10 @@ export function NewPool({ store }: { store: Pools }) {
   const create = async () => {
     setMaking(true)
     const id = await store.create({
-      ...EXAMPLE, name: name.trim() || `Pool ${store.pools.length + 1}`, v, pool: { ...EXAMPLE.pool, gpus },
+      ...EXAMPLE, name: name.trim() || `Pool ${store.pools.length + 1}`, v, pool: { ...EXAMPLE.pool, gpus, policy },
+      options: policy === 'fcfs' ? [...EXAMPLE.options, { kind: 'reschedule' }] : EXAMPLE.options,
       workload: own ? { kind: 'import' } : {
-        ...base, load: load / 100, median_runtime_h: length, max_runtime_h: Math.max(base.max_runtime_h, length),
+        ...base, users: people, load: load / 100, median_runtime_h: length, max_runtime_h: Math.max(base.max_runtime_h, length),
         gpu_mix: base.gpu_mix.filter(([size]) => size <= gpus),
       },
     }, own ? file : null)
@@ -209,9 +218,18 @@ export function NewPool({ store }: { store: Pools }) {
             {problem && <p className="problem" role="alert">{problem}</p>}
           </div>
         ) : <>
+          <NumberField label="People who share them" unit="people" value={people} min={1} max={1000} whole onChange={setPeople} />
           <NumberField label="Share of the time the GPUs are busy" unit="%" value={load} min={1} max={300} onChange={setLoad} help="Above 100 means more work arrives than the pool can do." />
           <NumberField label="Length of a typical job" unit="hours" value={length} min={0.01} max={1000} onChange={setLength} help="Half your jobs run shorter, half run longer." />
         </>}
+        <div className="field">
+          <label htmlFor="rule">How jobs start</label>
+          <select id="rule" value={policy} onChange={(e) => setPolicy(e.target.value)}>
+            <option value="easy">Small jobs can go ahead into gaps (backfill)</option>
+            <option value="fcfs">Strictly in order</option>
+          </select>
+          <small>Slurm uses backfill unless it was turned off. A plain list or a chat channel is in order.</small>
+        </div>
         <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={v} min={0} max={1e6} onChange={setV}
           help={HOUR_HELP} />
         <div className="go">

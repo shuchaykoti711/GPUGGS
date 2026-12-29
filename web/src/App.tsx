@@ -103,7 +103,7 @@ export function App() {
   const pool = store.pools.find((p) => p.id === place.pool)
   const busy = session.open && (engine.running || engine.stale) && engine.status === 'ready' && !engine.invalid
 
-  useEffect(() => { document.title = pool && place.page === 'pool' ? `${pool.scenario.name}, G-PUGGs` : 'G-PUGGs' }, [pool, place.page])
+  useEffect(() => { document.title = pool && place.page === 'pool' ? `${pool.scenario.name}, G-PUGGs` : 'G-PUGGs: find the cheapest way to shorten your GPU queue' }, [pool, place.page])
 
   return (
     <div className="app">
@@ -121,11 +121,12 @@ export function App() {
           ))}
         </ul>
         <a className="button" href="#new">New pool</a>
-        <a className="nav last" href="#pick" aria-current={place.page === 'pick' ? 'page' : undefined}>Pick a model</a>
-        <a className="nav" href="#examples" aria-current={place.page === 'examples' ? 'page' : undefined}>Examples</a>
-        <a className="nav" href="#models" aria-current={place.page === 'models' ? 'page' : undefined}>AI models</a>
+        <a className="nav last" href="#examples" aria-current={place.page === 'examples' ? 'page' : undefined}>Examples</a>
         <a className="nav" href="#research" aria-current={place.page === 'research' ? 'page' : undefined}>Research</a>
         <a className="nav" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
+        <small className="more">More tools</small>
+        <a className="nav" href="#pick" aria-current={place.page === 'pick' ? 'page' : undefined}>Pick a model</a>
+        <a className="nav" href="#models" aria-current={place.page === 'models' ? 'page' : undefined}>AI models</a>
         <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Star on GitHub</a>
       </nav>
       <div className="page">
