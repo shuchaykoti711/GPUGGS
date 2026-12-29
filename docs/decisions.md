@@ -132,5 +132,15 @@ Readings chosen where the spec left room, newest section last.
 - A new visitor starts with Traffic jam in the sidebar. It is fetched after the page draws, so first paint does not wait for it.
 - One Helios claim was left out. In Venus/vcvGl on 2020-08-28, 806 jobs needed at least 40 of 160 GPUs and 99% started within a minute, as claimed. But 40 GPUs were free 1.3% of the time, not 0.4%.
 
+## Which model should you run
+- **Same plan:** tiny moves that only fill leftover time do not count as a new plan. Without this, a job could ask for more testing over a gain of less than one answer.
+- **Testing more than the job:** when settling it would take about as many prompts as there are tasks, the page says to go ahead. The request only set a limit of 2,000 prompts each.
+- **Energy needs seconds too.** Watts alone do not give energy, so an energy limit asks for watts and seconds.
+- **A tie counts as "just use it"** when one model is faster or cheaper. More testing at the same score would never settle it. With fewer than 20 prompts the next step is still to test more.
+- The plan says why the top scorer does not get everything, such as "There is not enough time to use Big for all of it." Without it, sending work to the lower scorer looks like a mistake.
+- The CSV reader refuses the same prompt twice for one model. Counting repeats as new prompts would make the range too narrow. Prompts are used to match rows and then dropped.
+- The model test is kept apart from the AI model comparison, and is in the backup file. Backups made before it still open.
+- The last column of What would change the answer was cut off at 1,040 px. Its cells now wrap, and on phones each row becomes a short list. The table under What limits you does the same.
+
 ## Repository
 - The README was left out at first and added before launch, at the owner's request. Details are in docs/usage.md.
