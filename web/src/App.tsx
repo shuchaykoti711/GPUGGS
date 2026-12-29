@@ -5,15 +5,17 @@ import { Home, NewPool } from './home'
 import { How, SOURCE } from './how'
 import { ModelsPage } from './models'
 import { PoolPage, TABS, type Tab } from './pool'
+import { entries, FILES, Research } from './research'
 import { usePools, type Pools, type Saved } from './pools'
 import { PugHead } from './pug'
 import { useEngine, type Engine } from './useEngine'
 
-interface Place { page: 'home' | 'new' | 'how' | 'examples' | 'models' | 'pool'; pool: string | null; tab: Tab }
+const STUDIES = entries(FILES)
+interface Place { page: 'home' | 'new' | 'how' | 'examples' | 'models' | 'research' | 'pool'; pool: string | null; tab: Tab }
 function here(): Place {
   const [page, pool, tab] = location.hash.slice(1).split('/')
   if (page === 'pool' && pool) return { page, pool, tab: TABS.find(([id]) => id === tab)?.[0] ?? 'overview' }
-  return { page: page === 'new' || page === 'how' || page === 'examples' || page === 'models' ? page : 'home', pool: null, tab: 'overview' }
+  return { page: page === 'new' || page === 'how' || page === 'examples' || page === 'models' || (page === 'research' && STUDIES.length > 0) ? page : 'home', pool: null, tab: 'overview' }
 }
 
 /** The page is in the address, so Back and reload work. */
@@ -128,6 +130,7 @@ export function App() {
         </p>}
         {store.trouble && <p className="notice bad trouble" role="alert">{store.trouble}</p>}
         {place.page === 'how' && <How />}
+        {place.page === 'research' && <Research list={STUDIES} />}
         {place.page === 'models' && <ModelsPage engine={engine} />}
         {place.page === 'examples' && store.ready && <ExamplesPage store={store} />}
         {place.page === 'new' && store.ready && <NewPool store={store} />}

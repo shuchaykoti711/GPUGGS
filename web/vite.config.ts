@@ -7,4 +7,5 @@ export default defineConfig({
   plugins: [react()],
   assetsInclude: ['**/*.whl'],
   worker: { format: 'es' },
+  server: { fs: { allow: ['..'] } },      // the research page reads ../studies
 })
