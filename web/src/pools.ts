@@ -206,6 +206,8 @@ export function usePools() {
   const [runs, setRuns] = useState<Run[]>([])
   const [ready, setReady] = useState(false)
   const [trouble, setTrouble] = useState('')
+  const [slow, setSlow] = useState(false)
+  const [unread, setUnread] = useState(false)    // the saved pools could not be read, which does not mean they are gone
   const [writing, setWriting] = useState(0)
   const [empty, setEmpty] = useState(false)      // a first visit, which starts with one example
   const now = useRef({ pools, runs })
@@ -224,18 +226,20 @@ export function usePools() {
 
   useEffect(() => {
     let live = true
+    const timer = setTimeout(() => setSlow(true), 1500)
     void (async () => {
       let found: { pools: Pool[]; runs: Run[] } = { pools: [], runs: [] }
       try {
         const [p, r] = await Promise.all([db.all<Pool>('pools'), db.all<Run>('runs')])
         found = { pools: p, runs: r.sort((a, b) => b.at - a.at) }
-      } catch (e) { setTrouble(`Nothing will be kept after you close this tab. This browser blocks storage (${(e as Error)?.message || 'no reason given'}).`) }
+      } catch (e) { setUnread(true); setTrouble(`Nothing will be kept after you close this tab. This browser blocks storage (${(e as Error)?.message || 'no reason given'}).`) }
       if (!live) return
       show({ ...found, pools: found.pools.map(moveStaff).map(dropGuess).sort((a, b) => a.created - b.created) })
+      clearTimeout(timer)
       setReady(true)
       setEmpty(!found.pools.length)
     })()
-    return () => { live = false }
+    return () => { live = false; clearTimeout(timer) }
   }, [show])
 
   const store = useMemo(() => {
@@ -341,9 +345,9 @@ export function usePools() {
         void write(...newer.map((p) => () => db.put('pools', p)), ...added.map((r) => () => db.put('runs', r)))
         return { pools: newer.length, models, pick }
       },
-      pools, runs, ready, trouble, saving: writing > 0,
+      pools, runs, ready, slow, unread, trouble, saving: writing > 0,
     }
-  }, [pools, runs, ready, trouble, writing, show, write])
+  }, [pools, runs, ready, slow, unread, trouble, writing, show, write])
 
   const add = useRef(store.addExample)
   useEffect(() => { add.current = store.addExample })

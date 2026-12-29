@@ -141,8 +141,10 @@ export function App() {
         {place.page === 'examples' && store.ready && <ExamplesPage store={store} />}
         {place.page === 'new' && store.ready && <NewPool store={store} />}
         {place.page === 'home' && store.ready && <Home store={store} />}
+        {!store.ready && store.slow && ['examples', 'new', 'home', 'pool'].includes(place.page) && <main className="plain-page"><p role="status">Opening your saved pools.</p></main>}
         {place.page === 'pool' && store.ready && (pool
           ? <PoolPage key={pool.id} pool={pool} story={storyOf(pool.id)} tab={place.tab} store={store} engine={engine} session={session} demand={demand} setDemand={setDemand} />
+          : store.unread ? <main className="plain-page"><h1>Your saved pools could not be opened</h1><p>The browser did not give access to them. Nothing was deleted. Reload the page to try again.</p></main>
           : <main className="plain-page"><h1>This pool is not here</h1><p>It was deleted, or it was made in another browser. <a href="#">See all pools</a></p></main>)}
       </div>
     </div>

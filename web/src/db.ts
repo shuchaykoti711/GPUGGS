@@ -12,7 +12,7 @@ const open = () => (opening ??= new Promise((resolve, reject) => {
     resolve(request.result)
   }
   request.onerror = () => reject(request.error)
-  setTimeout(() => reject(new Error('it did not answer, another tab may be holding it')), 4000)
+  setTimeout(() => reject(new Error('it did not answer, another tab may be holding it')), 15000)   // a busy computer can need several seconds
 }))
 
 async function use<T>(store: Store, mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
