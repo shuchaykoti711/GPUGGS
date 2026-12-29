@@ -83,3 +83,50 @@ def test_bad_overflow_is_rejected(bad):
 def test_allocation_counts_only_owned_gpus():
     s = summarize(simulate([Job(0, 10, 1), Job(0, 10, 1)], 1, "fcfs", Overflow(0, 0)))
     assert s.allocation == 1.0
+
+
+# A limit on cloud GPUs, and cloud GPUs of another speed.
+
+@pytest.mark.parametrize("policy", POLICIES)
+@settings(max_examples=400, deadline=None)
+@given(jobs=workloads, max_wait=st.integers(0, 40), provision=st.integers(0, 10), most=st.integers(CAP + 2, 14),
+       small=st.integers(1, 6), speed=st.sampled_from([.5, 1, 2, 4]))
+def test_limited_cloud_matches_reference(policy, jobs, max_wait, provision, most, small, speed):
+    for limit, some in ((most, jobs), (small, [j for j in jobs if j.gpus <= CAP])):
+        r = simulate(some, CAP, policy, Overflow(max_wait, provision, limit, speed))
+        assert (list(r.starts), list(r.cloud)) == reference(some, CAP, policy, (max_wait, provision, limit, speed))
+        away = [(s - provision, e, j.gpus) for j, s, e, c in zip(some, r.starts, r.ends, r.cloud) if c]
+        assert all(sum(g for a, b, g in away if a <= t < b) <= limit for t, _, _ in away)
+
+
+@pytest.mark.parametrize("policy", POLICIES)
+@settings(max_examples=200, deadline=None)
+@given(jobs=workloads, max_wait=st.integers(0, 60), provision=st.integers(0, 10))
+def test_a_limit_nobody_reaches_changes_nothing(policy, jobs, max_wait, provision):
+    free, roomy = (simulate(jobs, CAP, policy, Overflow(max_wait, provision, most)) for most in (None, 10_000))
+    assert (free.starts, free.cloud, free.ends) == (roomy.starts, roomy.cloud, roomy.ends)
+
+
+def test_a_job_without_room_in_the_cloud_waits_for_whichever_comes_first():
+    # Pool of 1, busy until 100. Cloud holds 1 GPU. The second job leaves at 5 and is done at 25.
+    jobs = [Job(0, 100, 1), Job(0, 20, 1), Job(1, 20, 1)]
+    r = simulate(jobs, 1, "fcfs", Overflow(5, 0, 1))
+    assert r.cloud == (False, True, True) and r.starts == (0, 5, 25)
+    r = simulate([Job(0, 10, 1), *jobs[1:]], 1, "fcfs", Overflow(5, 0, 1))
+    assert r.cloud == (False, True, False) and r.starts == (0, 5, 10)     # the pool was free first
+
+
+def test_cloud_speed_changes_only_the_runtime_in_the_cloud():
+    r = simulate([Job(0, 10, 1), Job(0, 10, 1)], 1, "fcfs", Overflow(0, 0, None, 2))
+    assert r.runtimes == [10, 5] and r.ends == [10, 5]
+
+
+def test_a_job_that_fits_nowhere_is_an_error():
+    with pytest.raises(ValueError, match="cloud limit is 6"):
+        simulate([Job(0, 1, 9)], 8, "fcfs", Overflow(0, 0, 6))
+
+
+@pytest.mark.parametrize("bad", [dict(capacity=0), dict(capacity=1.5), dict(speed=0), dict(speed=float("nan"))])
+def test_bad_cloud_limits_are_rejected(bad):
+    with pytest.raises(ValueError):
+        Overflow(0, 0, **bad)
