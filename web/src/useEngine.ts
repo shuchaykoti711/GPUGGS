@@ -4,7 +4,7 @@ import outcomes from './generated/outcomes.json?url'
 import wheel from './generated/gpuggs.whl?url'
 import { download } from './format'
 import type { Saved } from './pools'
-import type { FromWorker, LogInfo, Question, Scenario, ToWorker, View } from './types'
+import type { Diagnosis, FromWorker, LogInfo, Question, Scenario, ToWorker, View } from './types'
 
 export const EXAMPLE = example.scenario as unknown as Scenario
 /** Which build of the engine this is. Saved simulations from another build are not reused. */
@@ -37,6 +37,9 @@ export interface Engine {
   /** One week of jobs under each named option, as JSON. */
   askReplay(options: string[]): void
   replay: string | null
+  /** Ask why the jobs of the open log waited. key names the log and the settings, and comes back with the answer. */
+  diagnose(ask: string, key: string): void
+  diagnosis: { key: string; view: Diagnosis; fraction: number; done: boolean } | null
   /** A question about AI models, answered at once. null when a newer one replaced it. */
   ask(what: Question, text: string): Promise<string | null>
 }
@@ -55,6 +58,8 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
   const [readingLog, setReadingLog] = useState(false)
   const [valid, setValid] = useState(0)
   const [replay, setReplay] = useState<string | null>(null)
+  const [diagnosis, setDiagnosis] = useState<Engine['diagnosis']>(null)
+  const why = useRef({ id: 0, key: '' })
   const worker = useRef<Worker | null>(null)
   const latest = useRef(0)
   const lastLog = useRef(0)
@@ -71,6 +76,7 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
       if (data.type === 'failed') { setStatus('failed'); return setFailure(data.message) }
       if (data.type === 'report') return download(`gpuggs-report.${data.format}`, data.format === 'html' ? 'text/html' : 'text/markdown', data.text)
       if (data.type === 'reply') { asked.current.open.get(data.id)?.(data.text); return void asked.current.open.delete(data.id) }
+      if (data.type === 'diagnosis') { if (data.id === why.current.id) setDiagnosis({ key: why.current.key, view: data.view, fraction: data.fraction, done: data.done }); return }
       if (data.type === 'log' && data.id !== lastLog.current) return
       if (data.type === 'log') { setLog(data.info); return setReadingLog(false) }
       if (data.id !== latest.current) return
@@ -104,6 +110,8 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
   const open = useCallback((shown: View | null) => {
     latest.current += 1
     lastLog.current += 1
+    why.current.id += 1
+    setDiagnosis(null)
     setView(shown); setChecked(shown); setStale(false); setRunning(false); setFraction(0); setInvalid(''); setLog(null); setReadingLog(false); setValid(0); setReplay(null)
     worker.current?.postMessage({ type: 'close' } satisfies ToWorker)
   }, [])
@@ -116,9 +124,16 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
   const readLog = useCallback((file: File) => {
     latest.current += 1
     lastLog.current += 1
+    why.current.id += 1
+    setDiagnosis(null)
     setRunning(false)
     setReadingLog(true)
     worker.current?.postMessage({ type: 'log', id: lastLog.current, file } satisfies ToWorker)
+  }, [])
+  const diagnose = useCallback((question: string, key: string) => {
+    why.current = { id: why.current.id + 1, key }
+    setDiagnosis(null)
+    worker.current?.postMessage({ type: 'diagnose', id: why.current.id, ask: question } satisfies ToWorker)
   }, [])
   const askReplay = useCallback((options: string[]) => {
     worker.current?.postMessage({ type: 'replay', id: latest.current, options } satisfies ToWorker)
@@ -131,5 +146,5 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
     asked.current.open.set(id, resolve)
     worker.current?.postMessage({ type: 'ask', id, what, text } satisfies ToWorker)
   }), [])
-  return { status, failure, view, checked, stale, running, fraction, invalid, open, send, log, readingLog, readLog, report, valid, askReplay, replay, ask }
+  return { status, failure, view, checked, stale, running, fraction, invalid, open, send, log, readingLog, readLog, report, valid, askReplay, replay, diagnose, diagnosis, ask }
 }

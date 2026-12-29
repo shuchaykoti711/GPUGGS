@@ -1,6 +1,6 @@
 import { Crew } from './crew'
-import { breathe, drain, loadSession, type Session } from './engine'
-import type { FromWorker, LogInfo, Question, Task, ToWorker } from './types'
+import { breathe, diagnoseStep, drain, loadSession, type Session } from './engine'
+import type { Diagnosis, FromWorker, LogInfo, Question, Task, ToWorker } from './types'
 
 const post = (message: FromWorker) => self.postMessage(message)
 const ROUGH = 2     // simulated years behind the first, rough result
@@ -10,6 +10,7 @@ let session: Session | null = null
 let crew: Crew | undefined
 let current = 0
 let lastLog = 0
+let lastWhy = 0
 const latest: Partial<Record<Question, number>> = {}
 
 const LIMIT = 90_000
@@ -80,6 +81,24 @@ async function run(m: Extract<ToWorker, { type: 'scenario' }>) {
   post({ type: 'done', id: m.id, results: s.finished(), final: true })
 }
 
+/** Why jobs waited comes at once. The fixes follow one replay at a time, beside the simulation. */
+async function diagnose({ id, ask }: Extract<ToWorker, { type: 'diagnose' }>) {
+  const s = session!
+  const show = (text: string, fraction: number, done: boolean) => post({ type: 'diagnosis', id, view: JSON.parse(text) as Diagnosis, fraction, done })
+  const first = s.diagnose(ask)
+  if ((JSON.parse(first) as Diagnosis).error) return show(first, 1, true)
+  show(first, 0, false)
+  let since = performance.now(), drawn = since
+  for (let done = diagnoseStep(s); done !== null; done = diagnoseStep(s)) {
+    if (performance.now() - since < 60) continue
+    await breathe()
+    if (lastWhy !== id) return
+    since = performance.now()
+    if (since - drawn > 700) { show(s.diagnosed(), done, false); drawn = performance.now() }
+  }
+  show(s.diagnosed(), 1, true)
+}
+
 let ready: Promise<void> = Promise.resolve()
 self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   if (data.type === 'init') {
@@ -108,15 +127,25 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     if (session && current === data.id) post({ type: 'replay', id: data.id, text: session.replay(JSON.stringify(data.options)) })
     return
   }
+  if (data.type === 'diagnose') {
+    lastWhy = data.id
+    try {
+      await ready
+      if (lastWhy === data.id) await diagnose(data)
+    } catch (error) {
+      post({ type: 'diagnosis', id: data.id, view: { error: `The engine stopped: ${error instanceof Error ? error.message.trim().split('\n').at(-1) : error}` }, fraction: 1, done: true })
+    }
+    return
+  }
   if (data.type === 'close') {
-    current = lastLog = -1
+    current = lastLog = lastWhy = -1
     await ready.catch(() => {})
     crew?.stop()
     session?.forget_log()
     return
   }
   if (data.type === 'log') {
-    current = -1   // stop the running simulation
+    current = lastWhy = -1   // stop what is running
     lastLog = data.id
     try {
       await ready

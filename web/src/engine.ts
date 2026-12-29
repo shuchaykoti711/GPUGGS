@@ -55,6 +55,10 @@ export interface Session {
   merge(text: string): void
   step(): { toJs(): number[]; destroy(): void } | undefined
   view(): string
+  diagnose(ask: string): string
+  diagnose_step(): { toJs(): number[]; destroy(): void } | undefined
+  diagnosed(): string
+  why_report(text: string): string
   replay(options: string): string
   report(format: string): string
   choose(inputs: string): string
@@ -69,8 +73,11 @@ export function openSession(py: PyodideAPI, wheel: ArrayBuffer): Session {
 }
 
 /** Run one simulation. Returns the share finished, or null when nothing is left. */
-export function step(session: Session): number | null {
-  const got = session.step()
+export const step = (session: Session) => share(session.step())
+/** The same for one replay of the diagnosis. */
+export const diagnoseStep = (session: Session) => share(session.diagnose_step())
+
+function share(got: ReturnType<Session['step']>): number | null {
   if (!got) return null
   const [done, total] = got.toJs()
   got.destroy()

@@ -67,7 +67,7 @@ export interface Quality {
 
 export type LogInfo =
   | { error: string }
-  | { error: null; format: string; rows_read: number; partitions: { name: string; jobs: number; gpu_hours: number; peak_gpus: number | null }[] }
+  | { error: null; hash: string; format: string; rows_read: number; partitions: { name: string; jobs: number; gpu_hours: number; peak_gpus: number | null }[] }
 
 /** A price at which another option becomes best. */
 export interface Turn { at: number; id: string }
@@ -96,17 +96,39 @@ export interface View {
   policy_information: string; first_batch: number; simulations: number
 }
 
+/** src/gpuggs/diagnose.py: why the jobs of a log waited, and each fix replayed. */
+export interface Fix {
+  id: string; name: string; gpus: boolean; words: string; waited_h: number; cut: number; low: number; high: number; draws: number
+  one_cut: number; many_cut: number; worse: number; ceiling: boolean
+}
+export interface Diagnosed {
+  error: null; gpus: number; policy: string; finished: boolean
+  match: { ok: boolean; words: string; rows: { who: string; jobs: number; real_h: number; replayed_h: number; factor: number }[] } | null
+  why: {
+    answer: string; waited_h: number; short_h: number; free_h: number; free_share: number; jobs: number; delayed: number; first: string; last: string
+    by_size: { who: string; jobs: number; waited_h: number; free_h: number; mean_h: number }[]
+    held: { known: boolean; words: string }; cannot: string[]; next: string
+  }
+  fixes: {
+    answer: string; rows: Fix[]; periods?: number; effort?: { name: string; words: string }[]
+    left_out?: { name: string; words: string }[]; assumed?: string[]; caution?: string | null
+  } | null
+  limits: string[]; warnings: string[]; credit: string
+}
+export type Diagnosis = Diagnosed | { error: string }
+
 /** src/gpuggs/replay.py: number, submitted, left the queue, started, ended, GPUs, in cloud. Null is after the week. */
 export interface ReplayPool { id: string; gpus: number; jobs: [number, number | null, number | null, number | null, number | null, number, number][] }
 export interface Replay { hours: number; crowded: boolean; pools: ReplayPool[] }
 
 /** Questions the engine answers without a pool. */
-export type Question = 'choose' | 'summaries' | 'pick' | 'results'
+export type Question = 'choose' | 'summaries' | 'pick' | 'results' | 'why_report'
 export type ToWorker =
   | { type: 'init'; base: string; wheel: string; outcomes: string; example: string }
   | { type: 'scenario'; id: number; scenario: string; marginal: number | null; saved: { scenario: string; results: string } | null }
   | { type: 'log'; id: number; file: File }
   | { type: 'close' }
+  | { type: 'diagnose'; id: number; ask: string }
   | { type: 'replay'; id: number; options: string[] }
   | { type: 'report'; format: 'html' | 'md' }
   | { type: 'ask'; id: number; what: Question; text: string }
@@ -116,6 +138,7 @@ export type FromWorker =
   | { type: 'failed'; message: string }
   | { type: 'log'; id: number; info: LogInfo }
   | { type: 'report'; format: 'html' | 'md'; text: string }
+  | { type: 'diagnosis'; id: number; view: Diagnosis; fraction: number; done: boolean }
   | { type: 'reply'; id: number; text: string | null }
   | { type: 'replay'; id: number; text: string }
   | { type: 'invalid'; id: number; message: string }
