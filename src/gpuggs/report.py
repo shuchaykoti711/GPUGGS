@@ -16,6 +16,8 @@ h1{font-size:24px}h2{font-size:18px;margin-top:32px}h3{font-size:15px;margin-top
 .scroll{overflow-x:auto}table{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:6px 12px;border-bottom:1px solid #383838;white-space:nowrap;font-weight:400}
 th:first-child,td:first-child{text-align:left;padding-left:0}
+.bars{display:grid;grid-template-columns:max-content 1fr max-content;gap:10px 12px;align-items:center;margin:16px 0}
+.bars i{height:12px;border-radius:0 4px 4px 0;background:#3987e5;min-width:2px}.bars i.less{background:#d95926}.bars b{font-weight:600}
 .facts th,.facts td{text-align:left;white-space:normal}thead th{color:#a6a6a6}
 @media print{body{color:#191919;background:#fff}th,td{border-color:#ddd}thead th{color:#5f5f5f}}"""
 
@@ -167,6 +169,12 @@ def _html(items: list[tuple], title: str) -> str:
             facts = ' class="facts"' if body[0][:2] in (["Input", "Value"], ["Item", "Value"]) else ""
             out.append(f'<div class="scroll"><table{facts}><thead>{row(body[0], "th")}</thead><tbody>'
                        + "".join(row(r, "td") for r in body[1]) + "</tbody></table></div>")
+        elif kind == "bars":
+            top = max((abs(x) for _, x, _ in body[0]), default=0) or 1
+            out.append('<div class="bars">' + "".join(
+                f'<span>{escape(name)}</span><i class="{"less" if x < 0 else ""}" style="width:{abs(x) / top:.1%}"></i>'
+                f"<b>{escape(words)}</b>"
+                for name, x, words in body[0]) + "</div>")
         else:
             out.append(f'<p class="answer">{escape(body[0])}</p>' if kind == "answer" else f"<{kind}>{escape(body[0])}</{kind}>")
     return ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
@@ -187,6 +195,8 @@ def _markdown(items: list[tuple]) -> str:
         elif kind == "table":
             row = lambda cells: "| " + " | ".join(_plain(c) for c in cells) + " |"
             out.append("\n".join([row(body[0]), "|" + " --- |" * len(body[0]), *map(row, body[1])]))
+        elif kind == "bars":
+            continue                    # the table under it has the same numbers
         elif kind == "answer":
             out.append(f"**{_plain(body[0])}**")
         else:
@@ -194,7 +204,10 @@ def _markdown(items: list[tuple]) -> str:
     return "\n\n".join(out) + "\n"
 
 
-def render(s: Scenario, view: dict, form: str) -> str:
+def draw(items: list[tuple], title: str, form: str) -> str:
     """form is html or md."""
-    items = blocks(s, view)
-    return _html(items, f"G-PUGGs report: {s.name}") if form == "html" else _markdown(items)
+    return _html(items, title) if form == "html" else _markdown(items)
+
+
+def render(s: Scenario, view: dict, form: str) -> str:
+    return draw(blocks(s, view), f"G-PUGGs report: {s.name}", form)
