@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { blank, EXAMPLES, fromLink, isPublished, MOST, PAPER, PAPER_RESULT, toLink, type Change, type ChoiceInputs, type ChoiceResult, type Imported, type Limit, type ModelInput } from './choice'
-import { count, percent } from './format'
+import { blank, EXAMPLES, fromFile, fromLink, isPublished, MOST, PAPER, PAPER_RESULT, save, saved, sourceOf, toFile, toLink, type Change, type ChoiceInputs, type ChoiceResult, type Imported, type Limit, type ModelInput } from './choice'
+import { count, download, percent, smallEnough } from './format'
 import { NumberField } from './inputs'
 import type { Engine } from './useEngine'
 
@@ -21,18 +21,14 @@ interface Shown { of: ChoiceInputs; result: ChoiceResult | null; problem: string
 /** Results already worked out, by their inputs. */
 const answers = new Map<string, Omit<Shown, 'of'>>(EXAMPLES.map((x) => [JSON.stringify(x.inputs), { result: x.result, problem: '' }]))
 
-// Kept for this tab, so visiting a pool and coming back does not lose the numbers.
-const KEPT = 'gpuggs-models'
-const kept = () => { try { return sessionStorage.getItem(KEPT) ?? '' } catch { return '' } }
-const keep = (text: string) => { try { sessionStorage.setItem(KEPT, text) } catch { /* storage is blocked */ } }
-
-const linked = () => location.hash.slice(1).split('/')[1] || kept()
-function read(): { inputs: ChoiceInputs; damaged: boolean } {
-  const text = linked()
-  if (!text) return { inputs: PAPER, damaged: false }
-  const ready = EXAMPLES.find((x) => x.id === text)
-  if (ready) return { inputs: ready.inputs, damaged: false }
-  try { return { inputs: fromLink(text), damaged: false } } catch { return { inputs: PAPER, damaged: true } }
+/** The comparison in the address, else the saved one, else the paper's. visiting: it is not the saved one, so saving waits for a yes. */
+function read(): { inputs: ChoiceInputs; damaged: boolean; visiting: boolean } {
+  const text = location.hash.slice(1).split('/')[1], mine = saved()
+  if (!text) return { inputs: mine ?? PAPER, damaged: false, visiting: false }
+  try {
+    const inputs = EXAMPLES.find((x) => x.id === text)?.inputs ?? fromLink(text)
+    return { inputs, damaged: false, visiting: !!mine && JSON.stringify(mine) !== JSON.stringify(inputs) }
+  } catch { return { inputs: mine ?? PAPER, damaged: true, visiting: false } }
 }
 
 /** A number that may be left out. */
@@ -132,7 +128,7 @@ function DecisionMap({ result, inputs }: { result: ChoiceResult; inputs: ChoiceI
   )
 }
 
-function Measures({ result }: { result: ChoiceResult }) {
+function Measures({ result, inputs }: { result: ChoiceResult; inputs: ChoiceInputs | null }) {
   const { models, best } = result
   const cell = (key: 'task' | 'hour' | 'mj', j: number) => {
     const x = models[j].per[key]
@@ -149,7 +145,7 @@ function Measures({ result }: { result: ChoiceResult }) {
         <tbody>
           {models.map((m, j) => (
             <tr key={m.label}>
-              <th scope="row"><span className="swatch" style={{ background: color(j) }} />{m.label}{m.never && <small className="never">Never the best pick</small>}</th>
+              <th scope="row"><span className="swatch" style={{ background: color(j) }} />{m.label}{inputs && <small className="never">{sourceOf(inputs.models[j])}</small>}{m.never && <small className="never">Never the best pick</small>}</th>
               <td>{m.whole ? <b>{count(m.whole)}</b> : 0}</td>
               <td className="theory">{exactly(m.tasks)}</td>
               {cell('task', j)}{cell('hour', j)}{cell('mj', j)}
@@ -221,7 +217,7 @@ function ModelForm({ m, n, change, remove }: { m: ModelInput; n: number; change:
   )
   return (
     <fieldset className="model">
-      <legend><span className="swatch" style={{ background: color(n) }} />Model {n + 1}</legend>
+      <legend><span className="swatch" style={{ background: color(n) }} />Model {n + 1}<span className="from">{sourceOf(m)}</span></legend>
       {text('name', 'Model', 'Name')}{text('machine', 'Machine', '8x H100')}
       {published
         ? <Optional label="Value per task" unit="$" value={m.value} onChange={(value) => change({ value, range: null })} />
@@ -246,7 +242,11 @@ function Section({ id, title, children }: { id: string; title: string; children:
 export function ModelsPage({ engine }: { engine: Engine }) {
   const [start] = useState(read)
   const [inputs, setInputs] = useState(start.inputs)
+  const touched = useRef(false)      // only what someone changed is saved, never an example or a link they looked at
+  const edit = (x: ChoiceInputs | ((old: ChoiceInputs) => ChoiceInputs)) => { touched.current = true; setInputs(x) }
   const [damaged, setDamaged] = useState(start.damaged)
+  const [visiting, setVisiting] = useState(start.visiting)
+  const [note, setNote] = useState<{ text: string; bad?: boolean; undo?: ChoiceInputs } | null>(null)
   const [shown, setShown] = useState<Shown>({ of: start.inputs, result: null, problem: '' })
   const [imported, setImported] = useState<Imported | null>(null)
   const [copied, setCopied] = useState('')
@@ -263,7 +263,8 @@ export function ModelsPage({ engine }: { engine: Engine }) {
     const go = () => {
       if (!/^#models(\/|$)/.test(location.hash)) return
       const got = read()
-      setInputs(got.inputs); setDamaged(got.damaged); setImported(null)
+      touched.current = false
+      setInputs(got.inputs); setDamaged(got.damaged); setVisiting(got.visiting); setImported(null); setNote(null)
     }
     addEventListener('hashchange', go)
     return () => removeEventListener('hashchange', go)
@@ -273,12 +274,12 @@ export function ModelsPage({ engine }: { engine: Engine }) {
   useEffect(() => {
     setCopied('')
     const text = inputs === PAPER ? '' : toLink(inputs)
-    keep(text)
+    if (touched.current && !visiting && !save(inputs)) setNote({ text: 'Not saved. This browser blocks storage. Use Export to keep these numbers.', bad: true })
     const timer = setTimeout(() => {
       if (/^#models(\/|$)/.test(location.hash)) history.replaceState(null, '', text ? `#models/${text}` : '#models')
     }, 150)
     return () => clearTimeout(timer)
-  }, [inputs])
+  }, [inputs, visiting])
 
   useEffect(() => {
     if (inputs === PAPER) return setShown({ of: PAPER, result: PAPER_RESULT, problem: '' })
@@ -298,19 +299,29 @@ export function ModelsPage({ engine }: { engine: Engine }) {
     return () => { live = false; clearTimeout(timer) }
   }, [inputs, status, ask])
 
-  const set = (part: Partial<ChoiceInputs>) => setInputs((x) => ({ ...x, ...part }))
-  const setModel = (i: number, part: Partial<ModelInput>) => setInputs((x) => ({ ...x, models: x.models.map((m, j) => (j === i ? { ...m, ...part } : m)) }))
+  const set = (part: Partial<ChoiceInputs>) => edit((x) => ({ ...x, ...part }))
+  const setModel = (i: number, part: Partial<ModelInput>) => edit((x) => ({ ...x, models: x.models.map((m, j) => (j === i ? { ...m, ...part, ...(m.from && Object.keys(part).some((k) => k !== 'name' && k !== 'machine') && { from: 'edited' as const }) } : m)) }))
   const bring = async (files: File[]) => {
     if (!files.length) return
     const text = await ask('summaries', JSON.stringify(await Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text() })))))
     if (text === null) return
     const got = JSON.parse(text) as Imported
     setImported(got)
-    if (got.models.length) setInputs((x) => ({ ...x, models: [...(x.models === PAPER.models ? [] : x.models.filter((m) => m.name || m.cost !== null)), ...got.models.map((m) => m.row)].slice(0, MOST) }))
+    if (got.models.length) edit((x) => ({ ...x, models: [...(x.models === PAPER.models ? [] : x.models.filter((m) => m.name || m.cost !== null)), ...got.models.map((m) => ({ ...m.row, from: 'measured' as const }))].slice(0, MOST) }))
   }
   const copy = async () => {
     const link = `${location.href.split('#')[0]}#models/${toLink(inputs)}`
     try { await navigator.clipboard.writeText(link); setCopied('Link copied. Anyone with it can see these numbers.') } catch { setCopied('Copy the address of this page instead.') }
+  }
+
+  /** Replace everything with a comparison from a file, with a way back. */
+  const load = async (f?: File) => {
+    if (!f) return
+    try {
+      smallEnough(f)
+      const got = fromFile(await f.text())
+      setNote({ text: 'Imported.', undo: inputs }); setImported(null); setVisiting(false); edit(got)
+    } catch (e) { setNote({ text: (e as Error).message, bad: true }) }
   }
 
   const waiting = !result && !problem
@@ -321,7 +332,11 @@ export function ModelsPage({ engine }: { engine: Engine }) {
   return (
     <main className="models">
       <h1>Is the bigger model worth it?</h1>
-      {damaged && <p className="notice bad" role="alert">This link is damaged, so the example is shown.</p>}
+      {damaged && <p className="notice bad" role="alert">This link is damaged, so {saved() ? 'your own comparison' : 'the example'} is shown.</p>}
+      {visiting && <p className="notice">
+        This is not your saved comparison. Yours is untouched. <button className="link" onClick={() => { location.hash = '#models' }}>Open mine</button> or{' '}
+        <button className="link" onClick={() => { touched.current = true; setVisiting(false) }}>save this one instead</button>.
+      </p>}
       <div className={`choice${working ? ' working' : ''}`} aria-live="polite">
         {working && result && <p className="calculating">Calculating. Below is your earlier result.</p>}
         {result && <>
@@ -370,7 +385,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
         </Section>
         <Section id="measures-title" title="Three ways to rank them">
           <p className="note">Net value, estimated from benchmark tasks: value minus the cost of running, reviewing and failing.</p>
-          <Measures result={result} />
+          <Measures result={result} inputs={of.models.length === result.models.length ? of : null} />
           {result.models.some((m) => m.range) && <p className="note">The published ranges describe value per MJ as one ratio. They are not used in the answer.</p>}
           {result.notes.filter((x) => !Object.values(result.off).includes(x)).map((x) => <p className="note" key={x}>{x}</p>)}
         </Section>
@@ -395,14 +410,18 @@ export function ModelsPage({ engine }: { engine: Engine }) {
       <div ref={own}><Section id="own-title" title="Your own numbers">
         <p className="note">Up to {MOST} models. Type them in, or load summary.json from ipw run or ipw bench, one file per model. Files stay on this computer.</p>
         <div className="row">
-          <button onClick={() => { setImported(null); set({ models: [blank(), blank()] }) }}>Start empty</button>
+          <button onClick={() => { setImported(null); setNote({ text: 'Started empty.', undo: inputs }); set({ models: [blank(), blank()] }) }}>Start empty</button>
           <button disabled={inputs.models.length >= MOST} onClick={() => set({ models: [...inputs.models, blank()] })}>Add a model</button>
           <button disabled={status !== 'ready'} onClick={() => file.current?.click()}>Load summary.json</button>
           <input ref={file} hidden type="file" multiple accept=".json,application/json" onChange={(e) => { void bring([...e.target.files ?? []]); e.target.value = '' }} />
-          {inputs !== PAPER && <button onClick={() => { setImported(null); setInputs(PAPER) }}>Back to the example</button>}
+          {inputs !== PAPER && <button onClick={() => { setImported(null); touched.current = false; setVisiting(!!saved()); setInputs(PAPER) }}>Back to the example</button>}
           <button onClick={() => void copy()}>Copy link</button>
+          <button onClick={() => download('gpuggs-models.json', 'application/json', toFile(inputs))}>Export</button>
+          <label className="button">Import<input type="file" accept=".json,application/json" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = '' }} /></label>
         </div>
+        <p className="note">Saved in this browser as you type. Export makes a file you can load again here or on another computer.</p>
         <p role="status" className="note">{copied}</p>
+        {note && <p role={note.bad ? 'alert' : 'status'} className={note.bad ? 'problem' : ''}>{note.text}{note.undo && <> <button className="link" onClick={() => { edit(note.undo!); setNote(null) }}>Undo</button></>}</p>}
         {imported && <div className="imported">
           {imported.problems.map((p, i) => <p className="problem" role="alert" key={i}>{p.file}: {p.message}</p>)}
           {imported.warnings.map((w) => <p className="line" key={w}>{w}</p>)}
@@ -412,8 +431,8 @@ export function ModelsPage({ engine }: { engine: Engine }) {
         </div>}
         {example ? <p className="line">The example rows are read only. <button className="link" onClick={() => set({ models: PAPER.models.map((m) => ({ ...m })) })}>Edit a copy</button></p> : <>
           {typed && <div className="knobs">
-            <NumberField label="Expert time per task" unit="hours" value={inputs.expert_hours} min={0} max={1e6} onChange={(x) => set({ expert_hours: x })} />
-            <NumberField label="Expert pay" unit="$ / hour" value={inputs.wage} min={0} max={1e6} onChange={(x) => set({ wage: x })}
+            <NumberField label="Expert time per task" unit="hours" value={inputs.expert_hours} min={0} max={1e6} onChange={(x) => set({ expert_hours: x })} from={inputs.expert_hours === PAPER.expert_hours ? 'Assumed' : 'You entered'} />
+            <NumberField label="Expert pay" unit="$ / hour" value={inputs.wage} min={0} max={1e6} onChange={(x) => set({ wage: x })} from={inputs.wage === PAPER.wage ? 'Assumed' : 'You entered'}
               help={`One success is worth ${dollars(inputs.expert_hours * inputs.wage * inputs.scale)}. Both start as placeholders, so enter your own.`} />
           </div>}
           {problem && <p className="problem">{problem}</p>}
