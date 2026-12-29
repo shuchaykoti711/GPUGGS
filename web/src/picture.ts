@@ -1,4 +1,4 @@
-import { cutoffOf, rate, short } from './format'
+import { cutoffOf, rate, short, leadOf } from './format'
 import type { ChoiceInputs, ChoiceResult } from './choice'
 import type { PickResult } from './pick'
 import type { View } from './types'
@@ -89,8 +89,8 @@ export const optionMap = (view: View, k: number, colors: Record<string, number>)
   view.v_grid.forEach((v, row) => {
     put(c, rate(v), x + side - 12, top + (row + .5) * high + 6, `500 17px ${TEXT}`, soft, 'right', side - 12)
     view.scenarios.forEach((s, col) => {
-      const { best } = s.cells[row], at = [x + side + col * wide, top + row * high] as const
-      const sameLeft = col > 0 && view.scenarios[col - 1].cells[row].best === best, sameAbove = row > 0 && s.cells[row - 1].best === best
+      const best = leadOf(s.cells[row]), at = [x + side + col * wide, top + row * high] as const
+      const sameLeft = col > 0 && leadOf(view.scenarios[col - 1].cells[row]) === best, sameAbove = row > 0 && leadOf(s.cells[row - 1]) === best
       c.fillStyle = best ? solid(`color-mix(in srgb, var(${colors[best] ? `--series-${colors[best]}` : '--series-keep'}) 52%, var(--page))`) : ink('--surface')
       fillCell(c, x + side, top, wide, high, col, row, sameLeft ? 0 : 2, sameAbove ? 0 : 2)
       const now = s.multiplier === 1 && row === k

@@ -110,7 +110,7 @@ export function Watch({ engine, view, best }: { engine: Engine; view: View; best
       </div>
       {others.length > 0 && <div className="field at">
         <label htmlFor="other">Compare with</label>
-        <select id="other" value={other?.id} onChange={(e) => setPicked(e.target.value)}>{others.map((o) => <option key={o.id} value={o.id}>{move(o)}{o.id === best ? ' (best)' : ''}</option>)}</select>
+        <select id="other" value={other?.id} onChange={(e) => setPicked(e.target.value)}>{others.map((o) => <option key={o.id} value={o.id}>{move(o)}{o.id === best ? ' (comes first)' : ''}</option>)}</select>
       </div>}
       <div className="pair">
         {pools.map((p, i) => <Side key={i} pool={p} t={shown} title={i ? move(view.options.find((o) => o.id === p.id) ?? { id: p.id, kind: 'keep' }) : 'The pool today'} />)}

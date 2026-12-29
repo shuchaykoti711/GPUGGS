@@ -57,6 +57,10 @@ export const Sources = () => (
       GPUs on one Princeton cluster. Which fix replays its suggestions on your log. <Out to="https://arxiv.org/abs/2610.36329">arXiv 2610.36329</Out>
     </li>
     <li>
+      <b>Smallest area first.</b> Carastan-Santos, de Camargo, Trystram and Zrigui, CCGrid 2019. The rule behind smallest jobs
+      first, tested there on other clusters. <Out to="https://hal.science/hal-02237895">HAL</Out>
+    </li>
+    <li>
       <b>EASY backfill.</b> Lifka, The ANL/IBM SP scheduling system, 1995. The queue rule used here.{' '}
       <Out to="https://doi.org/10.1007/3-540-60153-8_35">Paper</Out>
     </li>
@@ -207,6 +211,15 @@ export const How = () => (
       same years as a GPU, plus hours every month, at an hourly rate. The hours are guesses you can change. A fix helps when it cuts
       waiting by 5% or more. When no savings are shown, no costs are shown either.
     </p>
+    <p>
+      The cheapest fix that gets most of the benefit comes first. If one with no new hardware gets at least 90% of the best gain, it is
+      the main answer and the best one comes second. You can change the 90%.
+    </p>
+    <p>
+      Smallest jobs first orders the line by expected run time x GPUs, and jobs that have waited over 24 hours go ahead. Big jobs often
+      pay for it, so their waiting is always shown. What one job cost everyone else comes from replaying the log without it. Those
+      numbers do not add up across jobs.
+    </p>
     <p><a href="#research">Research</a> has what this showed on real logs.</p>
 
     <h2>Checking it against real queues</h2>
@@ -235,7 +248,7 @@ export const How = () => (
 
     <h2 id="checked">How this was checked</h2>
     <p>
-      748 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
+      778 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
       check that your browser gives the same numbers as Python.
     </p>
     <p>

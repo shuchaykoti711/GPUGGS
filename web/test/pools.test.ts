@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest'
 import { FIRST_PICK } from '../src/pick'
-import { complete, when } from '../src/format'
+import { complete, STAFF, when } from '../src/format'
+import line from '../src/generated/examples/example-line.json'
+import type { Diagnosed } from '../src/types'
 import { PAPER } from '../src/choice'
-import { baseOf, changes, headline, readBackup, record, summarize, type Run } from '../src/pools'
+import { baseOf, changes, fixFirst, headline, readBackup, record, summarize, type Run } from '../src/pools'
 import { EXAMPLE, EXAMPLE_VIEW } from '../src/useEngine'
 
 const run = (over: Partial<Run> = {}) =>
@@ -95,4 +97,24 @@ test('a backup carries the model comparison, and nothing it does not know', () =
   expect(got.pick).toBeNull()      // backups made before the model test still open
   expect(readBackup(file({ pick: FIRST_PICK })).pick).toEqual(FIRST_PICK)
   expect(() => readBackup(file({ pick: { ...FIRST_PICK, tasks: 'x' } }))).toThrow('damaged')
+})
+
+test('the list says what Which fix says, unless both say backfill', () => {
+  const lead = { id: 'idle', name: 'Stop idle jobs', words: '67% less', month: 877, do: 'Stop idle jobs.', gain: 'Less waiting.' }
+  const summary = { ...summarize(EXAMPLE_VIEW, 1), move: 'Switch to backfill' }
+  expect(fixFirst({ lead, summary })).toEqual(lead)
+  expect(fixFirst({ lead: { ...lead, id: 'backfill' }, summary })).toBeNull()
+  expect(fixFirst({ lead: { ...lead, id: 'backfill' }, summary: { ...summary, move: 'Buy 2 more GPUs' } })).not.toBeNull()
+  expect(fixFirst({ summary })).toBeNull()
+})
+
+test('staff costs: one default, one place, and old saves keep theirs', () => {
+  const { wage, hours } = (line.diagnosis as unknown as Diagnosed).fixes!.costs!
+  expect([wage, hours.backfill]).toEqual([STAFF.wage, STAFF.backfill])
+  const old = { id: 'p', scenario: EXAMPLE, created: 1, updated: 1, summary: null, logName: null, staff: { wage: 60, hours: { backfill: [4, 2] } } }
+  const { pools } = readBackup(JSON.stringify({ format: 'gpuggs-backup', version: 2, pools: [old], runs: [] }))
+  expect(pools[0].scenario.staff).toEqual(old.staff)
+  expect(changes(EXAMPLE, pools[0].scenario)).toEqual(['Staff cost: $100 an hour to $60 an hour', 'Staff hours, backfill: 8 to set up and 1 a month to 4 to set up and 2 a month'])
+  expect(changes(EXAMPLE, { ...EXAMPLE, enough: .8 })).toEqual(['Lead with no new hardware at: 90% of the best gain to 80% of the best gain'])
+  expect(() => complete({ ...EXAMPLE, staff: { hours: { backfill: [1] } } }, EXAMPLE)).toThrow('unusable')
 })

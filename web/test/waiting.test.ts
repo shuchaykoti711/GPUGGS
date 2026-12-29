@@ -15,10 +15,11 @@ test('the two example logs tell opposite stories', () => {
   const [a, b] = [line, full].map((x) => x.diagnosis as unknown as Diagnosed)
   expect(a.why.free_share).toBeGreaterThan(.5)
   expect(a.why.next).toContain('Buying may not fix this')
-  expect(a.fixes!.rows[0].id).toBe('backfill')
+  expect(a.fixes!.costs!.lead!.id).toBe('backfill')
   expect(b.why.free_share).toBeLessThan(.1)
   expect(b.fixes!.rows[0].gpus).toBe(true)
-  expect(b.fixes!.answer).toContain('No fix here would shorten the queue much without new GPUs')
+  expect(b.fixes!.answer).toContain('3 more GPUs would help most here')
+  expect(b.fixes!.costs!.lead).toBeNull()
   expect([a.finished, b.finished, b.why.held.known]).toEqual([true, true, true])
 })
 

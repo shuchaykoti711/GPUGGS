@@ -5,7 +5,7 @@ import { HowShort, Star } from './how'
 import { NOT_MODELED } from './importer'
 import { HOUR_HELP, NumberField } from './inputs'
 import { PICKS } from './pick'
-import { headline, type Pools } from './pools'
+import { fixFirst, headline, type Pools } from './pools'
 import { PugOnRack } from './pug'
 import type { Scenario } from './types'
 import { EXAMPLE } from './useEngine'
@@ -109,13 +109,13 @@ export function Home({ store }: { store: Pools }) {
         {pools.length === 0 ? <p>No pools yet.</p> : (
           <ul className="pools">
             {pools.map((p) => {
-              const w = p.scenario.workload, x = p.summary
+              const w = p.scenario.workload, x = p.summary, first = fixFirst(p)
               return (
                 <li key={p.id}>
                   <a href={`#pool/${p.id}`}>
                     <span className="who"><b>{p.scenario.name}</b><small>{p.scenario.pool.gpus} GPUs, {w.kind === 'synthetic' ? `${percent(w.load)} busy` : p.logName ?? 'job log'}</small></span>
-                    <span className="does">{headline(x)}{x?.advice === 'full' && x.assumes && <small>{x.assumes}</small>}</span>
-                    <span className="gain">{x?.advice === 'full' && x.net !== null && x.net > 0 ? <>{money(x.net)}<small>gain a month</small></> : x?.advice === 'full' && x.overloaded && x.cash !== null ? <>{money(x.cash)}<small>added cost a month</small></> : null}</span>
+                    <span className="does">{first ? <>{first.name}<small>{first.gain}{x?.advice === 'full' && x.move && ` Of buying, renting and scheduling: ${x.move}.`}</small></> : <>{headline(x)}{x?.advice === 'full' && x.assumes && <small>{x.assumes}</small>}</>}</span>
+                    <span className="gain">{first ? <>{money(first.month)}<small>staff cost a month</small></> : x?.advice === 'full' && x.net !== null && x.net > 0 ? <>{money(x.net)}<small>gain a month</small></> : x?.advice === 'full' && x.overloaded && x.cash !== null ? <>{money(x.cash)}<small>added cost a month</small></> : null}</span>
                     <small className="at-time">{p.updated ? when(p.updated) : 'Example'}</small>
                   </a>
                 </li>
@@ -132,7 +132,7 @@ export function Home({ store }: { store: Pools }) {
             {latest.map((r) => (
               <li key={r.id}>
                 <small>{when(r.at)}</small>
-                <span><a href={`#pool/${r.pool}/history`}>{name(r.pool)}</a>: {headline(r.summary)}{r.summary.wait !== null && r.summary.advice === 'full' ? `, ${hours(r.summary.wait)} average wait` : ''}</span>
+                <span><a href={`#pool/${r.pool}/history`}>{name(r.pool)}</a>: {pools.some((p) => p.id === r.pool && fixFirst(p)) && 'of buying, renting and scheduling, '}{headline(r.summary)}{r.summary.wait !== null && r.summary.advice === 'full' ? `, ${hours(r.summary.wait)} average wait` : ''}</span>
               </li>
             ))}
           </ul>

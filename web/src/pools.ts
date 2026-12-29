@@ -3,8 +3,8 @@ import shipped from '../examples.json'
 import { checked, save, saved, type ChoiceInputs } from './choice'
 import { checkedPick, savedPick, savePick, type PickInputs } from './pick'
 import * as db from './db'
-import { complete, CUTOFF, cutoffOf, exact, gridIndex, hours, money, move, rate } from './format'
-import type { Diagnosed, Scenario, View } from './types'
+import { complete, CUTOFF, cutoffOf, ENOUGH, exact, gridIndex, hours, leadOf, money, move, rate, STAFF } from './format'
+import type { Diagnosed, Lead, Scenario, Staff, View } from './types'
 import { exampleUrl, FIRST, logUrl } from './examples'
 import { ENGINE, EXAMPLE, EXAMPLE_VIEW } from './useEngine'
 
@@ -14,39 +14,46 @@ export interface Summary {
   net: number | null; cash: number | null; wait: number | null; waitNow: number | null
   assumes?: string | null; cutoff?: number
 }
-export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null; /** The example a copy was made from. */ base?: string; waiting?: Waiting; staff?: Staff }
+export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null; /** The example a copy was made from. */ base?: string; waiting?: Waiting; /** What Which fix says to try first, if it needs no new hardware. */ lead?: Lead | null }
 export interface Run { id: string; pool: string; at: number; scenario: Scenario; summary: Summary; changes: string[]; note: string; logName: string | null }
 /** Finished simulations of a pool, and the inputs and engine they came from. */
 export interface Saved { id: string; view: View; results: string | null; scenario: Scenario; engine: string }
 interface Log { id: string; file: File }
 
 /** What the diagnosis assumes, and the sizes the pool had before some dates. */
-export interface Waiting { before: [string, number][]; won_back: number; share: number; slower: number }
-export const WAITING: Waiting = { before: [], won_back: .03, share: .5, slower: 1.2 }
-/** What someone changed about the cost of a fix: the hourly rate, and hours to set up and hours a month. */
-export interface Staff { wage?: number; hours?: Record<string, [number, number]> }
+export interface Waiting { before: [string, number][]; won_back: number; share: number; slower: number; /** Hours after which a job goes ahead of smaller ones. */ patience?: number }
+export const WAITING: Waiting = { before: [], won_back: .03, share: .5, slower: 1.2, patience: 24 }
 /** A finished diagnosis. key names the log, the settings and the engine it came from. */
 export interface Diagnosis { id: string; key: string; view: Diagnosed }
 export const waitingAsk = ({ scenario: s, waiting = WAITING }: Pick<Pool, 'scenario' | 'waiting'>) => (s.workload.kind !== 'import' ? null
-  : JSON.stringify({ gpus: s.pool.gpus, policy: s.pool.policy, partition: s.workload.partition ?? null, ...waiting }))
+  : JSON.stringify({ gpus: s.pool.gpus, policy: s.pool.policy, partition: s.workload.partition ?? null, ...WAITING, ...waiting }))
 export const waitingKey = (hash: string, ask: string) => `${ENGINE}|${hash}|${ask}`
+/** The staff costs of older builds were kept beside the scenario. They belong in it, so every page uses the same ones. */
+function moveStaff<T extends Pool>({ staff, ...pool }: T & { staff?: Staff }): Pool {
+  return staff && !pool.scenario.staff ? { ...pool, scenario: { ...pool.scenario, staff } } : pool
+}
 const whyId = (id: string) => `${id}/waiting`
 
 export function summarize(view: View, v: number): Summary {
   const k = gridIndex(view, v)
   const today = view.scenarios.find((s) => s.multiplier === 1) ?? view.scenarios[0]
-  const best = today.options.find((o) => o.id === today.cells[k].best)
-  const now = today.options[0]
+  const best = today.options.find((o) => o.id === leadOf(today.cells[k]))
+  const now = today.options[0], top = today.options.find((o) => o.id === today.cells[k].best)
+  const second = top && best && top !== best ? `Highest gain: ${move(top)}, ${money(top.by_v[k].net!)} a month better off.` : null
   return {
     advice: view.advice, overloaded: today.overloaded, move: best ? move(best) : null,
     net: best && !today.overloaded ? best.by_v[k].net : null, cash: best?.cash ?? null,
     wait: best?.wait_h ?? null, waitNow: today.overloaded ? null : now.wait_h,
-    assumes: view.speedup?.[k]?.if ?? null, cutoff: cutoffOf(view),
+    assumes: view.speedup?.[k]?.if ?? second, cutoff: cutoffOf(view),
   }
 }
 
 /** The result in a few words, or why there is none. */
 export const headline = (s: Summary | null) => (!s ? 'Not run yet' : s.advice !== 'full' ? 'No advice, see Accuracy' : s.move ?? `No option stays below ${exact(s.cutoff ?? CUTOFF)} busy`)
+
+/** The fix that comes before the dollar answer. Null when there is none, or when both say backfill. */
+export const fixFirst = ({ lead, summary }: Pick<Pool, 'lead' | 'summary'>) =>
+  (lead && !(lead.id === 'backfill' && summary?.advice === 'full' && summary.move === 'Switch to backfill') ? lead : null)
 
 const HOUR_LINE = 'Value of an hour'
 const describe = (o: Scenario['options'][number]) =>
@@ -64,6 +71,12 @@ export function changes(a: Scenario, b: Scenario): string[] {
   add('GPUs', a.pool.gpus, b.pool.gpus)
   add('Scheduler', a.pool.policy, b.pool.policy)
   add('Safety cutoff', a.pool.cutoff ?? CUTOFF, b.pool.cutoff ?? CUTOFF, exact)
+  add('Lead with no new hardware at', a.enough ?? ENOUGH, b.enough ?? ENOUGH, (x: number) => `${share(x)} of the best gain`)
+  add('Staff cost', a.staff?.wage ?? STAFF.wage, b.staff?.wage ?? STAFF.wage, (x: number) => `${rate(x)} an hour`)
+  for (const id of new Set([...Object.keys(a.staff?.hours ?? {}), ...Object.keys(b.staff?.hours ?? {})])) {
+    const pair = (s: Scenario) => s.staff?.hours?.[id] ?? (id === 'backfill' ? STAFF.backfill : null)
+    add(`Staff hours, ${id}`, pair(a), pair(b), (x: [number, number] | null) => (x ? `${x[0]} to set up and ${x[1]} a month` : 'as assumed'))
+  }
   if (p.kind !== q.kind) out.push(q.kind === 'import' ? 'Jobs now come from a log' : 'Jobs now come from a description')
   if (p.kind === 'synthetic' && q.kind === 'synthetic') {
     add('Busy', p.load, q.load, share)
@@ -130,17 +143,18 @@ export function readBackup(text: string): Backup {
   const within = (x: unknown, low: number, high: number) => (typeof x === 'number' && x >= low && x <= high ? x : damaged())
   const waiting = (x: Waiting): Waiting => ({
     before: Array.isArray(x?.before) && x.before.length <= 50 ? x.before.map(([date, n]) => [/^\d{4}-\d\d-\d\d$/.test(word(date)) ? date : damaged(), within(n, 1, 100_000)]) : damaged(),
-    won_back: within(x.won_back, 0, .5), share: within(x.share, 0, 1), slower: within(x.slower, 1, 3),
+    won_back: within(x.won_back, 0, .5), share: within(x.share, 0, 1), slower: within(x.slower, 1, 3), ...(x.patience !== undefined && { patience: within(x.patience, 1, 10_000) }),
   })
   const staff = (x: Staff): Staff => ({
     ...(x.wage !== undefined && { wage: within(x.wage, 0, 1e5) }),
     ...(x.hours && { hours: Object.fromEntries(Object.entries(x.hours).slice(0, 10).map(([k, pair]) => [id(k),
       Array.isArray(pair) && pair.length === 2 ? [within(pair[0], 0, 1e5), within(pair[1], 0, 1e5)] as [number, number] : damaged()])) }),
   })
+  const lead = (x: Lead): Lead => ({ id: id(x?.id), name: word(x.name), words: word(x.words), month: within(x.month, 0, 1e12), do: word(x.do, 500), gain: word(x.gain, 500) })
   if (data.pools.length > 1000 || data.runs.length > 20_000) damaged()
-  const pools = data.pools.map((p): Pool => ({
+  const pools = data.pools.map((p: Pool & { staff?: Staff }): Pool => moveStaff({
     id: id(p?.id), scenario: scenario(p.scenario), created: time(p.created), updated: time(p.updated), summary: p.summary ? summary(p.summary) : null,
-    logName: words(p.logName), ...(p.base !== undefined && { base: id(p.base) }), ...(p.waiting && { waiting: waiting(p.waiting) }), ...(p.staff && { staff: staff(p.staff) }),
+    logName: words(p.logName), ...(p.base !== undefined && { base: id(p.base) }), ...(p.waiting && { waiting: waiting(p.waiting) }), ...(p.staff && { staff: staff(p.staff) }), ...(p.lead && { lead: lead(p.lead) }),
   }))
   const runs = data.runs.map((r): Run => ({
     id: id(r?.id), pool: id(r.pool), at: time(r.at), scenario: scenario(r.scenario), summary: summary(r.summary), note: word(r.note ?? '', 5000), logName: words(r.logName),
@@ -204,7 +218,7 @@ export function usePools() {
         found = { pools: p, runs: r.sort((a, b) => b.at - a.at) }
       } catch (e) { setTrouble(`Nothing will be kept after you close this tab. This browser blocks storage (${(e as Error)?.message || 'no reason given'}).`) }
       if (!live) return
-      show({ ...found, pools: found.pools.sort((a, b) => a.created - b.created) })
+      show({ ...found, pools: found.pools.map(moveStaff).sort((a, b) => a.created - b.created) })
       setReady(true)
       setEmpty(!found.pools.length)
     })()
@@ -230,7 +244,7 @@ export function usePools() {
       /** New inputs make the listed result out of date until the next run. A new name does not. */
       change(id: string, scenario: Scenario) {
         const old = find(id)
-        if (old) set(id, { scenario, updated: Date.now(), ...(changes(old.scenario, scenario).length ? { summary: null } : {}) })
+        if (old) set(id, { scenario, updated: Date.now(), ...(changes(old.scenario, scenario).length ? { summary: null } : {}), ...(waitingAsk(old) !== waitingAsk({ ...old, scenario }) ? { lead: null } : {}) })
       },
       async create(scenario: Scenario, file: File | null) {
         const id = newId(), at = Date.now()
@@ -247,7 +261,7 @@ export function usePools() {
         const more = [() => db.put('results', { id, view, results: JSON.stringify(results), scenario, engine: ENGINE } satisfies Saved)]
         if (file) more.push(() => db.put('logs', { id, file } as Log))
         if (diagnosis) more.push(() => db.put('results', { id: whyId(id), key: waitingKey(hash!, waitingAsk({ scenario })!), view: diagnosis } satisfies Diagnosis))
-        await insert({ id, scenario, created: Date.now(), updated: 0, summary: summarize(view, scenario.v), logName: file?.name ?? null }, ...more)
+        await insert({ id, scenario, created: Date.now(), updated: 0, summary: summarize(view, scenario.v), logName: file?.name ?? null, lead: diagnosis?.fixes?.costs?.lead ?? null }, ...more)
       },
       async duplicate(id: string) {
         const old = find(id)!, copy = newId(), at = Date.now()
@@ -271,10 +285,11 @@ export function usePools() {
       keepWaiting(id: string, key: string, view: Diagnosed) {
         if (find(id)) void write(() => db.put('results', { id: whyId(id), key, view } satisfies Diagnosis))
       },
-      setWaiting: (id: string, waiting: Waiting) => set(id, { waiting, updated: Date.now() }),
-      setStaff: (id: string, staff: Staff) => set(id, { staff, updated: Date.now() }),
+      setWaiting: (id: string, waiting: Waiting) => set(id, { waiting, lead: null, updated: Date.now() }),
+      /** What Which fix says now, so the list of pools and Overview say the same. */
+      setLead(id: string, lead: Lead | null) { if (JSON.stringify(find(id)?.lead ?? null) !== JSON.stringify(lead)) set(id, { lead }) },
       keepLog(id: string, file: File) {
-        set(id, { logName: file.name })
+        set(id, { logName: file.name, lead: null })
         void write(() => db.put('logs', { id, file } as Log))
       },
       finish(saved: Saved, final: boolean) {

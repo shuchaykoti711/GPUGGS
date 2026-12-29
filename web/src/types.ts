@@ -34,7 +34,12 @@ export interface Scenario {
   v: number
   v_grid: number[]
   induced: { on: boolean; elasticity: number }
+  /** Share of the best gain at which a fix with no new hardware leads. Missing means 90%. */
+  enough?: number | null
+  /** Hourly rate, and hours to set up and hours a month for each fix. What is missing keeps its default. */
+  staff?: Staff | null
 }
+export interface Staff { wage?: number; hours?: Record<string, [number, number]> }
 
 export interface Priced {
   value: number; total_cost: number; net: number | null; share_positive: number | null
@@ -47,7 +52,8 @@ export interface Row {
   cloud_gpu_hours: number | null; cloud_jobs: number | null; user_queue_hours: number | null; by_v: Priced[]
 }
 
-export interface Cell { v: number; best: string | null; runner_up: string | null; margin: number | null }
+/** best: the highest gain. lead: what to do first, which may be a cheaper fix that gets most of it. Older results have no lead. */
+export interface Cell { v: number; best: string | null; lead?: string | null; runner_up: string | null; margin: number | null }
 /** normal: below the cutoff. tight: up to 100% busy. over: 100% or more. overloaded covers the last two. */
 export type Level = 'normal' | 'tight' | 'over'
 export interface DemandView { name: string; multiplier: number; overloaded: boolean; level: Level; options: Row[]; cells: Cell[] }
@@ -75,6 +81,7 @@ export interface View {
   options: { id: string; kind: OptionInput['kind']; measured?: { speedup: number; runs: number; low: number; high: number } }[]
   /** GPUs this busy or more are never recommended. Missing in results saved by older builds, which used 95%. */
   cutoff?: number
+  enough?: number
   v_grid: number[]; v: number; replicates: number; replicates_planned: number; settled: boolean; gpu_month: number
   scenarios: DemandView[]
   safest: { v: number; id: string | null; max_regret: number | null; regrets: Record<string, number> }[]
@@ -85,7 +92,7 @@ export interface View {
   /** Between which demand levels the best option changes. */
   turns?: string[][]
   /** What to do today and what that assumes. Missing in results saved by older builds. */
-  action?: ({ do: string; if: string } | null)[]
+  action?: ({ do: string; if: string; /** The option with the highest gain, when another one leads. */ second?: string } | null)[]
   /** The best way to fix the queue, rent and buy at today's demand, for each v. Missing in results saved by older builds. */
   ways?: { name: string; option: string | null; gain: number | null; cost: number | null; wait_h: number | null; why: string | null }[][]
   /** What the best option today takes for granted, when it is faster code. */
@@ -104,10 +111,18 @@ export interface Fix {
   one_cut: number; many_cut: number; worse: number; ceiling: boolean
   /** GPUs added, and what sharing saves and adds. Missing in results saved by older builds. */
   add?: number; trade?: string
+  /** Uses true run times, which nobody knows beforehand. */
+  hindsight?: boolean
+  /** For a new job order: who waits longer, and whether big jobs would by over 25%. */
+  pays?: string; harm?: boolean
 }
+/** The fix to try first, when it needs no new hardware. */
+export interface Lead { id: string; name: string; words: string; month: number; do: string; gain: string }
 /** src/gpuggs/fixcost.py: what each fix costs a month. */
 export interface FixCosts {
   rows: { id: string; name: string; cut: number; drop: string; month: number; covers: string }[]
+  /** Missing in results saved by older builds. */
+  answer?: string; enough?: number; lead?: Lead | null
   line: string; next: string; note: string; wage: number; hours: Record<string, [number, number]>; ownership: Scenario['ownership']
 }
 export interface Diagnosed {
@@ -123,6 +138,9 @@ export interface Diagnosed {
     left_out?: { name: string; words: string }[]; assumed?: string[]; caution?: string | null
   } | null
   limits: string[]; warnings: string[]; credit: string
+  /** The fixes are ranked. What one job cost may still be running. Missing in results saved by older builds. */
+  ranked?: boolean
+  one_job?: { done: boolean; tried: number; line: string; rows: { day: string; gpus: number; hours: number; added_h: number }[]; later: string; notes: string[] } | null
 }
 export type Diagnosis = Diagnosed | { error: string }
 

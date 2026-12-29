@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { CUTOFF, demandName } from './format'
+import { CUTOFF, demandName, ENOUGH, STAFF } from './format'
 import type { OptionInput, Scenario, View, Workload } from './types'
 import { EXAMPLE, SOURCES } from './useEngine'
 
@@ -194,7 +194,17 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
               <div className="fields">
                 {o.kind === 'buy' && <NumberField label="Buy" unit="GPUs" value={o.add_gpus} min={1} max={512} whole onChange={(x) => setOption(i, { add_gpus: x })} />}
                 {o.kind === 'rent' && <NumberField label="Rent cloud after waiting" unit="hours" value={o.max_wait_h} min={0} max={10000} onChange={(x) => setOption(i, { max_wait_h: x })} />}
-                {o.kind === 'reschedule' && <p>Switch to backfill</p>}
+                {o.kind === 'reschedule' && <>
+                  <p>Switch to backfill. No new hardware, but it takes staff time. The hours are guesses.</p>
+                  {(['Staff time to set it up', 'Staff time to keep it going'] as const).map((label, n) => (
+                    <NumberField key={label} label={label} unit={n ? 'hours a month' : 'hours'} value={(s.staff?.hours?.backfill ?? STAFF.backfill)[n]} min={0} max={1e5} onChange={(x) => {
+                      const pair = [...(s.staff?.hours?.backfill ?? STAFF.backfill)] as [number, number]
+                      pair[n] = x
+                      change({ ...s, staff: { ...s.staff, hours: { ...s.staff?.hours, backfill: pair } } })
+                    }} />
+                  ))}
+                  <NumberField label="Staff cost" unit="$ / hour" value={s.staff?.wage ?? STAFF.wage} min={0} max={1e5} onChange={(wage) => change({ ...s, staff: { ...s.staff, wage } })} />
+                </>}
                 {o.kind === 'optimize' && <>
                   <Speedup option={o} found={measured[i]} start={base.options.find((x) => x.kind === 'optimize')} set={(part) => setOption(i, part)} />
                   <NumberField label="Jobs it reaches" unit="%" value={o.share * 100} min={1} max={100} onChange={(x) => setOption(i, { share: x / 100 })} />
@@ -259,6 +269,8 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
         <Range label="Try a low and high cloud price" unit="$ / GPU-hour" price={s.cloud.price_per_gpu_hour} value={s.price_range?.cloud} max={1e4} onChange={(x) => setRange('cloud', x)} />
         <h3>Safety cutoff</h3>
         <NumberField label="Never recommend GPUs this busy" unit="% or more" value={(s.pool.cutoff ?? CUTOFF) * 100} min={50} max={99} onChange={(x) => set('pool', { cutoff: x / 100 })} from={origin(s.pool.cutoff ?? CUTOFF, base.pool.cutoff ?? CUTOFF)} help="Waits grow very fast as GPUs near 100%." />
+        <h3>What comes first</h3>
+        <NumberField label="Lead with a fix that needs no new hardware when it gets" unit="% of the best gain" value={(s.enough ?? ENOUGH) * 100} min={50} max={100} onChange={(x) => change({ ...s, enough: x / 100 })} from={origin(s.enough ?? ENOUGH, base.enough ?? ENOUGH)} help="100 always leads with the highest gain." />
         <h3>Experimental</h3>
         <label className="check"><input type="checkbox" checked={s.induced.on} onChange={(e) => set('induced', { on: e.target.checked })} /> Users submit more when results come back faster</label>
         <div className="field">

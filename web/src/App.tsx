@@ -9,7 +9,7 @@ import { PoolPage, TABS, type Tab } from './pool'
 import { entries, FILES, Research } from './research'
 import { usePools, type Pools, type Saved } from './pools'
 import { PugHead } from './pug'
-import { useWaiting } from './waiting'
+import { useCosts, useWaiting } from './waiting'
 import { useEngine, type Engine } from './useEngine'
 
 const STUDIES = entries(FILES)
@@ -86,7 +86,11 @@ function useSession(store: Pools, engine: Engine, id: string | null, demand: str
     if (id) void load(id).then(({ file }) => { if (file) chooseLog(file) })
   }, [id, chooseLog])
   const waiting = useWaiting(store, engine, id, opened === id)
-  return { open: opened === id, chooseLog, reuseLog, waiting }
+  const ranked = waiting.done || (!waiting.old && waiting.view?.ranked === true)
+  const costs = useCosts(store.pools.find((p) => p.id === id), waiting.view, engine, !ranked)
+  const lead = costs.costs && ranked && opened === id ? JSON.stringify(costs.costs.lead ?? null) : null
+  useEffect(() => { if (id && lead) store.setLead(id, JSON.parse(lead)) }, [id, lead])
+  return { open: opened === id, chooseLog, reuseLog, waiting, costs }
 }
 
 const moved = movedTo(location.hostname, import.meta.env.VITE_SITE_URL as string)

@@ -1,8 +1,8 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { count, formatName, formats, money, saveResult } from './format'
+import { count, ENOUGH, exact, formatName, formats, money, saveResult } from './format'
 import { NumberField } from './inputs'
-import { WAITING, waitingAsk, waitingKey, type Diagnosis, type Pool, type Pools, type Staff, type Waiting } from './pools'
-import type { Format, Diagnosed, FixCosts } from './types'
+import { WAITING, waitingAsk, waitingKey, type Diagnosis, type Pool, type Pools, type Waiting } from './pools'
+import type { Format, Diagnosed, FixCosts, Staff } from './types'
 import type { Engine } from './useEngine'
 
 /** What is known about why the open pool waits. old: it belongs to earlier inputs. */
@@ -64,8 +64,29 @@ const Match = ({ view, pool }: { view: Diagnosed; pool: Pool }) => (
   </section>
 )
 
+/** The jobs that made others wait longest. Nobody is named. */
+function OneJob({ view, done }: { view: Diagnosed; done: boolean }) {
+  const x = view.one_job
+  if (!x || (!x.line && done)) return null
+  return (
+    <section aria-labelledby="one-title">
+      <h2 id="one-title">What one job cost everyone else</h2>
+      {!x.line ? <p className="progress" role="status">Replaying the log without each of the largest jobs.</p> : <>
+        <p>{x.line} {x.rows.length > 0 && x.later}</p>
+        {x.rows.length > 0 && <table className="data stack">
+          <thead><tr><th scope="col">Day</th><th scope="col">GPUs</th><th scope="col">Ran for</th><th scope="col">Waiting added for others</th></tr></thead>
+          <tbody>{x.rows.map((r, i) => (
+            <tr key={i}><th scope="row">{r.day}</th><td data-label="GPUs">{r.gpus}</td><td data-label="Ran for">{span(r.hours)}</td><td data-label="Waiting added for others">{span(r.added_h)}</td></tr>
+          ))}</tbody>
+        </table>}
+        <ul className="plain-list">{x.notes.map((y) => <li key={y}>{y}</li>)}</ul>
+      </>}
+    </section>
+  )
+}
+
 export function WhyTab({ pool, store, state, edit }: { pool: Pool; store: Pools; state: WaitingState; edit: () => void }) {
-  const { view, problem, old } = state
+  const { view, problem, old, done } = state
   const settings = pool.waiting ?? WAITING
   const most = view ? Math.max(...view.why.by_size.map((r) => r.waited_h), 1e-9) : 1
   return (
@@ -95,6 +116,7 @@ export function WhyTab({ pool, store, state, edit }: { pool: Pool; store: Pools;
           </>}
           <p>{view.why.held.words}</p>
         </section>
+        <OneJob view={view} done={done} />
         {view.why.cannot.length > 0 && <section aria-labelledby="cannot-title">
           <h2 id="cannot-title">What this log cannot show</h2>
           <ul className="plain-list">{view.why.cannot.map((x) => <li key={x}>{x}</li>)}</ul>
@@ -126,12 +148,14 @@ function Sizes({ settings, set }: { settings: Waiting; set: (before: Waiting['be
 }
 
 /** The cost of each fix. The ones that came with the result hold until someone changes a price. */
-function useCosts(pool: Pool, view: Diagnosed | null, engine: Engine, wait: boolean) {
+export interface Costs { costs: FixCosts | null; problem: string }
+export function useCosts(pool: Pool | undefined, view: Diagnosed | null, engine: Engine, wait: boolean): Costs {
   const { ask, status } = engine
   const rows = view?.fixes?.rows, came = view?.fixes?.costs
-  const { staff, scenario } = pool
-  const prices = JSON.stringify({ ownership: scenario.ownership, wage: staff?.wage ?? null, hours: staff?.hours ?? {} })
-  const same = !!came && !staff && JSON.stringify(came.ownership) === JSON.stringify(scenario.ownership)
+  const scenario = pool?.scenario, staff = scenario?.staff
+  const prices = JSON.stringify({ ownership: scenario?.ownership, wage: staff?.wage ?? null, hours: staff?.hours ?? {}, enough: scenario?.enough ?? null })
+  // A result from before the 90% rule has no lead, so it is priced again.
+  const same = came?.lead !== undefined && !staff && (scenario?.enough ?? ENOUGH) === came.enough && JSON.stringify(came.ownership) === JSON.stringify(scenario?.ownership)
   const [priced, setPriced] = useState<{ rows: unknown; prices: string; costs: FixCosts | null; problem: string } | null>(null)
   useEffect(() => {
     if (same || !rows?.length || wait || status !== 'ready') return
@@ -143,22 +167,21 @@ function useCosts(pool: Pool, view: Diagnosed | null, engine: Engine, wait: bool
     })
     return () => { live = false }
   }, [same, rows, prices, wait, status, ask])
-  if (same) return { costs: came, problem: '' }
+  if (same) return { costs: came!, problem: '' }
   return priced?.rows === rows && priced?.prices === prices ? priced : { costs: null, problem: '' }
 }
 
-export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pools; engine: Engine; state: WaitingState }) {
+export function FixTab({ pool, store, engine, state, costs: { costs, problem: unpriced } }: { pool: Pool; store: Pools; engine: Engine; state: WaitingState; costs: Costs }) {
   const { view, problem, old, done, fraction } = state
-  const settings = pool.waiting ?? WAITING
+  const settings = { ...WAITING, ...pool.waiting }
   const set = (patch: Partial<Waiting>) => store.setWaiting(pool.id, { ...settings, ...patch })
   const fixes = view?.fixes
   const rows = fixes?.rows ?? []
   const most = Math.max(...rows.map((r) => Math.abs(r.cut)), 1e-9)
-  const working = !!view && !problem && engine.status === 'ready' && (old || !done)
-  const { costs, problem: unpriced } = useCosts(pool, view, engine, working)
+  const working = !!view && !problem && engine.status === 'ready' && (old || !(done || view.ranked))
   const month = (id: string) => costs?.rows.find((r) => r.id === id)?.month
   const staffed = costs?.rows.filter((r) => r.id in costs.hours) ?? []
-  const setStaff = (patch: Partial<Staff>) => store.setStaff(pool.id, { ...pool.staff, ...patch })
+  const setStaff = (patch: Partial<Staff>) => store.change(pool.id, { ...pool.scenario, staff: { ...pool.scenario.staff, ...patch } })
   const save = async (form: Format) => {
     const now = view && fixes ? { ...view, fixes: { ...fixes, costs: costs ?? undefined } } : view
     const text = await engine.ask('why_report', JSON.stringify({ view: now, name: `${pool.scenario.name}${(pool.base ?? pool.id).startsWith('example') ? ' (made-up data)' : ''}`, form }))
@@ -169,7 +192,7 @@ export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pool
       {problem && <p className="notice bad" role="alert">{problem}</p>}
       {!view ? <Empty state={state} engine={engine} /> : <>
         <div className="answer">
-          <h1>{fixes ? fixes.answer : view.finished ? 'No savings are shown for this log' : 'Replaying your log'}</h1>
+          <h1>{fixes ? (!working && costs?.answer) || fixes.answer : view.finished ? 'No savings are shown for this log' : 'Replaying your log'}</h1>
           {!fixes && view.finished && <p className="line">The replay does not match what happened, so any saving would be a guess. <a href={`#pool/${pool.id}/why`}>Why jobs waited</a> still holds, because it uses recorded times only.</p>}
           {costs && !working && <>
             <p className="line">{costs.line}</p>
@@ -193,6 +216,8 @@ export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pool
               </li>
             ))}</ul>
             {rows.filter((r) => r.trade).map((r) => <p key={r.id}>{r.name}: {r.trade}</p>)}
+            {rows.filter((r) => r.pays).map((r) => <p key={r.id}><b>{r.name}{r.hindsight && ', a ceiling'}.</b> {r.pays}</p>)}
+            <p className="note">A fix with no new hardware leads when it gets {exact(costs?.enough ?? ENOUGH)} of the biggest drop. You can change that under Edit inputs, Advanced settings.</p>
           </section>
           {costs && <section aria-labelledby="fix-cost-title">
             <h2 id="fix-cost-title">What each fix costs</h2>
@@ -211,7 +236,7 @@ export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pool
                   <NumberField key={`${r.id}${i}`} label={`${r.name}, ${what}`} unit="hours" value={costs.hours[r.id][i as number]} min={0} max={100000} onChange={(x) => {
                     const pair = [...costs.hours[r.id]] as [number, number]
                     pair[i as number] = x
-                    setStaff({ hours: { ...pool.staff?.hours, [r.id]: pair } })
+                    setStaff({ hours: { ...pool.scenario.staff?.hours, [r.id]: pair } })
                   }} />
                 )))}
               </fieldset>
@@ -244,6 +269,7 @@ export function FixTab({ pool, store, engine, state }: { pool: Pool; store: Pool
             <NumberField label="GPU time held by idle jobs" unit="%" value={settings.won_back * 100} min={0} max={50} onChange={(x) => set({ won_back: x / 100 })} help="Used only when the log has no GPU use. A Princeton cluster measured 2.8%." />
             <NumberField label="One-GPU jobs that would share" unit="%" value={settings.share * 100} min={0} max={100} onChange={(x) => set({ share: x / 100 })} />
             <NumberField label="How much longer a shared job runs" unit="x" value={settings.slower} min={1} max={3} onChange={(x) => set({ slower: x })} help="1.2 is a guess. Measure two of your own jobs together." />
+            <NumberField label="Longest a job may wait before it goes ahead of smaller ones" unit="hours" value={settings.patience ?? 24} min={1} max={10000} onChange={(x) => set({ patience: x })} help="Used by smallest jobs first." />
           </fieldset>
         </section>
         <section aria-labelledby="bounds-title">

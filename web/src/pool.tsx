@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { assignColors, complete, cutoffOf, demandTitle, exact, download, formatName, formats, gridIndex, hours, money, rate, readScenario, short, smallEnough, when } from './format'
+import { assignColors, complete, cutoffOf, demandTitle, ENOUGH, exact, download, formatName, formats, gridIndex, hours, leadOf, money, rate, readScenario, short, smallEnough, when } from './format'
 import { WorkloadSource } from './importer'
 import { Inputs } from './inputs'
-import { baseOf, headline, type Pool, type Pools, type Run } from './pools'
+import { baseOf, fixFirst, headline, type Pool, type Pools, type Run } from './pools'
 import type { Story } from './examples'
 import { BacktestView, BreakEven, DecisionMap, MarginalView, Outcomes } from './results'
 import type { Scenario, View } from './types'
 import { EXAMPLE, type Engine } from './useEngine'
 import { optionMap } from './picture'
 import { SaveImage } from './save-image'
-import { gain, Verdict } from './verdict'
-import { FixTab, hasStarts, WhyTab, type WaitingState } from './waiting'
+import { FixFirst, gain, Verdict } from './verdict'
+import { FixTab, hasStarts, WhyTab, type Costs, type WaitingState } from './waiting'
 import { Watch } from './watch'
 
 export const TABS = [['why', 'Why we wait'], ['fix', 'Which fix'], ['overview', 'Overview'], ['watch', 'Watch'], ['compare', 'Compare'], ['history', 'History'], ['accuracy', 'Accuracy'], ['report', 'Report']] as const
 export type Tab = (typeof TABS)[number][0]
-interface Session { waiting: WaitingState; open: boolean; chooseLog(file: File): void; reuseLog(): void }
+interface Session { waiting: WaitingState; costs: Costs; open: boolean; chooseLog(file: File): void; reuseLog(): void }
 
 export function PoolPage({ pool, story, tab: asked, store, engine, session, demand, setDemand }: {
   pool: Pool; story: Story | null; tab: Tab | null; store: Pools; engine: Engine; session: Session; demand: string; setDemand: (d: string) => void
@@ -91,8 +91,8 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
         {tab === 'history' ? <History runs={runs} current={scenario} store={store} restore={(s) => change({ ...s, name: scenario.name })} />
           : !session.open ? null
             : tab === 'why' ? <WhyTab pool={pool} store={store} state={session.waiting} edit={() => setInputs(true)} />
-              : tab === 'fix' ? <FixTab pool={pool} store={store} engine={engine} state={session.waiting} />
-            : view ? <Results tab={tab} pool={pool} next={story?.next && JSON.stringify({ ...scenario, name: '' }) === JSON.stringify({ ...baseOf(pool), name: '' }) ? story.next : undefined} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} editOptions={editOptions} />
+              : tab === 'fix' ? <FixTab pool={pool} store={store} engine={engine} state={session.waiting} costs={session.costs} />
+            : view ? <Results tab={tab} pool={pool} view={{ ...view, ...checked }} engine={engine} explore={explore} setExplore={setExplore} demand={demand} setDemand={setDemand} change={change} editOptions={editOptions} />
               : !lost && !engine.invalid && status !== 'failed' && <FirstRun engine={engine} />}
       </main>
 
@@ -137,8 +137,8 @@ function FirstRun({ engine: e }: { engine: Engine }) {
   )
 }
 
-function Results({ tab, pool, next, view, engine, explore, setExplore, demand, setDemand, change, editOptions }: {
-  tab: Tab; pool: Pool; /** What to do about an example, while its numbers are unchanged. */ next?: string; view: View; engine: Engine; explore: boolean; setExplore: (x: boolean) => void
+function Results({ tab, pool, view, engine, explore, setExplore, demand, setDemand, change, editOptions }: {
+  tab: Tab; pool: Pool; view: View; engine: Engine; explore: boolean; setExplore: (x: boolean) => void
   demand: string; setDemand: (d: string) => void; change: (s: Scenario) => void; editOptions: () => void
 }) {
   const { scenario } = pool
@@ -150,13 +150,15 @@ function Results({ tab, pool, next, view, engine, explore, setExplore, demand, s
   const dollars = view.advice !== 'none' || explore
   const name = (id: string | null) => (id ? short(id, view.options.find((o) => o.id === id)!.kind) : 'None')
   const old = engine.stale && !engine.invalid
-  const best = s.options.find((o) => o.id === s.cells[k].best)
+  const best = s.options.find((o) => o.id === s.cells[k].best), lead = s.options.find((o) => o.id === leadOf(s.cells[k]))
+  const first = fixFirst(pool)
   return (
     <div className={old ? 'results stale' : 'results'} aria-busy={old}>
       {tab === 'overview' && <>
         <div className="answer">
           {rough(engine, view) && <p className="rough">Rough first result from {view.replicates} simulated years. It gets finer in a few seconds.</p>}
-          {view.advice === 'full' ? <Verdict view={view} k={k} edit={editOptions} />
+          {first ? <FixFirst lead={first} pool={pool.id} second={view.advice === 'full' ? view.action?.[k]?.do ?? null : null} />
+            : view.advice === 'full' ? <Verdict view={view} k={k} edit={editOptions} />
             : <h1>{view.advice === 'results' ? 'Rough match only' : 'No dollar advice for this log'}</h1>}
           <p className="line">
             {view.advice === 'full' ? view.answer[k]
@@ -166,10 +168,11 @@ function Results({ tab, pool, next, view, engine, explore, setExplore, demand, s
           {view.quality && view.quality.full_weeks < 4 && <p className="line">The log has {view.quality.full_weeks} full weeks and needs 4.</p>}
           {view.advice === 'none' && !explore && <button onClick={() => setExplore(true)}>Explore anyway</button>}
           {view.advice === 'none' && explore && <p className="line">Exploration only. Do not base a purchase on these numbers.</p>}
-          {next && <p className="next">Next: {next}</p>}
           <Progress engine={engine} view={view} />
           {view.advice === 'full' && view.action?.[k] && <SaveImage name={scenario.name} disabled={old || !!engine.invalid || rough(engine, view)} picture={() => ({
-            tool: `GPU queue: ${scenario.name}`, action: view.action![k]!.do, assumes: view.action![k]!.if, fact: gain(view, k), tag: madeFrom(pool), chart: optionMap(view, k, colors),
+            tool: `GPU queue: ${scenario.name}`, tag: madeFrom(pool), chart: optionMap(view, k, colors),
+            ...(first ? { action: first.do, assumes: first.gain, fact: `Of buying, renting and scheduling: ${view.action![k]!.do}` }
+              : { action: view.action![k]!.do, assumes: view.action![k]!.if, fact: gain(view, k) }),
           })} />}
         </div>
         {dollars && <Ways view={view} k={k} described={scenario.workload.kind === 'synthetic'} />}
@@ -180,11 +183,13 @@ function Results({ tab, pool, next, view, engine, explore, setExplore, demand, s
             {!best ? `No listed option stays below ${exact(cutoffOf(view))} busy.`
               : s.overloaded ? `${best.id} costs least. ${s.level === 'over' ? 'Demand exceeds what the current pool can do.' : 'The current pool has little headroom.'}`
                 : best.kind === 'keep' ? 'Nothing beats keeping the current pool.'
-                  : `${best.id} is best, worth about ${money(best.by_v[k].net!)} a month more than changing nothing.`}{' '}
+                  : lead && lead !== best ? `${lead.id} comes first, worth about ${money(lead.by_v[k].net!)} a month more than changing nothing with no new hardware. ${best.id} gains the most, ${money(best.by_v[k].net!)}.`
+                    : `${best.id} is best, worth about ${money(best.by_v[k].net!)} a month more than changing nothing.`}{' '}
             <a href={`#pool/${pool.id}/compare`}>Compare all options</a>
           </p>
           <section aria-labelledby="change-title">
             <h2 id="change-title">What would change the answer</h2>
+            <p className="note">This and the two tables below go by gain alone. A fix with no new hardware leads when it gets {exact(view.enough ?? ENOUGH)} of the best gain. You can change that under Edit inputs, Advanced settings.</p>
             <ul className="plain-list">{view.changes[k].map((x) => <li key={x}>{x}</li>)}</ul>
           </section>
           {view.prices && <section aria-labelledby="prices-title">
@@ -205,7 +210,7 @@ function Results({ tab, pool, next, view, engine, explore, setExplore, demand, s
           <BreakEven view={view} k={k} name={name} />
         </>}
       </>}
-      {tab === 'watch' && <Watch engine={engine} view={view} best={today?.cells[k].best ?? null} />}
+      {tab === 'watch' && <Watch engine={engine} view={view} best={today ? leadOf(today.cells[k]) : null} />}
       {tab === 'compare' && (dollars ? <>
         <div className="field at">
           <label htmlFor="at">Future demand</label>

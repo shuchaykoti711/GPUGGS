@@ -13,8 +13,8 @@ export const exampleUrl = (id: string) => new URL(FILES[`./generated/examples/${
 export const FIRST = 'example-jam'
 /** The finished report behind the main button on the opening page. */
 export const LEAD = 'example-line'
-const others = list.map((x) => ({ id: x.id, name: x.scenario.name, gpus: x.scenario.pool?.gpus ?? EXAMPLE.pool.gpus, story: x.story, watch: x.watch, log: 'log' in x, ...('question' in x && { question: x.question as string, tab: x.tab as string }), ...('next' in x && { next: x.next as string }) }))
-export interface Story { id: string; name: string; gpus: number; story: string; watch: string; log: boolean; question?: string; tab?: string; next?: string }
+const others = list.map((x) => ({ id: x.id, name: x.scenario.name, gpus: x.scenario.pool?.gpus ?? EXAMPLE.pool.gpus, story: x.story, watch: x.watch, log: 'log' in x, ...('question' in x && { question: x.question as string, tab: x.tab as string }) }))
+export interface Story { id: string; name: string; gpus: number; story: string; watch: string; log: boolean; question?: string; tab?: string }
 /** The order of the questions on the examples page. */
 const ASKED = ['example-line', 'example-idle', 'example-lab']
 const ALL: Story[] = [

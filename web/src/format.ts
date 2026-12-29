@@ -1,4 +1,4 @@
-import type { Format, OptionInput, Row, Scenario, View } from './types'
+import type { Cell, Format, OptionInput, Row, Scenario, View } from './types'
 
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 export const money = (x: number) => `${x < 0 && Math.round(x) !== 0 ? '-' : ''}$${whole.format(Math.abs(Math.round(x)))}`
@@ -9,6 +9,12 @@ export const percent = (x: number) => `${Math.round(x * 100)}%`
 /** The safety cutoff of a result, and how to write it. */
 export const CUTOFF = 0.95
 export const cutoffOf = (view: Pick<View, 'cutoff'> | null) => view?.cutoff ?? CUTOFF
+/** Share of the best gain at which a fix with no new hardware leads. */
+export const ENOUGH = 0.9
+/** Guesses, the same as in economics.py: dollars an hour, and hours to set up and a month for backfill. */
+export const STAFF = { wage: 100, backfill: [8, 1] as [number, number] }
+/** What to do first in a cell. */
+export const leadOf = (cell: Cell) => (cell.lead === undefined ? cell.best : cell.lead)
 export const exact = (x: number) => `${Number((x * 100).toFixed(2))}%`
 /** GPU load. Never rounds up into the next level. */
 export const busy = (x: number, cutoff = CUTOFF) => (x >= cutoff - 0.005 && x < cutoff ? `under ${exact(cutoff)}` : x >= 0.995 && x < 1 ? 'under 100%' : percent(x))
@@ -118,7 +124,9 @@ export function complete(data: unknown, base: Scenario): Scenario {
   // Optional fields. Missing and null both mean the default.
   const fine = (x: unknown) => x === undefined || x === null || (typeof x === 'number' && Number.isFinite(x))
   const two = (x: unknown) => Array.isArray(x) && x.length === 2 && x.every((n) => typeof n === 'number' && Number.isFinite(n))
-  if (![s.pool.cutoff, s.cloud.max_gpus, s.cloud.speed].every(fine)) throw new Error('This scenario has an unusable advanced setting.')
+  if (![s.pool.cutoff, s.enough, s.cloud.max_gpus, s.cloud.speed].every(fine)) throw new Error('This scenario has an unusable advanced setting.')
+  const staff = s.staff as Loose | undefined | null
+  if (staff !== undefined && staff !== null && (typeof staff !== 'object' || Array.isArray(staff) || !fine(staff.wage) || (staff.hours !== undefined && (typeof staff.hours !== 'object' || !staff.hours || !Object.values(staff.hours).every(two))))) throw new Error('This scenario has unusable staff costs.')
   const range = s.price_range
   if (range !== undefined && range !== null && (typeof range !== 'object' || ![range.gpu, range.cloud].every((x) => x === undefined || x === null || two(x)))) throw new Error('This scenario has an unusable price range.')
   if (s.options.some((o) => o.kind === 'optimize' && !(fine(o.other_cost) && (o.measured === undefined || o.measured === null || (Array.isArray(o.measured) && o.measured.every(two)))))) throw new Error('This scenario has an unusable option.')

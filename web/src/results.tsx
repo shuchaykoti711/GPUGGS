@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BacktestChart, MarginalBars, Spread } from './charts'
-import { busy, colorOf, count, cutoffOf, demandTitle, exact, hours, money, percent, rate, short, tooBusy } from './format'
+import { busy, colorOf, count, cutoffOf, demandTitle, ENOUGH, exact, hours, leadOf, money, percent, rate, short, tooBusy } from './format'
 import type { DemandView, View } from './types'
 
 type Colors = Record<string, number>
@@ -14,7 +14,7 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
   return (
     <section aria-labelledby="map-title">
       <h2 id="map-title">Best move, by demand and value of an hour</h2>
-      <p className="note">Across: future demand. Down: what one hour sooner is worth. Pick a square to use it.</p>
+      <p className="note">Across: future demand. Down: what one hour sooner is worth. Pick a square to use it. A fix with no new hardware is named when it gets {exact(view.enough ?? ENOUGH)} of the best gain.</p>
       <table className="map">
         <thead>
           <tr>
@@ -29,11 +29,11 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
             <tr key={v}>
               <th scope="row">{rate(v)}</th>
               {view.scenarios.map((s, col) => {
-                const { best } = s.cells[row]
+                const best = leadOf(s.cells[row])
                 const on = s.name === demand && row === k
                 // Neighbors with the same answer read as one region, named once at its corner.
-                const left = col > 0 && view.scenarios[col - 1].cells[row].best === best
-                const above = row > 0 && s.cells[row - 1].best === best
+                const left = col > 0 && leadOf(view.scenarios[col - 1].cells[row]) === best
+                const above = row > 0 && leadOf(s.cells[row - 1]) === best
                 const name = best ? short(best, kinds[best]) : 'None'
                 return (
                   <td key={s.name}>
@@ -61,7 +61,7 @@ export function DecisionMap({ view, k, demand, colors, onSelect }: {
 export function Outcomes({ view, s, k, colors }: { view: View; s: DemandView; k: number; colors: Colors }) {
   const [more, setMore] = useState(false)
   const keep = s.options[0]
-  const best = s.cells[k].best
+  const best = s.cells[k].best, lead = leadOf(s.cells[k])
   const over = s.overloaded, cutoff = cutoffOf(view)
   const induced = s.options.some((r) => r.response > 1)
   return (
@@ -93,8 +93,8 @@ export function Outcomes({ view, s, k, colors }: { view: View; s: DemandView; k:
             {s.options.map((r) => {
               const p = r.by_v[k]
               return (
-                <tr key={r.id} className={r.id === best ? 'best' : undefined}>
-                  <th scope="row"><Swatch color={colorOf(colors, r.id)} />{r.id}{r.id === best && <span className="tag">, best</span>}</th>
+                <tr key={r.id} className={r.id === lead ? 'best' : undefined}>
+                  <th scope="row"><Swatch color={colorOf(colors, r.id)} />{r.id}{r.id === best && <span className="tag">, {over ? 'lowest cost' : 'highest gain'}</span>}{r.id === lead && lead !== best && <span className="tag">, comes first</span>}</th>
                   {!r.carries || !p
                     ? <td colSpan={over ? 3 : 5} className="cannot">{tooBusy(r, cutoff)}</td>
                     : <>
