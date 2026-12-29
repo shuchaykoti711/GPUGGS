@@ -88,10 +88,12 @@ def read_summary(text: str) -> dict:
         notes.append(f"CPU energy is missing, so energy is blank. GPUs alone used {gpu / queries / 1000:.4g} kJ per task.")
     elif metered < queries:
         notes.append(f"Energy was measured on {metered} of {queries} tasks, so it is blank. The total would be too low.")
+    elif not alone and not whole_run:
+        why = f"{concurrency} tasks ran at once" if overlapped else "the file does not say whether tasks overlapped"
+        notes.append(f"Energy is blank because {why}. Each task's energy is the whole machine's while it ran, so overlapping tasks "
+                     "count it more than once. Enter the energy of the whole run divided by the number of tasks.")
     else:
         energy = _digits((gpu + cpu) / queries / 1000)
-        if overlapped and not whole_run:
-            notes.append("Tasks overlapped, and each one's energy is the whole machine's while it ran. This is likely too high.")
 
     dollars, seconds = _total(totals, "cost_usd"), _total(totals, "wall_clock_s")
     priced = _measured(data, "cost_usd", dollars, queries)

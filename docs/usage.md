@@ -77,7 +77,7 @@ For your own models, type in a success rate, cost, energy and time per task, or 
 | Field | From summary.json |
 | --- | --- |
 | Success rate | `resolved / queries`. Tasks that could not be scored count as failures |
-| Energy | GPU + CPU energy, without grading. Memory is left out |
+| Energy | GPU + CPU energy, without grading. Memory is left out. Blank when tasks overlapped, unless the whole run was measured |
 | Cost | `cost_usd`, or time and a price you enter |
 | Machine time | `wall_clock_s`, only when `concurrency` is 1 |
 

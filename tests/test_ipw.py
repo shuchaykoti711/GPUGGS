@@ -45,10 +45,28 @@ def test_timeouts_count_as_failures_and_both_rates_are_shown():
     assert said(got, "Success rate is 60.0%. IPW reports 75.0%") and said(got, "Only 40 tasks")
 
 
-def test_overlapping_tasks_leave_time_blank_and_flag_energy():
+def test_overlapping_tasks_leave_time_and_energy_blank():
     got = read_summary(text("run-overlapping"))
-    assert got["row"]["seconds"] is None
-    assert said(got, "8 tasks ran at once") and said(got, "likely too high")
+    assert got["row"]["seconds"] is None and got["row"]["energy_kj"] is None
+    assert said(got, "Machine time is blank because 8 tasks ran at once") and said(got, "Energy is blank because 8 tasks ran at once")
+
+
+def test_energy_is_blank_when_overlap_is_unknown_and_the_run_was_not_metered():
+    data = json.loads(text("bench"))
+    del data["bench_telemetry"]
+    got = read_summary(json.dumps(data))
+    assert got["row"]["energy_kj"] is None and said(got, "Energy is blank because the file does not say")
+
+
+def test_overlapping_energy_gives_no_energy_advice_until_it_is_entered():
+    read = read_summaries([{"name": n, "text": text(n)} for n in ("run", "run-overlapping")])
+    rows = [r["row"] | {"machine": "1x H100"} for r in read["models"]]
+    ask = EXAMPLE | {"models": rows, "limits": {"tasks": 1000, "energy": 50}}
+    got = analyze(ask)
+    assert "energy" in got["off"] and got["map"]["cells"] is None and got["best"]["mj"] is None
+    assert [x["limit"] for x in got["limits"]] == ["tasks"]
+    rows[1]["energy_kj"] = 5
+    assert "energy" not in analyze(ask)["off"]
 
 
 def test_null_energy_and_cost_stay_missing():
