@@ -1,29 +1,46 @@
 # G-PUGGs
 
-Works out whether a team that shares GPUs should buy more, rent cloud, change the scheduler or speed up its code.
+Two calculators for people who pay for compute. One works out whether a team that shares GPUs should buy more. The other works out which AI model to use when energy, money or time is limited.
+
+Try it: https://gpuggs.pages.dev
+
+![The opening page with both calculators](docs/home.jpg)
+
+It runs in your browser. There is no server and no account, and job logs stay on your computer.
+
+## GPU Planning
+
+Enter how many GPUs you share, how busy they are and what an hour of waiting costs you, or load a Slurm or CSV job log. G-PUGGs simulates the queue and compares buying, renting cloud, changing the scheduler and speeding up code, at today's demand and at higher demand.
 
 ![A simulated week on a shared pool, next to the same week with a different scheduler](docs/screenshot.jpg)
 
-Live app: https://gpuggs.pages.dev/
+These are results from the built-in examples. The teams are made up and the prices are examples.
 
-## What it does
+| Example | Best move today |
+| --- | --- |
+| Traffic jam: 16 GPUs, jobs start strictly in order | Switch the scheduler to backfill, which costs nothing |
+| University class: 4 GPUs, 90% busy | Rent cloud for jobs that have waited 4 hours |
+| Quiet lab: 8 GPUs, 35% busy | Keep what you have |
 
-You enter how many GPUs you share, how busy they are and what an hour of waiting costs you. You can load a Slurm or CSV job log instead. G-PUGGs simulates the queue under each option and compares waiting time and cost, at today's demand and at higher demand.
+## AI Model Economics
 
-It runs in your browser. There is no server and no account. Your pools, results and logs are saved in the browser on your computer.
+Enter your tasks, energy, budget and machine time. It finds the mix of models worth the most within them. It opens on published results from the Joules-to-GDP paper, and you can type in your own or load files from Intelligence Per Watt.
 
-If you have no data, open Examples. There are six made-up teams, and you can watch a week of each queue play out.
+![The energy example, which splits the work between two models](docs/models.jpg)
 
-## Is the bigger model worth it?
-
-The AI models page compares AI models by what you run out of first: tasks, energy, money or machine time. It opens on published results from [Joules to GDP](https://arxiv.org/abs/2610.30858v2). You can type in your own numbers or load results from [Intelligence Per Watt](https://github.com/HazyResearch/intelligence-per-watt). G-PUGGs is not connected to either project.
+| Example | Answer |
+| --- | --- |
+| 1,000 tasks a day and 200 MJ | 691 tasks to Gemma 4 31B and 309 to GLM 5.2 |
+| 1,000 tasks a day and $500 | 581 tasks to Gemma 4 31B, 419 left undone |
 
 The dollar values are estimated from benchmark tasks. They are not income or profit.
 
-## Run it
+## Run it yourself
 
 You need Python 3.10 or newer and Node 22 or newer.
 
+    git clone https://github.com/shuchaykoti711/GPUGGS
+    cd GPUGGS
     python3 -m venv .venv
     source .venv/bin/activate
     pip install -e '.[dev]'
@@ -33,17 +50,17 @@ You need Python 3.10 or newer and Node 22 or newer.
 
 Then open http://localhost:5173.
 
-There is also a command line version:
+The GPU side also works from the command line:
 
     gpuggs check jobs.csv --gpus 8
     gpuggs run scenario.json
     gpuggs report scenario.json -o report.html
 
-The [usage guide](docs/usage.md) covers log formats and the command line. To run the tests, use `pytest -q` in the main folder and `npm test` in `web`.
+The [usage guide](docs/usage.md) covers log formats, every setting and hosting your own copy.
 
 ## Does it match real queues
 
-I replayed the public Helios GPU trace: 251 four-week windows from 73 pools. The table shows how far the simulated average wait was from the recorded one.
+I replayed the public Helios GPU trace: 251 four-week windows from 73 pools. The table shows how far the simulated average wait was from the recorded one, over the same jobs.
 
 | Method | Typical miss | Within 2x |
 | --- | --- | --- |
@@ -54,19 +71,34 @@ I replayed the public Helios GPU trace: 251 four-week windows from 73 pools. The
 
 The worst window with estimated run times was off by 328x. This checks the queue model with the arrivals that really happened. It does not check a forecast or a purchase.
 
-You can repeat it with `python studies/helios/run.py`. It downloads 36 MB.
+## Repeat the results
+
+The same inputs and seed always give the same output, in Python and in the browser.
+
+    pytest -q                        # engine, pricing and model solver
+    cd web && npm test               # the app, and browser against Python
+    python studies/helios/run.py     # the Helios table, downloads 36 MB
 
 ## Limits
 
 - It models one pool of identical GPUs. It leaves out priorities, fairshare, node placement, preemption and GPU sharing.
-- Cloud GPUs are always available and as fast as yours.
+- Cloud GPUs are unlimited and as fast as yours unless you set a limit or a speed under Advanced settings.
 - The default prices are for one NVIDIA H100 PCIe 80GB, looked up on 28 December 2026. The app shows where each came from. Put in your own quotes.
-- The "speed up code" option assumes a speedup that you enter. G-PUGGs does not measure your code.
-- It does not predict demand. You choose the demand levels to compare.
-- Options that leave the GPUs 95% busy or more are never recommended. That cutoff is a safety margin I chose.
+- The default 1.2x code speedup is a guess. Enter your own, or run times from before and after a change.
+- It does not predict demand. You choose the levels to compare, and they have no odds attached.
+- Options that leave the GPUs 95% busy or more are not recommended. You can change that cutoff.
+- The model comparison is only as good as its inputs. The paper covers 220 tasks, one AI judge and one agent setup.
 
-## More
+## Credits
 
-[How the engine works](docs/engine.md), [formulas](docs/math.md), [decisions](docs/decisions.md).
+G-PUGGs uses work by other people. None of them made, reviewed or endorsed it.
 
-Helios data: Hu et al., SC 2021, CC BY 4.0. Code: Apache-2.0.
+- [Joules-to-GDP](https://arxiv.org/abs/2610.30858v2), Zeinali et al., 2026. The built-in model results are from its Table 23.
+- [Intelligence Per Watt](https://arxiv.org/abs/2511.07885), Saad-Falcon et al., 2025, with [code](https://github.com/HazyResearch/intelligence-per-watt) from Hazy Research. The app reads its result files.
+- [Helios traces](https://github.com/S-Lab-System-Group/HeliosData), Hu et al., SC 2021, CC BY 4.0. Used to check the queue model.
+- [EASY backfill](https://doi.org/10.1007/3-540-60153-8_35), Lifka, 1995. The default queue rule.
+- [ComputeScope](https://github.com/deionchaudhary1/compute-scope) is a similar browser tool that also simulates mixed GPU types and which machine each job lands on. G-PUGGs shares no code with it.
+
+More: [how the engine works](docs/engine.md), [formulas](docs/math.md), [decisions](docs/decisions.md).
+
+Code: Apache-2.0.
