@@ -12,7 +12,10 @@
   },
   {
     "id": "example-lab",
-    "story": "A startup lab has 12 people and 16 GPUs. Nobody has exported a job log yet, so these are four rough numbers: GPUs, people, how busy, and a typical job length.",
+    "question": "Should our startup buy more GPUs or rent?",
+    "tab": "overview",
+    "next": "Before you pay for cloud, try backfill. It needs no new hardware and gives most of the same gain. Then see how much waiting is left.",
+    "story": "A startup has 12 people and 16 GPUs. Nobody has exported a job log yet, so these are four rough numbers: GPUs, people, how busy, and a typical job length.",
     "watch": "Jobs run strictly in order. When a job needs 8 GPUs, everyone behind it waits.",
     "scenario": {
       "name": "Startup lab",
@@ -65,7 +68,9 @@
   },
   {
     "id": "example-line",
-    "story": "Waits average two hours, so this team wants to buy more GPUs. Its job log points somewhere else.",
+    "question": "Jobs are stuck, but GPUs look free.",
+    "tab": "why",
+    "story": "A university cluster has 16 GPUs. Waits average two hours, so people want more GPUs, yet some always look free.",
     "watch": "One job in seven needs 10 of the 16 GPUs. Jobs run strictly in order, so small ones queue up behind it.",
     "log": {"load": 0.5, "median_runtime_h": 3, "sigma": 1, "max_runtime_h": 24, "users": 12, "gpu_mix": [[1, 0.85], [10, 0.15]], "padding": [1, 3], "days": 112, "seed": 1},
     "scenario": {
@@ -86,6 +91,21 @@
       "pool": {"gpus": 32, "policy": "easy"},
       "v": 10,
       "options": [{"kind": "keep"}, {"kind": "buy", "add_gpus": 2}, {"kind": "buy", "add_gpus": 4}, {"kind": "buy", "add_gpus": 8}, {"kind": "rent", "max_wait_h": 24}]
+    }
+  },
+  {
+    "id": "example-idle",
+    "question": "Our 4-GPU jobs wait for days.",
+    "tab": "fix",
+    "story": "A research lab has 24 GPUs, and its 4-GPU jobs wait more than two days. Most jobs use one GPU. The log records how much each job used its GPUs, and some never touched them.",
+    "watch": "One-GPU jobs fill the pool. Some of them hold a GPU and do nothing with it.",
+    "next": "Stop idle jobs before you buy. This page only compares buying, renting, scheduling and faster code. Which fix ranks the rest.",
+    "log": {"load": 1.05, "median_runtime_h": 20, "sigma": 1, "max_runtime_h": 168, "users": 14, "gpu_mix": [[1, 0.9], [4, 0.1]], "padding": [1, 2], "days": 112, "seed": 1, "idle": 0.18, "light": 0.25},
+    "scenario": {
+      "name": "Idle GPUs",
+      "workload": {"kind": "import"},
+      "pool": {"gpus": 24, "policy": "easy"},
+      "options": [{"kind": "keep"}, {"kind": "buy", "add_gpus": 2}, {"kind": "buy", "add_gpus": 4}, {"kind": "rent", "max_wait_h": 24}]
     }
   }
 ]

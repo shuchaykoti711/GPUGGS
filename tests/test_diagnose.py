@@ -154,7 +154,7 @@ def test_command_line(tmp_path, capsys):
         assert main(["diagnose", str(path), *wrong]) == 2 and words in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("name", ["example-line", "example-full"])
+@pytest.mark.parametrize("name", ["example-line", "example-full", "example-idle"])
 def test_the_shipped_diagnoses_are_current(name):
     """If this fails, run python web/scripts/precompute.py --words"""
     folder = Path(__file__).parents[1] / "web/src/generated/examples"

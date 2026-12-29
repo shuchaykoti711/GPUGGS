@@ -90,7 +90,10 @@ def sample_log():
 
 
 def example_log(x, gpus, policy):
-    """A made-up job log for one example. idle is the share of the longer jobs that never touch their GPUs."""
+    """A made-up job log for one example. idle is the share of the longer jobs that never touch their GPUs.
+
+    With light, only one-GPU jobs sit idle, and that share of them uses a GPU a little.
+    """
     padding, idle, rng = tuple(x["padding"]), x.get("idle"), Random(5)
     jobs = generate(Workload(gpus, x["load"], x["days"], x["median_runtime_h"] * 3600, x["sigma"], x["max_runtime_h"] * 3600,
                              tuple(map(tuple, x["gpu_mix"])), x["users"], padding), x["seed"])
@@ -99,7 +102,14 @@ def example_log(x, gpus, policy):
     head = "job_id,submit,start,runtime_s,gpus,user,estimate_s"
     if idle is not None:
         head += ",gpu_util,gpu_mem"
-        used = lambda j: "0,2" if j.runtime > 7200 and rng.random() < idle else f"{rng.randint(60, 97)},{rng.randint(40, 95)}"
+        light, busy = x.get("light"), lambda: f"{rng.randint(60, 97)},{rng.randint(40, 95)}"
+
+        def small(j):
+            if j.gpus == 1 and j.runtime > 7200 and rng.random() < idle:
+                return "0,2"
+            return f"{rng.randint(6, 18)},{rng.randint(5, 18)}" if j.gpus == 1 and rng.random() < light else busy()
+
+        used = small if light else lambda j: "0,2" if j.runtime > 7200 and rng.random() < idle else busy()
         rows = [f"{row},{used(j)}" for row, j in zip(rows, jobs)]
     return "\n".join([head, *rows]) + "\n"
 
@@ -129,6 +139,15 @@ def pick_examples():
     return [{"id": str(x["tasks"]), "inputs": x, "result": modelpick.analyze(x)} for x in rows]
 
 
+def pick_cases():
+    """Real questions with made-up numbers. web/pick-examples.json has them."""
+    out = []
+    for x in json.loads((WEB / "pick-examples.json").read_text()):
+        raw = modelpick.EXAMPLE | x["inputs"]
+        out.append(x | {"inputs": raw, "result": modelpick.analyze(raw)})
+    return out
+
+
 def example(patch):
     """The default scenario with the parts an example changes."""
     raw = json.loads(json.dumps(DEFAULT))
@@ -148,6 +167,7 @@ if __name__ == "__main__":
         write(WEB / "src/generated/outcomes.json", rows)
         write(WEB / "src/generated/models.json", {"inputs": EXAMPLE, "result": analyze(EXAMPLE), "examples": model_examples()})
         write(WEB / "src/generated/pick.json", pick_examples())
+        write(WEB / "src/generated/pick-cases.json", pick_cases())
         for x in json.loads((WEB / "examples.json").read_text()):
             raw = example(x["scenario"])
             old = stored(f"examples/{x['id']}.json")

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "tickets",
+    "question": "Local model or API for 10,000 support tickets?",
+    "story": "A small shop wants 10,000 support tickets sorted. The API scores higher but charges for every ticket. The local model runs on a computer the shop already has. There is $50 to spend.",
+    "inputs": {
+      "models": [{"name": "API", "right": 184, "tested": 200, "seconds": 2, "price": 0.012, "watts": null}, {"name": "Local", "right": 162, "tested": 200, "seconds": 3, "price": null, "watts": 300}],
+      "tasks": 10000, "hours": null, "budget": 50, "kwh": 0.17
+    }
+  },
+  {
+    "id": "overnight",
+    "question": "Will the bigger version finish overnight on my one GPU?",
+    "story": "One person has 2,000 files to label by morning. The same model comes in two sizes, and there are 8 hours on one GPU.",
+    "inputs": {
+      "models": [{"name": "Bigger version", "right": 90, "tested": 100, "seconds": 20, "price": null, "watts": 300}, {"name": "Smaller version", "right": 74, "tested": 100, "seconds": 6, "price": null, "watts": 300}],
+      "tasks": 2000, "hours": 8, "budget": null, "kwh": 0.17
+    }
+  }
+]
