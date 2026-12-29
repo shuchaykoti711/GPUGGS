@@ -219,3 +219,10 @@ def test_model_comparison_problems_come_back_as_text():
     assert "Enter 1 to 6 models" in json.loads(Session().choose(json.dumps(EXAMPLE | {"models": []})))["error"]
     got = json.loads(Session().summaries(json.dumps([{"name": "a.json", "text": "x"}])))
     assert got["problems"] == [{"file": "a.json", "message": "This file is not valid JSON."}]
+
+
+def test_shipped_model_pick_is_current():
+    for x in json.loads((SHIPPED / "pick.json").read_text()):
+        assert json.loads(Session().pick(json.dumps(x["inputs"]))) == {"error": None, "result": x["result"]}
+    assert json.loads(Session().pick("{}"))["error"]
+    assert json.loads(Session().results(json.dumps([{"name": "a.csv", "text": "x"}])))["error"]

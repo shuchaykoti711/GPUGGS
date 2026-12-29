@@ -12,6 +12,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
+from gpuggs import modelpick
 from gpuggs.bridge import SYNTHETIC, Session, dump, undump, view
 from gpuggs.engine import simulate
 from gpuggs.modelchoice import EXAMPLE, analyze
@@ -83,6 +84,12 @@ def model_examples():
     return out
 
 
+def pick_examples():
+    """The made-up test at three job sizes."""
+    rows = [modelpick.EXAMPLE | {"tasks": n} for n in (3000, 1000, 500)]
+    return [{"id": str(x["tasks"]), "inputs": x, "result": modelpick.analyze(x)} for x in rows]
+
+
 def example(patch):
     """The default scenario with the parts an example changes."""
     raw = json.loads(json.dumps(DEFAULT))
@@ -97,6 +104,7 @@ if __name__ == "__main__":
         write(WEB / "src/generated/example.json", {"scenario": DEFAULT, "view": shown, "sources": SOURCES})
         write(WEB / "src/generated/outcomes.json", rows)
         write(WEB / "src/generated/models.json", {"inputs": EXAMPLE, "result": analyze(EXAMPLE), "examples": model_examples()})
+        write(WEB / "src/generated/pick.json", pick_examples())
         for x in json.loads((WEB / "examples.json").read_text()):
             raw = example(x["scenario"])
             old = stored(f"examples/{x['id']}.json")
