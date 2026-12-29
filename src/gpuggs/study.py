@@ -599,8 +599,8 @@ def ways(scenarios: list[dict], k: int) -> list[dict]:
         best = max(able, key=lambda r: r["by_v"][k]["value"], default=None)
         why = (None if best else "Every listed option leaves the GPUs too busy." if listed
                else "Your queue already uses backfill." if kind == "reschedule" else "Not in the list of options.")
-        out.append({"name": name, "option": best and best["id"], "gain": best and best["by_v"][k]["net"], "cost": best and best["cash"],
-                    "wait_h": best and best["wait_h"], "why": why})
+        out.append({"name": name, "option": best and best["id"], "gain": best and best["by_v"][k]["net"],
+                    "cost": best and best["cash"], "wait_h": best and best["wait_h"], "why": why})
     return out
 
 
