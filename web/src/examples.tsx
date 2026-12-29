@@ -14,7 +14,7 @@ export const storyOf = (id: string) => ALL.find((x) => x.id === id) ?? null
 
 /** Published models under one tight limit. Their results ship with the app. */
 export const MODEL_STORIES = [
-  { id: 'energy', name: 'Power runs short', kind: 'AI models', story: '1,000 tasks a day, and 200 MJ of energy to do them with. The biggest model cannot do them all.' },
+  { id: 'energy', name: 'Power runs short', kind: 'AI models', story: '1,000 tasks a day, and 55.6 kWh (200 MJ) of energy to do them with. The biggest model cannot do them all.' },
   { id: 'spending', name: 'Money runs short', kind: 'AI models', story: '1,000 tasks a day on $500. No model on the list is cheap enough to finish them.' },
 ]
 const ModelRows = () => MODEL_STORIES.map((x) => (
