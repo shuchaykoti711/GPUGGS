@@ -5,6 +5,7 @@ from itertools import combinations, product
 
 import pytest
 
+from gpuggs import modelchoice
 from gpuggs.modelchoice import EXAMPLE, ChoiceError, Knob, analyze, exact, knobs, parse, solve, switch, whole_tasks, wilson
 
 GLM, QWEN, GEMMA, B120, B20 = range(5)
@@ -135,6 +136,20 @@ def test_solver_matches_every_possibility(seed):
         assert (got.worth, got.gap) == (best, 0)
         early = whole_tasks(net, use, cap, steps=3)
         assert tuple(early.counts) in fits and early.worth <= best <= early.bound
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_quick_path_gives_what_checking_every_corner_gives(seed, monkeypatch):
+    rng, problems = random.Random(100 + seed), []
+    for _ in range(150):
+        rows = [{"success": rng.randint(3, 9) / 10, "cost": rng.randint(0, 5), "energy_kj": rng.randint(0, 200),
+                 "seconds": rng.randint(0, 900)} for _ in range(rng.randint(1, 6))]
+        problems.append(parse(typed(*rows, limits={"tasks": rng.choice([1, 7, 1000]), "energy": rng.choice([None, 0, 50]),
+                                                   "budget": rng.choice([None, 1, 900]), "hours": rng.choice([None, 0, 60])})))
+    answers = lambda: [(solve(*c.problem()), modelchoice._best_corner(c)) for c in problems]
+    quick, simplex = answers(), modelchoice._simplex
+    monkeypatch.setattr(modelchoice, "_simplex", lambda *a: (*simplex(*a)[:3], False, False))      # never trust it
+    assert quick == answers()
 
 
 def test_stopping_early_reports_the_gap():

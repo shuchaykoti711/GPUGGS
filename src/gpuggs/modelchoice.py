@@ -9,6 +9,7 @@ import heapq
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
+from functools import cached_property
 from itertools import combinations
 from math import ceil, floor, isfinite, lcm, sqrt
 
@@ -84,8 +85,44 @@ def corners(use: list[list[int]], cap: list[int], n: int) -> Iterator[tuple]:
                     yield some, tight, tops, det
 
 
+def _simplex(gain: list[int], rows: list[list[int]]) -> tuple[list[int], int, list[int], bool, bool]:
+    """Walk from corner to better corner in whole numbers until none is better. Rows have the limit last, never negative.
+
+    Gives the amounts over their denominator, the limits met exactly, whether no other mix is as good, and whether the
+    corner is met by those limits alone. Bland's rule keeps it from going in circles.
+    """
+    n, m, last = len(gain), len(rows), 1
+    a = [row[:] for row in rows] + [[-g for g in gain] + [0]]
+    top, left = list(range(n)), list(range(n, n + m))       # model j is j, and what is left of limit r is n + r
+    while enter := [c for c in range(n) if a[m][c] < 0]:
+        c = min(enter, key=top.__getitem__)
+        r = None
+        for i in range(m):
+            if a[i][c] > 0:
+                ahead = -1 if r is None else a[i][n] * a[r][c] - a[r][n] * a[i][c]
+                if ahead < 0 or ahead == 0 and left[i] < left[r]:
+                    r = i
+        if r is None:
+            raise ChoiceError("Nothing limits the number of tasks. Set at least one limit.")
+        pivot, by = a[r], a[r][c]
+        for i, row in enumerate(a):
+            if i != r:
+                f = row[c]
+                a[i] = [(x * by - f * y) // last for x, y in zip(row, pivot)]      # exact, as in _linear
+                a[i][c] = -f
+        pivot[c], last = last, by
+        top[c], left[r] = left[r], top[c]
+    x = [0] * n
+    for i, j in enumerate(left):
+        if j < n:
+            x[j] = a[i][n]
+    return x, last, sorted(j - n for j in top if j >= n), all(a[m][:n]), all(row[n] for row in a[:m])
+
+
 def solve(net: Sequence, use: Sequence[Sequence], cap: Sequence) -> tuple[Fraction, list[Fraction]]:
-    """The best mix when tasks can be split: maximize net x with use x <= cap and x >= 0. Checks every corner.
+    """The best mix when tasks can be split: maximize net x with use x <= cap and x >= 0.
+
+    When several mixes are equally good it checks every corner and takes the first, so the choice does not depend on the path.
 
     use has one row per limit and nothing in it is negative. Raises ChoiceError when nothing limits a useful model.
     """
@@ -94,13 +131,18 @@ def solve(net: Sequence, use: Sequence[Sequence], cap: Sequence) -> tuple[Fracti
     if any(worth > 0 and not any(row[j] for row in rows) for j, worth in enumerate(net)):
         raise ChoiceError("Nothing limits the number of tasks. Set at least one limit.")
     keep = [j for j in range(len(net)) if net[j] > 0 and not any(_beats(net, rows, i, j) for i in range(len(net)))]
-    gain = _whole_numbers([net[j] for j in keep] or [0])
-    best, of, where = 0, 1, ((), [])
-    for some, _, tops, det in corners([[row[j] for j in keep] for row in rows], [row[-1] for row in rows], len(keep)):
-        worth = sum(gain[j] * x for j, x in zip(some, tops))
-        if worth * of > best * det:
-            best, of, where = worth, det, (some, tops)
     x = [Fraction(0)] * len(net)
+    if not keep:
+        return Fraction(0), x
+    gain = _whole_numbers([net[j] for j in keep])
+    amounts, of, _, only, _ = _simplex(gain, [[*(row[j] for j in keep), row[-1]] for row in rows])
+    where = range(len(keep)), amounts
+    if not only:
+        best, of, where = 0, 1, ((), [])
+        for some, _, tops, det in corners([[row[j] for j in keep] for row in rows], [row[-1] for row in rows], len(keep)):
+            worth = sum(gain[j] * x for j, x in zip(some, tops))
+            if worth * of > best * det:
+                best, of, where = worth, det, (some, tops)
     for j, top in zip(*where):
         x[keep[j]] = Fraction(top, of)
     return sum((a * b for a, b in zip(net, x)), Fraction(0)), x
@@ -205,7 +247,7 @@ class Model:
         return f"{self.name} on {self.machine}" if self.machine else self.name
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class Choice:
     models: tuple[Model, ...]
     success_value: Fraction       # expert hours x wage
@@ -225,11 +267,16 @@ class Choice:
         misses = 0 if m.success is None else (1 - m.success) * self.missed
         return (value - self.cost(m) - self.review - misses) * m.boost
 
-    def problem(self) -> tuple[list, list, list]:
+    @cached_property
+    def _problem(self) -> tuple[list, list, list]:
         amount = {"tasks": lambda m: Fraction(1), "energy": lambda m: m.energy, "budget": self.cost,
                   "hours": lambda m: m.seconds / 3600}
         use = [[amount[k](m) for m in self.models] for k in self.limits]
         return [self.net(m) for m in self.models], use, list(self.limits.values())
+
+    def problem(self) -> tuple[list, list, list]:
+        """Net value per task, use of each limit, and the limits. Worked out once, and not to be changed by the caller."""
+        return self._problem
 
     def mix(self) -> list[Fraction]:
         return solve(*self.problem())[1]
@@ -379,6 +426,9 @@ def _best_corner(c: Choice) -> tuple[tuple, tuple]:
     """The corner that is best and stays best when an input moves a little, as (models, limits)."""
     net, use, cap = c.problem()
     rows = [_whole_numbers([*u, x]) for u, x in zip(use, cap)]
+    x, _, limits, only, alone = _simplex(_whole_numbers(net), rows)
+    if only and alone:       # no other corner is as good, and nothing sits exactly on the edge
+        return tuple(j for j, a in enumerate(x) if a), tuple(limits)
     best = solve(net, use, cap)[0]
     for some, tight, tops, det in corners([row[:-1] for row in rows], [row[-1] for row in rows], len(net)):
         if sum((net[j] * x for j, x in zip(some, tops)), Fraction(0)) == best * det:
@@ -500,16 +550,22 @@ def _answer(c: Choice, x: list[Fraction], worth: dict, switches: dict) -> list[s
     return [first, start + f"use {'only ' if then < used else ''}{_names(c, then)}."]
 
 
-def _amounts(c: Choice, some: tuple, tight: tuple) -> list[Fraction] | None:
-    """Tasks for each model at a corner, or None when a limit forbids it."""
-    _, use, cap = c.problem()
-    x = [Fraction(0)] * len(c.models)
-    if some:
-        tops, det = _linear([_whole_numbers([*(use[r][j] for j in some), cap[r]]) for r in tight])
-        for j, top in zip(some, tops):
-            x[j] = Fraction(top, det)
-    fits = min(x) >= 0 and all(sum(a * b for a, b in zip(row, x)) <= most for row, most in zip(use, cap))
-    return x if fits else None
+def _plane(c: Choice, some: tuple, tight: tuple, across: Fraction, down: Fraction) -> tuple[list, list]:
+    """Tasks for each model and what is left of each limit at a corner, when tasks are across * u and energy is down * v.
+
+    Each is worked out once as (constant, times u, times v), in whole numbers, since a corner moves in a straight line.
+    """
+    at = []
+    for u, v in ((0, 0), (1, 0), (0, 1)):
+        _, use, cap = replace(c, limits={**c.limits, "tasks": across * u, "energy": down * v}).problem()
+        x = [Fraction(0)] * len(c.models)
+        if some:
+            tops, det = _linear([_whole_numbers([*(use[r][j] for j in some), cap[r]]) for r in tight])
+            for j, top in zip(some, tops):
+                x[j] = Fraction(top, det)
+        at.append([*x, *(most - sum(a * b for a, b in zip(row, x)) for row, most in zip(use, cap))])
+    lines = [(k, u - k, v - k) for k, u, v in zip(*at)]
+    return lines[:len(c.models)], [_whole_numbers(line) for line in lines if any(line)]
 
 
 def _map(c: Choice) -> dict:
@@ -524,16 +580,18 @@ def _map(c: Choice) -> dict:
     most_energy = 2 * c.limits["energy"] if c.limits.get("energy") else most_tasks * max(useful, default=0)
     if not most_energy:
         return {"cells": None, "why": "No model here uses energy and is worth running, so there is nothing to draw."}
+    across, down = most_tasks / (2 * wide), most_energy / (2 * high)
     cells, known = [], []       # a corner that is best in one cell is best in every cell that allows it
     for row in range(high):
         for col in range(wide):
-            tasks, energy = most_tasks * (2 * col + 1) / (2 * wide), most_energy * (2 * row + 1) / (2 * high)
-            here = replace(c, limits={**c.limits, "tasks": tasks, "energy": energy})
-            x = next((got for corner in known if (got := _amounts(here, *corner))), None)
+            u, v = 2 * col + 1, 2 * row + 1
+            x = next((x for x, signs in known if all(k + p * u + q * v >= 0 for k, p, q in signs)), None)
             if x is None:
-                known.append(_best_corner(here))
-                x = _amounts(here, *known[-1])
-            cells.append([[j, round(float(a / tasks), 4)] for j, a in enumerate(x) if a])
+                here = replace(c, limits={**c.limits, "tasks": across * u, "energy": down * v})
+                known.append(_plane(c, *_best_corner(here), across, down))
+                x = known[-1][0]
+            amounts = [k + p * u + q * v if k or p or q else 0 for k, p, q in x]
+            cells.append([[j, round(float(a / (across * u)), 4)] for j, a in enumerate(amounts) if a])
     return {"cells": cells, "wide": wide, "high": high, "most_tasks": float(most_tasks), "most_energy": float(most_energy),
             "why": None}
 
