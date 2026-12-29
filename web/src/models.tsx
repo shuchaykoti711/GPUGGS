@@ -5,6 +5,7 @@ import { NumberField } from './inputs'
 import { modelMap } from './picture'
 import { SaveImage } from './save-image'
 import type { Engine } from './useEngine'
+import { Button, buttonClass, CheckBoxItem, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
 
 const PAPER_URL = 'https://arxiv.org/abs/2610.30858v2'
 const KWH = 3.6      // MJ
@@ -139,29 +140,27 @@ function Measures({ result, inputs }: { result: ChoiceResult; inputs: ChoiceInpu
   const hours = models.some((m) => m.per.hour !== null), ranges = models.some((m) => m.range)
   const cell = (key: 'task' | 'hour' | 'mj', j: number) => {
     const x = models[j].per[key]
-    return <td>{x === null ? <span className="tag">not known</span> : <>{best[key] === j && <span className="most">Most</span>}{best[key] === j ? <b>{dollars(x)}</b> : dollars(x)}</>}</td>
+    return <TableCell>{x === null ? <span className="tag">not known</span> : <>{best[key] === j && <span className="most">Most</span>}{best[key] === j ? <b>{dollars(x)}</b> : dollars(x)}</>}</TableCell>
   }
   const range = (r: number[]) => `$${r[0].toFixed(1)} to $${r[1].toFixed(1)}`
   return (
-    <div className="scroll">
-      <table className="data measures">
-        <thead><tr>
-          <th scope="col">Model and machine</th><th scope="col">Tasks a day</th><th scope="col">Per task</th><th scope="col">Per MJ</th>{hours && <th scope="col">Per machine-hour</th>}
-          <th scope="col" className="extra">If tasks could be split</th>{ranges && <th scope="col" className="extra">Published range per MJ</th>}
-        </tr></thead>
+    <ScrollableTable className="data measures">
+        <TableHeader><TableRow>
+          <TableHead scope="col">Model and machine</TableHead><TableHead align="right" scope="col">Tasks a day</TableHead><TableHead align="right" scope="col">Per task</TableHead><TableHead align="right" scope="col">Per MJ</TableHead>{hours && <TableHead align="right" scope="col">Per machine-hour</TableHead>}
+          <TableHead align="right" scope="col" className="extra">If tasks could be split</TableHead>{ranges && <TableHead align="right" scope="col" className="extra">Published range per MJ</TableHead>}
+        </TableRow></TableHeader>
         {models.map((m, j) => (
-          <tbody key={m.label}>
-            <tr>
-              <th scope="row"><span className="swatch" style={{ background: color(j) }} />{m.label}{inputs && <small className="never">{sourceOf(inputs.models[j])}</small>}{m.never && <small className="never">Never the best pick</small>}</th>
-              <td>{m.whole ? <b>{count(m.whole)}</b> : 0}</td>
+          <TableBody key={m.label}>
+            <TableRow>
+              <RowHead><span className="swatch" style={{ background: color(j) }} />{m.label}{inputs && <small className="never">{sourceOf(inputs.models[j])}</small>}{m.never && <small className="never">Never the best pick</small>}</RowHead>
+              <TableCell>{m.whole ? <b>{count(m.whole)}</b> : 0}</TableCell>
               {cell('task', j)}{cell('mj', j)}{hours && cell('hour', j)}
-              <td className="extra theory">{exactly(m.tasks)}</td>{ranges && <td className="extra">{m.range ? range(m.range) : ''}</td>}
-            </tr>
-            <tr className="below"><td colSpan={hours ? 5 : 4}>If tasks could be split: {exactly(m.tasks)}.{m.range && ` Published range per MJ: ${range(m.range)}.`}</td></tr>
-          </tbody>
+              <TableCell className="extra theory">{exactly(m.tasks)}</TableCell>{ranges && <TableCell className="extra">{m.range ? range(m.range) : ''}</TableCell>}
+            </TableRow>
+            <TableRow className="below"><TableCell colSpan={hours ? 5 : 4}>If tasks could be split: {exactly(m.tasks)}.{m.range && ` Published range per MJ: ${range(m.range)}.`}</TableCell></TableRow>
+          </TableBody>
         ))}
-      </table>
-    </div>
+      </ScrollableTable>
   )
 }
 
@@ -187,30 +186,28 @@ function Limits({ result, inputs, set }: { result: ChoiceResult; inputs: ChoiceI
   const short = (x: number) => String(Number(x.toPrecision(4)))
   return (
     <>
-      <div className="scroll">
-        <table className="data stack">
-          <thead><tr><th scope="col">Limit</th><th scope="col">Used</th><th scope="col">Value of a little more<small className="never">In theory, if tasks could be split</small></th><th scope="col">Raise it by</th><th scope="col">Actual gain<small className="never">In whole tasks</small></th></tr></thead>
-          <tbody>
+      <ScrollableTable className="data stack">
+          <TableHeader><TableRow><TableHead scope="col">Limit</TableHead><TableHead align="right" scope="col">Used</TableHead><TableHead align="right" scope="col">Value of a little more<small className="never">In theory, if tasks could be split</small></TableHead><TableHead align="right" scope="col">Raise it by</TableHead><TableHead align="right" scope="col">Actual gain<small className="never">In whole tasks</small></TableHead></TableRow></TableHeader>
+          <TableBody>
             {limits.map((x) => {
               const { label, unit } = LIMITS.find((l) => l.key === x.limit)!
               const power = x.limit === 'energy', size = power ? KWH : 1      // MJ in one of the units shown
               const one = { tasks: 'task', energy: 'kWh', budget: '$1', hours: 'hour' }[x.limit]
               const step = power ? short(x.step / size) : String(x.step)
               return (
-                <tr key={x.limit}>
-                  <th scope="row">{label}{x.full && <small className="never">Used up</small>}</th>
-                  <td data-label="Used">{unit === '$' ? dollars(x.whole_used) : exactly(x.whole_used / size)} of {power ? `${exactly(x.cap / size)} kWh` : amount(x.cap, unit)}{power && <small className="never">{exactly(x.whole_used)} of {exactly(x.cap)} MJ</small>}</td>
-                  <td data-label="Value of a little more">{dollars(x.worth * size)} per {one}{power && <small className="never">{dollars(x.worth)} per MJ</small>}{x.full && !x.worth && limits.length > 1 && <small className="never">More of this alone adds nothing</small>}</td>
-                  <td data-label="Raise it by"><input type="number" aria-label={`Raise ${label.toLowerCase()} by`} min={0} step="any" defaultValue={step} key={inputs.raise[x.limit]}
+                <TableRow key={x.limit}>
+                  <RowHead>{label}{x.full && <small className="never">Used up</small>}</RowHead>
+                  <TableCell data-label="Used">{unit === '$' ? dollars(x.whole_used) : exactly(x.whole_used / size)} of {power ? `${exactly(x.cap / size)} kWh` : amount(x.cap, unit)}{power && <small className="never">{exactly(x.whole_used)} of {exactly(x.cap)} MJ</small>}</TableCell>
+                  <TableCell data-label="Value of a little more">{dollars(x.worth * size)} per {one}{power && <small className="never">{dollars(x.worth)} per MJ</small>}{x.full && !x.worth && limits.length > 1 && <small className="never">More of this alone adds nothing</small>}</TableCell>
+                  <TableCell data-label="Raise it by"><input type="number" aria-label={`Raise ${label.toLowerCase()} by`} min={0} step="any" defaultValue={step} key={inputs.raise[x.limit]}
                     onBlur={(e) => { const t = e.target.value, n = Number(t); if (t === step) return; if (t && n >= 0 && n <= 1e9) set({ raise: { ...inputs.raise, [x.limit]: Number((n * size).toPrecision(12)) } }); else e.target.value = step }}
-                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /> <span className="unit">{unit}</span>{power && <small className="never">{plain(x.step)} MJ</small>}</td>
-                  <td data-label="Actual gain">{x.gain_exact ? dollars(x.gain) : <>{dollars(x.gain_low)} to {dollars(x.gain_high)}<small className="never">Not proved closer</small></>}</td>
-                </tr>
+                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /> <span className="unit">{unit}</span>{power && <small className="never">{plain(x.step)} MJ</small>}</TableCell>
+                  <TableCell data-label="Actual gain">{x.gain_exact ? dollars(x.gain) : <>{dollars(x.gain_low)} to {dollars(x.gain_high)}<small className="never">Not proved closer</small></>}</TableCell>
+                </TableRow>
               )
             })}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+        </ScrollableTable>
       <p className="line">
         Upper bound: {dollars(total)} a day, if tasks could be split. The whole tasks above are worth {dollars(whole.worth)}. {whole.words}{whole.proved ? '' : `, at most ${dollars(whole.gap)} a day short`}.
       </p>
@@ -221,19 +218,17 @@ function Limits({ result, inputs, set }: { result: ChoiceResult; inputs: ChoiceI
 function Changes({ rows, wide }: { rows: Change[]; wide: number }) {
   const end = (x: Change['below'], unit: string) => x ? <>{amount(x.at, unit)}<small className="never">{x.words}</small></> : <span className="tag">no change</span>
   return (
-    <div className="scroll">
-      <table className="data changes stack">
-        <thead><tr><th scope="col">Input</th><th scope="col">Now</th><th scope="col">Changes below</th><th scope="col">Changes above</th><th scope="col">Moved {wide}% either way</th></tr></thead>
-        <tbody>
+    <ScrollableTable className="data changes stack">
+        <TableHeader><TableRow><TableHead scope="col">Input</TableHead><TableHead align="right" scope="col">Now</TableHead><TableHead align="right" scope="col">Changes below</TableHead><TableHead align="right" scope="col">Changes above</TableHead><TableHead align="right" scope="col">Moved {wide}% either way</TableHead></TableRow></TableHeader>
+        <TableBody>
           {rows.map((c) => (
-            <tr key={c.key}>
-              <th scope="row">{c.label}</th><td data-label="Now">{amount(c.now, c.unit)}</td><td data-label="Changes below">{end(c.below, c.unit)}</td><td data-label="Changes above">{end(c.above, c.unit)}</td>
-              <td data-label={`Moved ${wide}%`}>{c.holds === null ? <span className="tag">it is 0</span> : c.holds ? 'Answer holds' : <b>Answer changes</b>}</td>
-            </tr>
+            <TableRow key={c.key}>
+              <RowHead>{c.label}</RowHead><TableCell data-label="Now">{amount(c.now, c.unit)}</TableCell><TableCell data-label="Changes below">{end(c.below, c.unit)}</TableCell><TableCell data-label="Changes above">{end(c.above, c.unit)}</TableCell>
+              <TableCell data-label={`Moved ${wide}%`}>{c.holds === null ? <span className="tag">it is 0</span> : c.holds ? 'Answer holds' : <b>Answer changes</b>}</TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </TableBody>
+      </ScrollableTable>
   )
 }
 
@@ -264,7 +259,7 @@ function ModelForm({ m, n, focus, change, remove }: { m: ModelInput; n: number; 
         <p className="note">Energy is blank because the API does not report it. Blank means unknown, not zero, so the energy limit is off for this comparison.</p>
         <details><summary>I know more about it</summary><div className="knobs">{text('machine', 'Machine', '8x H100')}{rest}</div></details>
       </> : rest}
-      {remove && <button type="button" className="quiet" onClick={remove}>Remove</button>}
+      {remove && <Button type="button" look="quiet" onClick={remove}>Remove</Button>}
     </fieldset>
   )
 }
@@ -372,11 +367,11 @@ export function ModelsPage({ engine }: { engine: Engine }) {
     <main className="models">
       <h1>Balancing models</h1>
       <p className="lead">Split the work between a big model and a small one.</p>
-      {damaged && <p className="notice bad" role="alert">This link is damaged, so {saved() ? 'your own comparison' : 'the example'} is shown.</p>}
-      {visiting && <p className="notice">
+      {damaged && <Notice bad>This link is damaged, so {saved() ? 'your own comparison' : 'the example'} is shown.</Notice>}
+      {visiting && <Notice>
         This is not your saved comparison. Yours is untouched. <button className="link" onClick={() => { location.hash = '#models' }}>Open mine</button> or{' '}
         <button className="link" onClick={() => { touched.current = true; setVisiting(false) }}>save this one instead</button>.
-      </p>}
+      </Notice>}
       <div className={`choice${working ? ' working' : ''}`} aria-live="polite">
         {working && result && <p className="calculating">Calculating. Below is your earlier result.</p>}
         {result && <>
@@ -398,8 +393,8 @@ export function ModelsPage({ engine }: { engine: Engine }) {
           fact: `${result.why} ${result.turn} ${dollars(result.whole.worth)} a day, estimated from benchmark tasks. This is not income.`.trim(),
           tag: EXAMPLES.some((x) => x.inputs === of) ? 'Example data, from arXiv 2610.30858' : of.models === PAPER.models ? 'Published results, arXiv 2610.30858' : of.models.some(isPublished) ? 'Published and entered numbers' : 'Entered numbers',
         })} />}
-        {problem && <p className="notice bad" role="alert">{problem}</p>}
-        {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so only the example works.{of !== inputs && ' The results shown are not for your numbers.'} {failure}</p>}
+        {problem && <Notice bad>{problem}</Notice>}
+        {status === 'failed' && <Notice bad>The engine did not load, so only the example works.{of !== inputs && ' The results shown are not for your numbers.'} {failure}</Notice>}
         <p className="line"><button className="link" onClick={() => own.current?.scrollIntoView()}>Use your own numbers</button></p>
         {waiting && status !== 'failed' && <p className="note">{status === 'ready' ? 'Calculating.' : 'Loading the engine. This takes a few seconds the first time.'}</p>}
       </div>
@@ -420,7 +415,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
           <Slider label="Cost of a missed failure" shown={dollars(inputs.missed)} value={inputs.missed} max={200} step={1} disabled={!typed}
             help={typed ? 'Paid each time a task fails.' : 'Off here. The paper gives a value per task, not a success rate.'} onChange={(x) => set({ missed: x })} />
           <div className="field">
-            <label className="check"><input type="checkbox" checked={inputs.own_machine} onChange={(e) => set({ own_machine: e.target.checked, electricity: 0 })} /> I run my own machine, and my costs leave out power</label>
+            <CheckBoxItem checked={inputs.own_machine} onChange={(on) => set({ own_machine: on, electricity: 0 })} label="I run my own machine, and my costs leave out power" />
             {inputs.own_machine
               ? <Slider label="Electricity" shown={`${dollars(inputs.electricity)} / kWh`} value={inputs.electricity} max={1} step={.01} help="Added to the cost of every task." onChange={(electricity) => set({ electricity })} />
               : <small>Cloud prices already include power.</small>}
@@ -461,16 +456,16 @@ export function ModelsPage({ engine }: { engine: Engine }) {
       <div ref={own}><Section id="own-title" title="Your own numbers">
         <p className="note">Up to {MOST} models. Type them in, or load summary.json from ipw run or ipw bench, one file per model. Files stay on this computer.</p>
         <div className="row">
-          <button onClick={() => { setImported(null); setNote({ text: 'Started empty.', undo: inputs }); set({ models: [blank(), blank()] }) }}>Start empty</button>
-          <button disabled={inputs.models.length >= MOST} onClick={() => { setAdded(inputs.models.length); set({ models: [...inputs.models, blank()] }) }}>Add a model</button>
-          <button disabled={inputs.models.length >= MOST} onClick={() => { setAdded(inputs.models.length); set({ models: [...inputs.models, apiModel()] }) }}>Add an API model</button>
-          <button disabled={status !== 'ready'} onClick={() => file.current?.click()}>Load summary.json</button>
+          <Button onClick={() => { setImported(null); setNote({ text: 'Started empty.', undo: inputs }); set({ models: [blank(), blank()] }) }}>Start empty</Button>
+          <Button disabled={inputs.models.length >= MOST} onClick={() => { setAdded(inputs.models.length); set({ models: [...inputs.models, blank()] }) }}>Add a model</Button>
+          <Button disabled={inputs.models.length >= MOST} onClick={() => { setAdded(inputs.models.length); set({ models: [...inputs.models, apiModel()] }) }}>Add an API model</Button>
+          <Button disabled={status !== 'ready'} onClick={() => file.current?.click()}>Load summary.json</Button>
           <input ref={file} hidden type="file" multiple accept=".json,application/json" onChange={(e) => { void bring([...e.target.files ?? []]); e.target.value = '' }} />
-          {inputs !== START && <button onClick={() => { setImported(null); touched.current = false; setVisiting(!!saved()); setInputs(START) }}>Back to the example</button>}
-          <button onClick={() => void copy()}>Copy link</button>
-          <button onClick={() => download('gpuggs-models.json', 'application/json', toFile(inputs))}>Export</button>
-          {(['csv', 'json'] as const).map((f) => <button key={f} disabled={!result || status !== 'ready'} onClick={() => void keep(f)}>Results as {formatName(f)}</button>)}
-          <label className="button">Import<input type="file" accept=".json,application/json" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = '' }} /></label>
+          {inputs !== START && <Button onClick={() => { setImported(null); touched.current = false; setVisiting(!!saved()); setInputs(START) }}>Back to the example</Button>}
+          <Button onClick={() => void copy()}>Copy link</Button>
+          <Button onClick={() => download('gpuggs-models.json', 'application/json', toFile(inputs))}>Export</Button>
+          {(['csv', 'json'] as const).map((f) => <Button key={f} disabled={!result || status !== 'ready'} onClick={() => void keep(f)}>Results as {formatName(f)}</Button>)}
+          <label className={buttonClass()}>Import<input type="file" accept=".json,application/json" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = '' }} /></label>
         </div>
         <p className="note">Saved in this browser as you type. Export makes a file you can load again here or on another computer. Results hold every number, with the version and your settings.</p>
         <p role="status" className="note">{copied}</p>

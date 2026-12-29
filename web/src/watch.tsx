@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { count, move } from './format'
 import type { Replay, ReplayPool, View } from './types'
 import type { Engine } from './useEngine'
+import { Button } from './ui'
 
 type Job = { n: number; submit: number; left: number; start: number; end: number; gpus: number; cloud: boolean; bays: number[] }
 interface Played { id: string; gpus: number; jobs: Job[] }
@@ -103,7 +104,7 @@ export function Watch({ engine, view, best }: { engine: Engine; view: View; best
     <section className="watch" aria-label="Replay of one week">
       <p className="lead">One simulated week, with the same jobs on both sides. Each block is a GPU. A lit block is working, and blocks of the same job share a shade.</p>
       <div className="controls">
-        <button onClick={() => { if (t >= end) { setT(0); setPlaying(true) } else setPlaying(!playing) }}>{t >= end ? 'Play again' : playing ? 'Pause' : 'Play'}</button>
+        <Button onClick={() => { if (t >= end) { setT(0); setPlaying(true) } else setPlaying(!playing) }}>{t >= end ? 'Play again' : playing ? 'Pause' : 'Play'}</Button>
         <output>Day {day}, {String(hour).padStart(2, '0')}:00</output>
         <input type="range" aria-label="Time in the week" aria-valuetext={`Day ${day}, ${hour}:00`} min={0} max={end} step={1} value={t} onChange={(e) => setT(+e.target.value)} />
         <select aria-label="Speed" value={speed} onChange={(e) => setSpeed(+e.target.value)}>{SPEEDS.map(([name, x]) => <option key={name} value={x}>{name}</option>)}</select>

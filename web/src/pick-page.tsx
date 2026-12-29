@@ -5,6 +5,7 @@ import { CASES, FIRST_PICK, BLANK_CSV, madeUp, MOST_TESTED, pickLink, PICKS, rea
 import { planChart } from './picture'
 import { SaveImage } from './save-image'
 import type { Engine } from './useEngine'
+import { Button, buttonClass, CheckBoxItem, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
 
 const color = (j: number) => `var(--series-${j + 1})`
 const whole = (x: number) => `${Math.round(x * 100)}%`
@@ -143,11 +144,11 @@ export function PickPage({ engine }: { engine: Engine }) {
     <main className="models">
       <h1>Which model should you run?</h1>
       <p className="lead">For running the same kind of task many times, like labeling 3,000 documents overnight. It is not for casual chat.</p>
-      {damaged && <p className="notice bad" role="alert">This link is damaged, so {savedPick() ? 'your own test' : 'the example'} is shown.</p>}
-      {visiting && <p className="notice">
+      {damaged && <Notice bad>This link is damaged, so {savedPick() ? 'your own test' : 'the example'} is shown.</Notice>}
+      {visiting && <Notice>
         These are not your saved numbers. Yours are untouched. <button className="link" onClick={() => { location.hash = '#pick' }}>Open mine</button> or{' '}
         <button className="link" onClick={() => { touched.current = true; setVisiting(false) }}>save these instead</button>.
-      </p>}
+      </Notice>}
       <div className={`choice${working ? ' working' : ''}`} aria-live="polite">
         {working && result && <p className="calculating">Calculating. Below is your earlier result.</p>}
         {story && <p className="story"><b>{story.question}</b> {story.story} <small>Made-up numbers.</small></p>}
@@ -157,8 +158,8 @@ export function PickPage({ engine }: { engine: Engine }) {
           tool: 'Which model should you run?', action: result.action, assumes: result.verdict, fact: `${result.risk} Next: ${result.next}`.trim(), chart: planChart(result),
           tag: madeUp(of) ? 'Example, made-up scores' : 'Entered test scores',
         })} />}
-        {problem && <p className="notice bad" role="alert">{problem}</p>}
-        {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so only the examples work.{of !== inputs && ' The result shown is not for your numbers.'} {failure}</p>}
+        {problem && <Notice bad>{problem}</Notice>}
+        {status === 'failed' && <Notice bad>The engine did not load, so only the examples work.{of !== inputs && ' The result shown is not for your numbers.'} {failure}</Notice>}
         {!result && !problem && status !== 'failed' && <p className="note">{status === 'ready' ? 'Calculating.' : 'Loading the engine. This takes a few seconds the first time.'}</p>}
         <p className="line"><button className="link" onClick={() => own.current?.scrollIntoView()}>Enter your own test results</button></p>
       </div>
@@ -167,13 +168,13 @@ export function PickPage({ engine }: { engine: Engine }) {
 
       {result?.costs && <section aria-labelledby="cost-title">
         <h2 id="cost-title">What right answers cost</h2>
-        {result.costs.rows.some((x) => x.task !== null) && <table className="data stack worded">
-          <thead><tr><th scope="col">Model</th><th scope="col">Per 1,000 right answers</th><th scope="col">What it pays for</th></tr></thead>
-          <tbody>{result.costs.rows.map((x, j) => (
-            <tr key={x.name}><th scope="row"><span className="swatch" style={{ background: color(j) }} />{x.name}</th><td data-label="Per 1,000 right answers">{x.words.replace(' per 1,000 right', '')}</td>
-              <td data-label="What it pays for">{x.task === null ? 'Enter a price or watts' : x.local ? 'Electricity' : 'The price per prompt'}</td></tr>
-          ))}</tbody>
-        </table>}
+        {result.costs.rows.some((x) => x.task !== null) && <ScrollableTable className="data stack worded">
+          <TableHeader><TableRow><TableHead scope="col">Model</TableHead><TableHead align="right" scope="col">Per 1,000 right answers</TableHead><TableHead align="right" scope="col">What it pays for</TableHead></TableRow></TableHeader>
+          <TableBody>{result.costs.rows.map((x, j) => (
+            <TableRow key={x.name}><RowHead><span className="swatch" style={{ background: color(j) }} />{x.name}</RowHead><TableCell data-label="Per 1,000 right answers">{x.words.replace(' per 1,000 right', '')}</TableCell>
+              <TableCell data-label="What it pays for">{x.task === null ? 'Enter a price or watts' : x.local ? 'Electricity' : 'The price per prompt'}</TableCell></TableRow>
+          ))}</TableBody>
+        </ScrollableTable>}
         <p>{result.costs.extra} {result.costs.plan_words}</p>
         {result.costs.notes.map((x) => <p className="note" key={x}>{x}</p>)}
       </section>}
@@ -189,7 +190,7 @@ export function PickPage({ engine }: { engine: Engine }) {
             <Optional label="Number right" value={m.right} max={1e6} onChange={(right) => setModel(i, { right })} />
             <Optional label="Number tested" value={m.tested} max={1e6} onChange={(tested) => setModel(i, { tested })} />
             <Optional label="Average seconds per prompt" unit="seconds" value={m.seconds} max={1e7} onChange={(seconds) => setModel(i, { seconds })} />
-            {inputs.models.length > 2 && <button type="button" className="quiet" onClick={() => edit({ models: inputs.models.filter((_, j) => j !== i), matched: null })}>Remove</button>}
+            {inputs.models.length > 2 && <Button type="button" look="quiet" onClick={() => edit({ models: inputs.models.filter((_, j) => j !== i), matched: null })}>Remove</Button>}
           </fieldset>
         ))}
         <h3>The job</h3>
@@ -211,19 +212,19 @@ export function PickPage({ engine }: { engine: Engine }) {
             </div>)}
           </div>
           <div className="fields">
-            <label className="check"><input type="checkbox" checked={inputs.different} onChange={(e) => edit({ different: e.target.checked, matched: null })} /> The models got different prompts</label>
-            <label className="check"><input type="checkbox" checked={inputs.judged} onChange={(e) => edit({ judged: e.target.checked })} /> An AI judge gave the scores</label>
+            <CheckBoxItem checked={inputs.different} onChange={(on) => edit({ different: on, matched: null })} label="The models got different prompts" />
+            <CheckBoxItem checked={inputs.judged} onChange={(on) => edit({ judged: on })} label="An AI judge gave the scores" />
           </div>
         </details>
         <div className="row tools">
-          <button disabled={inputs.models.length >= MOST_TESTED} onClick={() => edit({ models: [...inputs.models, untested()], matched: null })}>Add a model</button>
-          <button onClick={() => { setNote({ lines: ['Started empty.'], undo: inputs }); edit({ ...FIRST_PICK, models: [untested(), untested()], tasks: null, hours: null }) }}>Start empty</button>
+          <Button disabled={inputs.models.length >= MOST_TESTED} onClick={() => edit({ models: [...inputs.models, untested()], matched: null })}>Add a model</Button>
+          <Button onClick={() => { setNote({ lines: ['Started empty.'], undo: inputs }); edit({ ...FIRST_PICK, models: [untested(), untested()], tasks: null, hours: null }) }}>Start empty</Button>
           {status === 'ready'
-            ? <label className="button">Load results<input type="file" multiple accept=".csv,.json,text/csv,application/json" onChange={(e) => { void load([...e.target.files ?? []]); e.target.value = '' }} /></label>
-            : <button disabled>Load results</button>}
-          {!idOf(inputs) && <button onClick={() => { location.hash = `#pick/${PICKS[0].id}` }}>See the example</button>}
-          <button onClick={() => void copy()}>Copy link</button>
-          {(['csv', 'json'] as const).map((f) => <button key={f} disabled={!result || !!problem || status !== 'ready'} onClick={() => void keep(f)}>Results as {formatName(f)}</button>)}
+            ? <label className={buttonClass()}>Load results<input type="file" multiple accept=".csv,.json,text/csv,application/json" onChange={(e) => { void load([...e.target.files ?? []]); e.target.value = '' }} /></label>
+            : <Button disabled>Load results</Button>}
+          {!idOf(inputs) && <Button onClick={() => { location.hash = `#pick/${PICKS[0].id}` }}>See the example</Button>}
+          <Button onClick={() => void copy()}>Copy link</Button>
+          {(['csv', 'json'] as const).map((f) => <Button key={f} disabled={!result || !!problem || status !== 'ready'} onClick={() => void keep(f)}>Results as {formatName(f)}</Button>)}
         </div>
         <p className="note">
           Load one CSV with the columns prompt, model, right and seconds, or one summary.json from Intelligence Per Watt for each model. Get a{' '}
@@ -241,19 +242,17 @@ export function PickPage({ engine }: { engine: Engine }) {
       <section aria-labelledby="cases-title">
         <h2 id="cases-title">Too close to call does not always matter</h2>
         <p className="note">Made-up scores. Big got 21 of 24 right at 40 seconds each. Small got 18 of 24 at 12 seconds. There are 8 hours on one machine.</p>
-        <div className="scroll">
-          <table className="data cases">
-            <thead><tr><th scope="col">Tasks to do</th><th scope="col">Best plan</th><th scope="col">Need more testing</th></tr></thead>
-            <tbody>
+        <ScrollableTable className="data cases">
+            <TableHeader><TableRow><TableHead scope="col">Tasks to do</TableHead><TableHead align="right" scope="col">Best plan</TableHead><TableHead align="right" scope="col">Need more testing</TableHead></TableRow></TableHeader>
+            <TableBody>
               {PICKS.map(({ id, inputs: x, result: r }) => (
-                <tr key={id}>
-                  <th scope="row"><a href={`#pick/${id}`}>{count(x.tasks!)}</a></th><td>{r.action}</td>
-                  <td>{r.state === 'enough' ? <><b>No.</b> {r.verdict}</> : <><b>Yes.</b> The best plan could change to {r.other}. Being wrong costs at most about {Math.round(r.at_risk)} correct answers.</>}</td>
-                </tr>
+                <TableRow key={id}>
+                  <RowHead><a href={`#pick/${id}`}>{count(x.tasks!)}</a></RowHead><TableCell>{r.action}</TableCell>
+                  <TableCell>{r.state === 'enough' ? <><b>No.</b> {r.verdict}</> : <><b>Yes.</b> The best plan could change to {r.other}. Being wrong costs at most about {Math.round(r.at_risk)} correct answers.</>}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </ScrollableTable>
       </section>
 
       <section aria-labelledby="method-title">

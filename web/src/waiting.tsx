@@ -4,6 +4,7 @@ import { NumberField } from './inputs'
 import { WAITING, waitingAsk, waitingKey, type Diagnosis, type Pool, type Pools, type Waiting } from './pools'
 import type { Format, Diagnosed, FixCosts, Staff } from './types'
 import type { Engine } from './useEngine'
+import { Button, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
 
 /** What is known about why the open pool waits. old: it belongs to earlier inputs. */
 export interface WaitingState { view: Diagnosed | null; problem: string; fraction: number; done: boolean; old: boolean }
@@ -52,13 +53,13 @@ const Match = ({ view, pool }: { view: Diagnosed; pool: Pool }) => (
   <section aria-labelledby="match-title">
     <h2 id="match-title">How well this matches your cluster</h2>
     <p>{view.match?.words ?? (view.finished ? 'No period was long enough to replay.' : 'Replaying your log.')}</p>
-    {view.match && <table className="data stack">
-      <thead><tr><th scope="col">Jobs</th><th scope="col">Count</th><th scope="col">Real average wait</th><th scope="col">Replayed</th><th scope="col">Off by</th></tr></thead>
-      <tbody>{view.match.rows.map((r) => (
-        <tr key={r.who}><th scope="row">{r.who}</th><td data-label="Count">{count(r.jobs)}</td><td data-label="Real average wait">{span(r.real_h)}</td>
-          <td data-label="Replayed">{span(r.replayed_h)}</td><td data-label="Off by">{r.factor.toFixed(2)}x</td></tr>
-      ))}</tbody>
-    </table>}
+    {view.match && <ScrollableTable className="data stack">
+      <TableHeader><TableRow><TableHead scope="col">Jobs</TableHead><TableHead align="right" scope="col">Count</TableHead><TableHead align="right" scope="col">Real average wait</TableHead><TableHead align="right" scope="col">Replayed</TableHead><TableHead align="right" scope="col">Off by</TableHead></TableRow></TableHeader>
+      <TableBody>{view.match.rows.map((r) => (
+        <TableRow key={r.who}><RowHead>{r.who}</RowHead><TableCell data-label="Count">{count(r.jobs)}</TableCell><TableCell data-label="Real average wait">{span(r.real_h)}</TableCell>
+          <TableCell data-label="Replayed">{span(r.replayed_h)}</TableCell><TableCell data-label="Off by">{r.factor.toFixed(2)}x</TableCell></TableRow>
+      ))}</TableBody>
+    </ScrollableTable>}
     {(pool.base ?? pool.id).startsWith('example') && <p className="note">This made-up log came from the same simulator, so it matches exactly. A real log will not.</p>}
     <p className="note">{view.limits[0]}</p>
   </section>
@@ -73,12 +74,12 @@ function OneJob({ view, done }: { view: Diagnosed; done: boolean }) {
       <h2 id="one-title">What one job cost everyone else</h2>
       {!x.line ? <p className="progress" role="status">Replaying the log without each of the largest jobs.</p> : <>
         <p>{x.line} {x.rows.length > 0 && x.later}</p>
-        {x.rows.length > 0 && <table className="data stack">
-          <thead><tr><th scope="col">Day</th><th scope="col">GPUs</th><th scope="col">Ran for</th><th scope="col">Waiting added for others</th></tr></thead>
-          <tbody>{x.rows.map((r, i) => (
-            <tr key={i}><th scope="row">{r.day}</th><td data-label="GPUs">{r.gpus}</td><td data-label="Ran for">{span(r.hours)}</td><td data-label="Waiting added for others">{span(r.added_h)}</td></tr>
-          ))}</tbody>
-        </table>}
+        {x.rows.length > 0 && <ScrollableTable className="data stack">
+          <TableHeader><TableRow><TableHead scope="col">Day</TableHead><TableHead align="right" scope="col">GPUs</TableHead><TableHead align="right" scope="col">Ran for</TableHead><TableHead align="right" scope="col">Waiting added for others</TableHead></TableRow></TableHeader>
+          <TableBody>{x.rows.map((r, i) => (
+            <TableRow key={i}><RowHead>{r.day}</RowHead><TableCell data-label="GPUs">{r.gpus}</TableCell><TableCell data-label="Ran for">{span(r.hours)}</TableCell><TableCell data-label="Waiting added for others">{span(r.added_h)}</TableCell></TableRow>
+          ))}</TableBody>
+        </ScrollableTable>}
         <ul className="plain-list">{x.notes.map((y) => <li key={y}>{y}</li>)}</ul>
       </>}
     </section>
@@ -91,7 +92,7 @@ export function WhyTab({ main, pool, store, state, edit }: { main: string | null
   const most = view ? Math.max(...view.why.by_size.map((r) => r.waited_h), 1e-9) : 1
   return (
     <div className={old ? 'results stale' : 'results'} aria-busy={old}>
-      {problem && <div className="notice bad" role="alert"><p>{problem}</p><p><button onClick={edit}>Edit inputs</button></p></div>}
+      {problem && <Notice bad><p>{problem}</p><p><Button onClick={edit}>Edit inputs</Button></p></Notice>}
       {!view ? <Empty state={state} /> : <>
         <div className="answer">
           <h1>{view.why.answer}</h1>
@@ -142,7 +143,7 @@ function Sizes({ settings, set }: { settings: Waiting; set: (before: Waiting['be
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (ok) { set([...settings.before, [date, +size] as [string, number]].sort()); setDate(''); setSize('') } }}>
         <label>Before <input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label>there were <input type="number" min={1} max={100000} value={size} onChange={(e) => setSize(e.target.value)} /> GPUs</label>
-        <button disabled={!ok}>Add</button>
+        <Button disabled={!ok}>Add</Button>
       </form>
     </details>
   )
@@ -191,7 +192,7 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
   }
   return (
     <div className={old ? 'results stale' : 'results'} aria-busy={working}>
-      {problem && <p className="notice bad" role="alert">{problem}</p>}
+      {problem && <Notice bad>{problem}</Notice>}
       {!view ? <Empty state={state} engine={engine} /> : <>
         <div className="answer">
           <h1>{fixes ? (!working && rows.length > 0 && main) || (!working && answer) || fixes.answer : view.finished ? 'No savings are shown for this log' : 'Replaying your log'}</h1>
@@ -202,7 +203,7 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
             {costs.note && <p className="note">{costs.note} <button className="link" onClick={() => document.getElementById('staff-title')?.scrollIntoView()}>Edit the hours</button></p>}
             <p className="next">Next: {costs.next}</p>
           </>}
-          {unpriced && <p className="notice bad" role="alert">{unpriced}</p>}
+          {unpriced && <Notice bad>{unpriced}</Notice>}
           {working && <p className="progress" role="status"><progress value={old ? undefined : fraction} max={1} aria-label="Replays" />Replaying your log with each fix.</p>}
         </div>
         <Match view={view} pool={pool} />
@@ -225,12 +226,12 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
           </section>
           {costs && <section aria-labelledby="fix-cost-title">
             <h2 id="fix-cost-title">What each fix costs</h2>
-            <table className="data stack worded">
-              <thead><tr><th scope="col">Fix</th><th scope="col">Waiting</th><th scope="col">Cost a month</th><th scope="col">What that covers</th></tr></thead>
-              <tbody>{costs.rows.map((r) => (
-                <tr key={r.id}><th scope="row">{r.name}</th><td data-label="Waiting">{r.drop}</td><td data-label="Cost a month">{money(r.month)}</td><td data-label="What that covers">{r.covers}</td></tr>
-              ))}</tbody>
-            </table>
+            <ScrollableTable className="data stack worded">
+              <TableHeader><TableRow><TableHead scope="col">Fix</TableHead><TableHead align="right" scope="col">Waiting</TableHead><TableHead align="right" scope="col">Cost a month</TableHead><TableHead align="right" scope="col">What that covers</TableHead></TableRow></TableHeader>
+              <TableBody>{costs.rows.map((r) => (
+                <TableRow key={r.id}><RowHead>{r.name}</RowHead><TableCell data-label="Waiting">{r.drop}</TableCell><TableCell data-label="Cost a month">{money(r.month)}</TableCell><TableCell data-label="What that covers">{r.covers}</TableCell></TableRow>
+              ))}</TableBody>
+            </ScrollableTable>
             {staffed.length > 0 && <>
               <h3 id="staff-title">Staff time</h3>
               <p className="note">These hours are guesses. Put in your own. The price of a GPU is under Edit inputs, Prices.</p>
@@ -248,13 +249,13 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
           </section>}
           <section aria-labelledby="size-title">
             <h2 id="size-title">Small and large jobs</h2>
-            <table className="data stack">
-              <thead><tr><th scope="col">Fix</th><th scope="col">One-GPU jobs</th><th scope="col">Multi-GPU jobs</th><th scope="col">Range over draws</th><th scope="col">Periods made worse</th></tr></thead>
-              <tbody>{rows.map((r) => (
-                <tr key={r.id}><th scope="row">{r.name}</th><td data-label="One-GPU jobs">{less(r.one_cut)}</td><td data-label="Multi-GPU jobs">{less(r.many_cut)}</td>
-                  <td data-label="Range over draws">{r.draws > 1 ? `${less(r.low)} to ${less(r.high)}` : 'Not random'}</td><td data-label="Periods made worse">{r.worse} of {fixes.periods}</td></tr>
-              ))}</tbody>
-            </table>
+            <ScrollableTable className="data stack">
+              <TableHeader><TableRow><TableHead scope="col">Fix</TableHead><TableHead align="right" scope="col">One-GPU jobs</TableHead><TableHead align="right" scope="col">Multi-GPU jobs</TableHead><TableHead align="right" scope="col">Range over draws</TableHead><TableHead align="right" scope="col">Periods made worse</TableHead></TableRow></TableHeader>
+              <TableBody>{rows.map((r) => (
+                <TableRow key={r.id}><RowHead>{r.name}</RowHead><TableCell data-label="One-GPU jobs">{less(r.one_cut)}</TableCell><TableCell data-label="Multi-GPU jobs">{less(r.many_cut)}</TableCell>
+                  <TableCell data-label="Range over draws">{r.draws > 1 ? `${less(r.low)} to ${less(r.high)}` : 'Not random'}</TableCell><TableCell data-label="Periods made worse">{r.worse} of {fixes.periods}</TableCell></TableRow>
+              ))}</TableBody>
+            </ScrollableTable>
             <ul className="plain-list">{[...(fixes.assumed ?? []), ...(fixes.left_out ?? []).map((x) => `${x.name}: ${x.words}`)].map((x) => <li key={x}>{x}</li>)}</ul>
           </section>
           {fixes.caution && <section aria-labelledby="caution-title">
@@ -288,7 +289,7 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
         <section aria-labelledby="keep-title">
           <h2 id="keep-title">Report</h2>
           <p className="note">Why jobs waited and the ranked fixes. CSV and JSON hold every number, with the version, seed and settings. No user names.</p>
-          <div className="row">{formats.map((f) => <button key={f} disabled={engine.status !== 'ready' || working} onClick={() => void save(f)}>Download {formatName(f)}</button>)}</div>
+          <div className="row">{formats.map((f) => <Button key={f} disabled={engine.status !== 'ready' || working} onClick={() => void save(f)}>Download {formatName(f)}</Button>)}</div>
         </section>
       </>}
     </div>

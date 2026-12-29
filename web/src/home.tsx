@@ -9,6 +9,7 @@ import { fixFirst, headline, type Pools } from './pools'
 import { PugOnRack } from './pug'
 import type { Scenario } from './types'
 import { EXAMPLE } from './useEngine'
+import { Button, buttonClass } from './ui'
 
 const TryExamples = () => <p className="no-data">Don't have any data? <a href="#examples">Simulate with examples</a></p>
 
@@ -66,12 +67,12 @@ export function Home({ store }: { store: Pools }) {
         <li>
           <span><b>Which model should you run?</b></span>
           <p>See if you know enough to choose, or need to test more.</p>
-          <a className="button" href="#pick" aria-label="Open Which model should you run?">Open</a>
+          <a className={buttonClass()} href="#pick" aria-label="Open Which model should you run?">Open</a>
         </li>
         <li>
           <span><b>Balancing models</b></span>
           <p>Split the work between a big model and a small one.</p>
-          <a className="button" href="#models" aria-label="Open Balancing models">Open</a>
+          <a className={buttonClass()} href="#models" aria-label="Open Balancing models">Open</a>
         </li>
       </ul>
     </section>
@@ -84,7 +85,7 @@ export function Home({ store }: { store: Pools }) {
             <h1>Find the cheapest way to shorten your GPU queue.</h1>
             <p>See why jobs are waiting, and which fix would help most, next to buying more GPUs. Free, no account, and nothing is uploaded.</p>
             <div className="go">
-              <button className="main" disabled={opening} onClick={() => void open(LEAD, 'why')}>{opening ? 'Opening' : 'Open an example report'}</button>
+              <Button look="main" size="large" disabled={opening} onClick={() => void open(LEAD, 'why')}>{opening ? 'Opening' : 'Open an example report'}</Button>
               <a href="#examples">All examples</a>
             </div>
           </div>
@@ -104,7 +105,7 @@ export function Home({ store }: { store: Pools }) {
       {(!first || pools.length > 1) && <section aria-labelledby="pools-title">
         <div className="bar">
           {first ? <h2 id="pools-title">Pools</h2> : <h1 id="pools-title">Pools</h1>}
-          {!first && <a className="button main small" href="#new">New pool</a>}
+          {!first && <a className={buttonClass('main')} href="#new">New pool</a>}
         </div>
         {pools.length === 0 ? <p>No pools yet.</p> : (
           <ul className="pools">
@@ -150,8 +151,8 @@ export function Home({ store }: { store: Pools }) {
         </p>
         <p className="note">Saved work belongs to this web address, {location.host}. It does not follow to another address, browser or computer. Back up here and restore there.</p>
         <div className="row">
-          <button onClick={() => download(`gpuggs-backup-${new Date().toISOString().slice(0, 10)}.json`, 'application/json', store.backup())}>Back up</button>
-          <label className="button">Restore a backup<input type="file" accept=".json,application/json" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = '' }} /></label>
+          <Button onClick={() => download(`gpuggs-backup-${new Date().toISOString().slice(0, 10)}.json`, 'application/json', store.backup())}>Back up</Button>
+          <label className={buttonClass()}>Restore a backup<input type="file" accept=".json,application/json" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = '' }} /></label>
         </div>
         {message && <p className={message.bad ? 'problem' : ''} role={message.bad ? 'alert' : 'status'}>{message.text}</p>}
       </section>
@@ -213,7 +214,7 @@ export function NewPool({ store }: { store: Pools }) {
         {own ? (
           <div className="field">
             <span className="with-unit">
-              <label className="button">Choose file<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+              <label className={buttonClass()}>Choose file<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
               <span className="unit">{file?.name ?? 'No file chosen'}</span>
             </span>
             <small>The file is stored in this browser with the pool. It is not uploaded.</small>
@@ -237,7 +238,7 @@ export function NewPool({ store }: { store: Pools }) {
         <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={v} min={0} max={1e6} onChange={setV}
           help={HOUR_HELP} />
         <div className="go">
-          <button className="main" disabled={making || (own && !file)}>Create and run</button>
+          <Button look="main" size="large" disabled={making || (own && !file)}>Create and run</Button>
           <a href="#">Cancel</a>
         </div>
         <TryExamples />

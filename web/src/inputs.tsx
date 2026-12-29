@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { CUTOFF, demandName, ENOUGH, STAFF } from './format'
 import type { OptionInput, Scenario, View, Workload } from './types'
 import { EXAMPLE, SOURCES } from './useEngine'
+import { Button, CheckBoxItem } from './ui'
 
 export const HOUR_HELP = 'People often keep working while a job waits, so this is usually well below hourly pay. If unsure, see which answers hold across the whole map.'
 const Source = ({ of: x }: { of: (typeof SOURCES)['gpu'] }) => (
@@ -65,7 +66,7 @@ function AddCommit({ add, full }: { add: (o: OptionInput) => void; full: boolean
   const [open, setOpen] = useState(false)
   const [text, setText] = useState({ price: '', gpus: '', months: '' })
   const id = useId()
-  if (!open) return <button disabled={full} onClick={() => setOpen(true)}>Add committed rental</button>
+  if (!open) return <Button disabled={full} onClick={() => setOpen(true)}>Add committed rental</Button>
   const fields = [['price', 'Price', '$ / GPU-hour', 0, 1e4, false], ['gpus', 'GPUs', 'GPUs', 1, 512, true], ['months', 'Length', 'months', 1, 240, true]] as const
   const ready = fields.every(([key, , , min, max, whole]) => !problemWith(text[key], min, max, whole))
   return (
@@ -86,7 +87,7 @@ function AddCommit({ add, full }: { add: (o: OptionInput) => void; full: boolean
           </div>
         )
       })}
-      <div className="row"><button disabled={!ready || full}>Add</button><button type="button" className="link" onClick={() => setOpen(false)}>Cancel</button></div>
+      <div className="row"><Button disabled={!ready || full}>Add</Button><button type="button" className="link" onClick={() => setOpen(false)}>Cancel</button></div>
     </form>
   )
 }
@@ -125,12 +126,12 @@ function Speedup({ option: o, found, start, set }: { option: Optimize; found: Fo
             <input key={side} type="number" inputMode="decimal" step="any" min={0} aria-label={`Job ${i + 1}, hours ${side ? 'after' : 'before'}`} value={side ? b : a}
               aria-invalid={!!(side ? b : a) && !good(side ? b : a)} onChange={(e) => update(rows.map((r, j) => (j === i ? (side ? [r[0], e.target.value] : [e.target.value, r[1]]) : r)))} />
           ))}
-          {rows.length > 1 && <button type="button" className="quiet" aria-label={`Remove job ${i + 1}`} onClick={() => update(rows.filter((_, j) => j !== i))}>Remove</button>}
+          {rows.length > 1 && <Button type="button" look="quiet" aria-label={`Remove job ${i + 1}`} onClick={() => update(rows.filter((_, j) => j !== i))}>Remove</Button>}
         </span>
       ))}
       <small>{found ? `${found.speedup}x: total hours before over total hours after, ${found.runs} job${found.runs > 1 ? 's' : ''}.` : o.measured ? 'Working it out.' : `Until a job is filled in, ${o.speedup}x is used.`} Time the same jobs both ways.</small>
       <div className="row">
-        <button type="button" disabled={rows.length >= 50} onClick={() => setRows([...rows, ['', '']])}>Add a job</button>
+        <Button type="button" disabled={rows.length >= 50} onClick={() => setRows([...rows, ['', '']])}>Add a job</Button>
         <button type="button" className="link" onClick={() => { sent.current = 'null'; setRows(null); set({ measured: null, ...(found && { speedup: found.speedup }) }) }}>Type a speedup</button>
       </div>
     </fieldset>
@@ -140,7 +141,7 @@ function Speedup({ option: o, found, start, set }: { option: Optimize; found: Fo
 /** A low and a high price around the one in use. */
 function Range({ label, unit, price, value, max, onChange }: { label: string; unit: string; price: number; value?: [number, number] | null; max: number; onChange: (x: [number, number] | null) => void }) {
   return <>
-    <label className="check"><input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked ? [Number((price * 0.75).toPrecision(3)), Number((price * 1.25).toPrecision(3))].map((x, i) => (i ? Math.max(x, price) : Math.min(x, price))) as [number, number] : null)} /> {label}</label>
+    <CheckBoxItem checked={!!value} onChange={(on) => onChange(on ? [Number((price * 0.75).toPrecision(3)), Number((price * 1.25).toPrecision(3))].map((x, i) => (i ? Math.max(x, price) : Math.min(x, price))) as [number, number] : null)} label={label} />
     {value && <>
       <NumberField label="Low" unit={unit} value={value[0]} min={0} max={price} onChange={(x) => onChange([x, value[1]])} from="You entered" />
       <NumberField label="High" unit={unit} value={value[1]} min={price} max={max} onChange={(x) => onChange([value[0], x])} from="You entered" />
@@ -249,12 +250,12 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
                   <NumberField label="Other cost, once" unit="$" value={o.other_cost ?? 0} min={0} max={1e9} onChange={(x) => setOption(i, { other_cost: x })} help="Licenses, test runs or a contractor." />
                 </>}
               </div>
-              <button className="quiet" aria-label={`Remove option ${i}`} onClick={() => change({ ...s, options: s.options.filter((_, j) => j !== i) })}>Remove</button>
+              <Button look="quiet" aria-label={`Remove option ${i}`} onClick={() => change({ ...s, options: s.options.filter((_, j) => j !== i) })}>Remove</Button>
             </li>
           ))}
         </ul>
         <div className="row">
-          {ADD.map((a) => <button key={a.label} disabled={s.options.length >= 9} onClick={() => change({ ...s, options: [...s.options, a.make] })}>Add {a.label.toLowerCase()}</button>)}
+          {ADD.map((a) => <Button key={a.label} disabled={s.options.length >= 9} onClick={() => change({ ...s, options: [...s.options, a.make] })}>Add {a.label.toLowerCase()}</Button>)}
         </div>
         <AddCommit full={s.options.length >= 9} add={(o) => change({ ...s, options: [...s.options, o] })} />
       </Group>
@@ -264,16 +265,16 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
           {s.demand.map((d, i) => (
             <li key={i}>
               <NumberField label={`Scenario ${i + 1}`} unit="% change" value={Math.round((d.multiplier - 1) * 10000) / 100} min={-95} max={300} onChange={(x) => setDemand(i, x)} />
-              {s.demand.length > 1 && <button className="quiet" aria-label={`Remove scenario ${d.name}`} onClick={() => change({ ...s, demand: s.demand.filter((_, j) => j !== i) })}>Remove</button>}
+              {s.demand.length > 1 && <Button look="quiet" aria-label={`Remove scenario ${d.name}`} onClick={() => change({ ...s, demand: s.demand.filter((_, j) => j !== i) })}>Remove</Button>}
             </li>
           ))}
         </ul>
         <div className="row">
-          <button disabled={s.demand.length >= 8} onClick={() => {
+          <Button disabled={s.demand.length >= 8} onClick={() => {
             const top = Math.max(...s.demand.map((d) => Math.round((d.multiplier - 1) * 100)))
             const next = top + 25 <= 300 ? top + 25 : Math.min(...s.demand.map((d) => Math.round((d.multiplier - 1) * 100))) - 5
             change({ ...s, demand: [...s.demand, { name: demandName(next), multiplier: 1 + next / 100 }] })
-          }}>Add scenario</button>
+          }}>Add scenario</Button>
         </div>
         <p className="note">No probabilities are attached, and results are never averaged across scenarios.</p>
       </Group>
@@ -289,7 +290,7 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
       <Group title="Advanced settings">
         <p className="note">These start from common values. Leave them alone if unsure.</p>
         <h3>Cloud</h3>
-        <label className="check"><input type="checkbox" checked={!!s.cloud.max_gpus} onChange={(e) => set('cloud', { max_gpus: e.target.checked ? Math.max(s.pool.gpus, ...(w.kind === 'synthetic' ? w.gpu_mix.map(([g]) => g) : [])) : null })} /> Limit cloud GPUs in use at once</label>
+        <CheckBoxItem checked={!!s.cloud.max_gpus} onChange={(on) => set('cloud', { max_gpus: on ? Math.max(s.pool.gpus, ...(w.kind === 'synthetic' ? w.gpu_mix.map(([g]) => g) : [])) : null })} label="Limit cloud GPUs in use at once" />
         {s.cloud.max_gpus
           ? <NumberField label="Most cloud GPUs at once" unit="GPUs" value={s.cloud.max_gpus} min={1} max={1e5} whole onChange={(x) => set('cloud', { max_gpus: x })} from="You entered" help="A job that finds no room stays in line." />
           : <p className="note">No limit is assumed: a cloud GPU is always free.</p>}
@@ -309,7 +310,7 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
         <h3>What comes first</h3>
         <NumberField label="Lead with a fix that needs no new hardware when it gets" unit="% of the best gain" value={(s.enough ?? ENOUGH) * 100} min={50} max={100} onChange={(x) => change({ ...s, enough: x / 100 })} from={origin(s.enough ?? ENOUGH, base.enough ?? ENOUGH)} help="100 always leads with the highest gain." />
         <h3>Experimental</h3>
-        <label className="check"><input type="checkbox" checked={s.induced.on} onChange={(e) => set('induced', { on: e.target.checked })} /> Users submit more when results come back faster</label>
+        <CheckBoxItem checked={s.induced.on} onChange={(on) => set('induced', { on })} label="Users submit more when results come back faster" />
         <div className="field">
           <label htmlFor="elasticity">Elasticity: {s.induced.elasticity.toFixed(1)}</label>
           <input id="elasticity" type="range" min={0} max={2} step={0.1} value={s.induced.elasticity} disabled={!s.induced.on} onChange={(e) => set('induced', { elasticity: Number(e.target.value) })} />

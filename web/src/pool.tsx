@@ -12,6 +12,7 @@ import { SaveImage } from './save-image'
 import { FixFirst, gain, Verdict } from './verdict'
 import { FixTab, hasStarts, WhyTab, type Costs, type WaitingState } from './waiting'
 import { Watch } from './watch'
+import { Button, buttonClass, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
 
 export const TABS = [['why', 'Why we wait'], ['fix', 'Which fix'], ['overview', 'Overview'], ['watch', 'Watch'], ['compare', 'Compare'], ['history', 'History'], ['accuracy', 'Accuracy'], ['report', 'Report']] as const
 export type Tab = (typeof TABS)[number][0]
@@ -69,12 +70,12 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
           <span className="state" role="status">{store.trouble ? 'Not saved' : store.saving ? 'Saving' : 'Saved'}</span>
           <div className="row">
             {leaving ? <>
-              <button className="danger" onClick={() => { store.remove(pool.id); location.hash = '#' }}>Delete pool and history</button>
-              <button onClick={() => setLeaving(false)}>Keep it</button>
+              <Button look="danger" onClick={() => { store.remove(pool.id); location.hash = '#' }}>Delete pool and history</Button>
+              <Button onClick={() => setLeaving(false)}>Keep it</Button>
             </> : <>
-              <button onClick={() => void copy()}>Duplicate</button>
-              <button onClick={() => setLeaving(true)}>Delete</button>
-              <button aria-expanded={inputs} onClick={() => setInputs(!inputs)}>{inputs ? 'Hide inputs' : 'Edit inputs'}</button>
+              <Button onClick={() => void copy()}>Duplicate</Button>
+              <Button onClick={() => setLeaving(true)}>Delete</Button>
+              <Button aria-expanded={inputs} onClick={() => setInputs(!inputs)}>{inputs ? 'Hide inputs' : 'Edit inputs'}</Button>
             </>}
           </div>
         </div>
@@ -84,11 +85,11 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
         {story && (tab === 'watch' || tab === 'overview' || tab === 'why' || tab === 'fix') && <p className="story">{story.question && <><b>{story.question}</b>{' '}</>}{story.story} {tab === 'watch' && story.watch} <small>Made-up data.</small></p>}
         {lost && <div className="empty">
           <p>This pool uses a job log that is not in this browser. Backups leave logs out, so choose the file again to run it.</p>
-          <label className="button">Choose job log<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) session.chooseLog(f) }} /></label>
+          <label className={buttonClass()}>Choose job log<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) session.chooseLog(f) }} /></label>
         </div>}
-        {engine.invalid && session.open && !lost && !engine.log?.error && <p className="notice bad" role="alert">These inputs cannot be used: {engine.invalid.replace(/\.$/, '')}.{view ? ' The results below are from the last inputs that worked.' : ''}</p>}
-        {engine.log?.error && <p className="notice bad" role="alert">The job log cannot be used. {engine.log.error}</p>}
-        {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so nothing new can be simulated. Saved results still open. Reload the page to try again. ({engine.failure})</p>}
+        {engine.invalid && session.open && !lost && !engine.log?.error && <Notice bad>These inputs cannot be used: {engine.invalid.replace(/\.$/, '')}.{view ? ' The results below are from the last inputs that worked.' : ''}</Notice>}
+        {engine.log?.error && <Notice bad>The job log cannot be used. {engine.log.error}</Notice>}
+        {status === 'failed' && <Notice bad>The engine did not load, so nothing new can be simulated. Saved results still open. Reload the page to try again. ({engine.failure})</Notice>}
         {tab === 'history' ? <History runs={runs} current={scenario} store={store} restore={(s) => change({ ...s, name: scenario.name })} />
           : !session.open ? null
             : tab === 'why' ? <WhyTab main={main} pool={pool} store={store} state={session.waiting} edit={() => setInputs(true)} />
@@ -99,15 +100,15 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
 
       {inputs && (
         <aside aria-label="Inputs">
-          <div className="bar"><h2>Inputs</h2><button className="done" onClick={() => setInputs(false)}>Done</button></div>
+          <div className="bar"><h2>Inputs</h2><Button className="done" onClick={() => setInputs(false)}>Done</Button></div>
           {status === 'loading' && <p className="note" role="status">The engine is loading. Inputs unlock in a few seconds.</p>}
           <fieldset disabled={waiting} className="plain">
             <Inputs scenario={scenario} base={baseOf(pool)} measured={view && !engine.stale ? view.options.map((o) => o.measured) : []} change={change} workload={
               <WorkloadSource key={scenario.workload.kind} scenario={scenario} change={change} engine={engine} synthetic={synthetic.current}
                 chooseLog={(f) => { setExplore(false); session.chooseLog(f) }} stored={pool.logName} reuseLog={session.reuseLog} />} />
             <div className="row files">
-              <button onClick={() => download('scenario.json', 'application/json', JSON.stringify(scenario, null, 2))}>Export inputs</button>
-              <label className="button">Import inputs<input type="file" accept=".json,application/json" onChange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = '' }} /></label>
+              <Button onClick={() => download('scenario.json', 'application/json', JSON.stringify(scenario, null, 2))}>Export inputs</Button>
+              <label className={buttonClass()}>Import inputs<input type="file" accept=".json,application/json" onChange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = '' }} /></label>
             </div>
             {fileProblem && <p className="problem" role="alert">{fileProblem}</p>}
           </fieldset>
@@ -168,7 +169,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
           </p>
           {view.advice === 'results' && <p className="line">{view.reliability.reason}</p>}
           {view.quality && view.quality.full_weeks < 4 && <p className="line">The log has {view.quality.full_weeks} full weeks and needs 4.</p>}
-          {view.advice === 'none' && !explore && <button onClick={() => setExplore(true)}>Explore anyway</button>}
+          {view.advice === 'none' && !explore && <Button onClick={() => setExplore(true)}>Explore anyway</Button>}
           {view.advice === 'none' && explore && <p className="line">Exploration only. Do not base a purchase on these numbers.</p>}
           <Progress engine={engine} view={view} />
           {view.advice === 'full' && view.action?.[k] && <SaveImage name={scenario.name} disabled={old || !!engine.invalid || rough(engine, view)} picture={() => ({
@@ -197,17 +198,15 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
           {view.prices && <section aria-labelledby="prices-title">
             <h2 id="prices-title">If prices change</h2>
             <p className="note">The best option at each demand if one price were different. Bold is a change from now.</p>
-            <div className="scroll">
-              <table className="data">
-                <thead><tr><th scope="col">Price</th>{view.scenarios.map((x) => <th scope="col" key={x.name}>{x.multiplier === 1 ? 'Today' : x.name}</th>)}</tr></thead>
-                <tbody>{view.prices[k].map((x) => (
-                  <tr key={x.what + (x.case ?? '') + x.price}>
-                    <th scope="row">{x.what} {x.price}{(x.now || x.case) && <small className="never">{x.now ? 'Now' : x.case}</small>}</th>
-                    {x.best.map((b, i) => <td key={i}>{b === view.scenarios[i].cells[k].best ? name(b) : <b>{name(b)}</b>}</td>)}
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
+            <ScrollableTable className="data">
+                <TableHeader><TableRow><TableHead scope="col">Price</TableHead>{view.scenarios.map((x) => <TableHead align="right" scope="col" key={x.name}>{x.multiplier === 1 ? 'Today' : x.name}</TableHead>)}</TableRow></TableHeader>
+                <TableBody>{view.prices[k].map((x) => (
+                  <TableRow key={x.what + (x.case ?? '') + x.price}>
+                    <RowHead>{x.what} {x.price}{(x.now || x.case) && <small className="never">{x.now ? 'Now' : x.case}</small>}</RowHead>
+                    {x.best.map((b, i) => <TableCell key={i}>{b === view.scenarios[i].cells[k].best ? name(b) : <b>{name(b)}</b>}</TableCell>)}
+                  </TableRow>
+                ))}</TableBody>
+              </ScrollableTable>
           </section>}
           <BreakEven view={view} k={k} name={name} />
         </>}
@@ -223,7 +222,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
         </div>
         <Outcomes view={view} s={s} k={k} colors={colors} />
         <MarginalView view={view} s={s} k={k} />
-      </> : <p className="notice">Dollar results are hidden. This log does not support them. Open Accuracy for the reason.</p>)}
+      </> : <Notice>Dollar results are hidden. This log does not support them. Open Accuracy for the reason.</Notice>)}
       {tab === 'accuracy' && <>
         <BacktestView view={view} />
         <section aria-labelledby="limits-title">
@@ -236,7 +235,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
         <p className="note">All results at {rate(view.v_grid[k])} per hour, for every demand level, with inputs, limits and the seed to repeat it. CSV and JSON hold every number for every value of an hour.</p>
         <div className="row">
           {formats.map((f) => (
-            <button key={f} disabled={engine.status !== 'ready' || engine.running || old || !!engine.invalid} onClick={() => engine.report(f)}>Download {formatName(f)}</button>
+            <Button key={f} disabled={engine.status !== 'ready' || engine.running || old || !!engine.invalid} onClick={() => engine.report(f)}>Download {formatName(f)}</Button>
           ))}
         </div>
       </section>}
@@ -252,17 +251,17 @@ function Ways({ view, k, described }: { view: View; k: number; described: boolea
   return (
     <section aria-labelledby="ways-title">
       <h2 id="ways-title">Fix, rent or buy, in dollars a month</h2>
-      <table className="data stack">
-        <thead><tr><th scope="col">Way</th>{steady && <th scope="col">Better off</th>}<th scope="col">Added cost</th><th scope="col">Average wait</th></tr></thead>
-        <tbody>{rows.map((r) => (
-          <tr key={r.name}>
-            <th scope="row">{r.name}<small className="never">{r.option ?? r.why}</small></th>
-            {steady && <td data-label="Better off">{r.gain === null ? 'None' : money(r.gain)}</td>}
-            <td data-label="Added cost">{r.cost === null ? 'None' : money(r.cost)}</td>
-            <td data-label="Average wait">{r.wait_h === null ? 'None' : hours(r.wait_h)}</td>
-          </tr>
-        ))}</tbody>
-      </table>
+      <ScrollableTable className="data stack">
+        <TableHeader><TableRow><TableHead scope="col">Way</TableHead>{steady && <TableHead align="right" scope="col">Better off</TableHead>}<TableHead align="right" scope="col">Added cost</TableHead><TableHead align="right" scope="col">Average wait</TableHead></TableRow></TableHeader>
+        <TableBody>{rows.map((r) => (
+          <TableRow key={r.name}>
+            <RowHead>{r.name}<small className="never">{r.option ?? r.why}</small></RowHead>
+            {steady && <TableCell data-label="Better off">{r.gain === null ? 'None' : money(r.gain)}</TableCell>}
+            <TableCell data-label="Added cost">{r.cost === null ? 'None' : money(r.cost)}</TableCell>
+            <TableCell data-label="Average wait">{r.wait_h === null ? 'None' : hours(r.wait_h)}</TableCell>
+          </TableRow>
+        ))}</TableBody>
+      </ScrollableTable>
       {view.options.filter((o) => o.commit).map((o) => <p key={o.id}><b>{o.id}.</b> {o.commit!.words}</p>)}
       <p className="note">
         The best listed option of each kind at today's demand. {steady && `Better off is hours saved at ${rate(view.v_grid[k])} an hour, minus the added cost. `}
@@ -311,7 +310,7 @@ function History({ runs, current, store, restore }: { runs: Run[]; current: Scen
               {r.changes.length ? <ul className="changed">{r.changes.map((c) => <li key={c}>{c}</li>)}</ul> : <p className="note">{i === runs.length - 1 ? 'First result' : 'No input changed'}</p>}
               <Note key={r.note} text={r.note} keep={(t) => store.note(r.id, t)} />
             </div>
-            {now ? <span className="note">Current</span> : <button onClick={() => restore(r.scenario)}>Go back to this</button>}
+            {now ? <span className="note">Current</span> : <Button onClick={() => restore(r.scenario)}>Go back to this</Button>}
           </li>
         )
       })}

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { count, percent } from './format'
 import type { Engine } from './useEngine'
 import type { Scenario } from './types'
+import { Button, buttonClass } from './ui'
 
 const SACCT = `sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \\
   --format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES,AdminComment > jobs.txt`
@@ -36,16 +37,16 @@ export function WorkloadSource({ scenario: s, change, engine, synthetic, chooseL
       {own && <>
         <p className="note">Slurm or CSV. The file is stored in this browser with the pool and is not uploaded. Results never show user names.</p>
         <p className="note">{NOT_MODELED}</p>
-        <label className="button">Choose file<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => {
+        <label className={buttonClass()}>Choose file<input type="file" accept=".csv,.txt,.tsv,text/*" onChange={(e) => {
           const file = e.target.files?.[0]
           e.target.value = ''
           if (file) chooseLog(file)
         }} /></label>
-        {stored && !info && !readingLog && <button onClick={reuseLog}>Use {stored}</button>}
+        {stored && !info && !readingLog && <Button onClick={reuseLog}>Use {stored}</Button>}
         {readingLog && <p className="note" role="status">Reading the file.</p>}
         {log?.error && <p className="problem" role="alert">This file cannot be used. {log.error}</p>}
         {info && s.workload.kind !== 'import' && !readingLog && info.partitions.length === 1 &&
-          <button onClick={() => pick()}>Use this log</button>}
+          <Button onClick={() => pick()}>Use this log</Button>}
         {info && info.partitions.length > 1 && (
           <div className="field">
             <label htmlFor="partition">Partition that matches the pool</label>
@@ -71,7 +72,7 @@ export function WorkloadSource({ scenario: s, change, engine, synthetic, chooseL
           <summary>How to export a log</summary>
           <p className="note">Slurm, with your own dates. Use at least 4 weeks, or 16 for a full reliability grade:</p>
           <pre tabIndex={0}>{SACCT}</pre>
-          <button onClick={() => { void navigator.clipboard.writeText(SACCT).then(() => setCopied(true)) }}>{copied ? 'Copied' : 'Copy command'}</button>
+          <Button onClick={() => { void navigator.clipboard.writeText(SACCT).then(() => setCopied(true)) }}>{copied ? 'Copied' : 'Copy command'}</Button>
           <p className="note">AdminComment holds GPU use at sites that run Jobstats. Leave it out elsewhere.</p>
           <p className="note">CSV needs a header with submit, gpus and runtime_s, or start and end in place of runtime_s. Optional: job_id, start, user, estimate_s, state, gpu_util, gpu_mem_gb, gpu_mem (average percent). Times are ISO 8601 or Unix seconds.</p>
         </details>

@@ -1,3 +1,4 @@
+import { buttonClass, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
 type Bar = { name: string; from: number; to: number; gpu: number; gpus: number }
 const A = { name: 'A', from: 0, to: 10, gpu: 0, gpus: 3 }, B = { name: 'B', from: 10, to: 15, gpu: 0, gpus: 4 }
 const PLANS: [string, Bar[]][] = [
@@ -107,7 +108,7 @@ export const HowShort = () => (
         failure costs. The solver then finds the split of tasks between models that is worth the most under your limits on tasks,
         energy, money and machine time.
       </p>
-      <p><a className="button big" href="#how">Read the full method</a></p>
+      <p><a className={buttonClass('normal', 'large')} href="#how">Read the full method</a></p>
     </div>
     <Schedules />
     <div className="cited">
@@ -187,14 +188,14 @@ export const How = () => (
       never recommended. That cutoff is a chosen safety margin, and you can change it. If your current pool is 95% busy or more, options are ranked by total
       cost, because its own wait is no steady baseline.
     </p>
-    <table className="levels">
-      <thead><tr><th scope="col">GPUs busy</th><th scope="col">What it means</th></tr></thead>
-      <tbody>
-        <tr><td>Below 95%</td><td>Normal</td></tr>
-        <tr><td>95% to under 100%</td><td>Very long waits, little headroom</td></tr>
-        <tr><td>100% or more</td><td>Demand exceeds capacity, the queue keeps growing</td></tr>
-      </tbody>
-    </table>
+    <ScrollableTable className="data words">
+      <TableHeader><TableRow><TableHead scope="col">GPUs busy</TableHead><TableHead align="right" scope="col">What it means</TableHead></TableRow></TableHeader>
+      <TableBody>
+        <TableRow><TableCell>Below 95%</TableCell><TableCell>Normal</TableCell></TableRow>
+        <TableRow><TableCell>95% to under 100%</TableCell><TableCell>Very long waits, little headroom</TableCell></TableRow>
+        <TableRow><TableCell>100% or more</TableCell><TableCell>Demand exceeds capacity, the queue keeps growing</TableCell></TableRow>
+      </TableBody>
+    </ScrollableTable>
     <p>
       The safest option is chosen by regret. For each demand level, regret is the gap to the best option there. The safest one
       has the smallest worst gap. Demand levels are what-ifs. They have no odds attached and are never averaged.
@@ -256,17 +257,15 @@ export const How = () => (
       The queue model was replayed on Helios, a public record of real GPU clusters: 251 four-week windows from 73 pools. This is
       how far the simulated average wait was from the recorded one.
     </p>
-    <div className="scroll">
-      <table className="data">
-        <thead><tr><th scope="col">Method</th><th scope="col">Typical miss</th><th scope="col">Within 2x</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Backfill, true run times (hindsight)</th><td>1.17x</td><td>82%</td></tr>
-          <tr><th scope="row">Backfill, run times estimated from past jobs</th><td>1.29x</td><td>68%</td></tr>
-          <tr><th scope="row">First come, first served</th><td>1.97x</td><td>51%</td></tr>
-          <tr><th scope="row">Assume nobody waits</th><td>8.73x</td><td>16%</td></tr>
-        </tbody>
-      </table>
-    </div>
+    <ScrollableTable className="data">
+        <TableHeader><TableRow><TableHead scope="col">Method</TableHead><TableHead align="right" scope="col">Typical miss</TableHead><TableHead align="right" scope="col">Within 2x</TableHead></TableRow></TableHeader>
+        <TableBody>
+          <TableRow><RowHead>Backfill, true run times (hindsight)</RowHead><TableCell>1.17x</TableCell><TableCell>82%</TableCell></TableRow>
+          <TableRow><RowHead>Backfill, run times estimated from past jobs</RowHead><TableCell>1.29x</TableCell><TableCell>68%</TableCell></TableRow>
+          <TableRow><RowHead>First come, first served</RowHead><TableCell>1.97x</TableCell><TableCell>51%</TableCell></TableRow>
+          <TableRow><RowHead>Assume nobody waits</RowHead><TableCell>8.73x</TableCell><TableCell>16%</TableCell></TableRow>
+        </TableBody>
+      </ScrollableTable>
     <p>
       The worst window with estimated run times was off by 328x. That pool was 98% busy. Jobs that asked for a quarter of it or more
       had room about 0.4% of the time, yet 99% of them started within a minute. People may have waited before they submitted, or the
@@ -288,7 +287,7 @@ export const How = () => (
     <Sources />
     <Apart />
     <p>
-      The code, tests and the Helios study are open. <a href={SOURCE} target="_blank" rel="noreferrer">Source on GitHub</a>
+      The code, tests and the Helios study are open. <a href={SOURCE} target="_blank" rel="noreferrer">Source on GitHub</a>. Tables, buttons, notices and checkboxes come from <a href="https://github.com/thesysdev/openui" target="_blank" rel="noreferrer">OpenUI</a>, <a href="openui-license.txt">MIT license</a>.
     </p>
     <Star />
     <p><a href="#">All pools</a></p>

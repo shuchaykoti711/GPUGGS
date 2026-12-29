@@ -11,6 +11,7 @@ import { usePools, type Pools, type Saved } from './pools'
 import { PugHead } from './pug'
 import { useCosts, useWaiting } from './waiting'
 import { useEngine, type Engine } from './useEngine'
+import { buttonClass, Notice } from './ui'
 
 const STUDIES = entries(FILES)
 interface Place { page: 'home' | 'new' | 'how' | 'examples' | 'models' | 'pick' | 'research' | 'pool'; pool: string | null; tab: Tab | null }
@@ -124,7 +125,7 @@ export function App() {
             </li>
           ))}
         </ul>
-        <a className="button" href="#new">New pool</a>
+        <a className={buttonClass()} href="#new">New pool</a>
         <a className="nav last" href="#examples" aria-current={place.page === 'examples' ? 'page' : undefined}>Examples</a>
         <a className="nav" href="#research" aria-current={place.page === 'research' ? 'page' : undefined}>Research</a>
         <a className="nav" href="#how" aria-current={place.page === 'how' ? 'page' : undefined}>How it works</a>
@@ -134,11 +135,11 @@ export function App() {
         <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Star on GitHub</a>
       </nav>
       <div className="page">
-        {moved && <p className="notice moved">
+        {moved && <Notice className="moved">
           G-PUGGs has a new address: <a href={`${moved}${/^#(models|pick)\//.test(location.hash) ? location.hash : ''}`}>{new URL(moved).host}</a>. Your pools are saved
           at this address and do not move by themselves. Use Back up on <a href="#">All pools</a>, then Restore there.
-        </p>}
-        {store.trouble && <p className="notice bad trouble" role="alert">{store.trouble}</p>}
+        </Notice>}
+        {store.trouble && <Notice bad className="trouble">{store.trouble}</Notice>}
         {place.page === 'how' && <How />}
         {place.page === 'research' && <Research list={STUDIES} />}
         {place.page === 'pick' && <PickPage engine={engine} />}

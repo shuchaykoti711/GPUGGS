@@ -3,6 +3,7 @@ import list from '../examples.json'
 import { CASES } from './pick'
 import type { Pools } from './pools'
 import { EXAMPLE } from './useEngine'
+import { Button, buttonClass } from './ui'
 
 const FILES = import.meta.glob<string>('./generated/examples/*.json', { eager: true, query: '?url', import: 'default' })
 const LOGS = import.meta.glob<string>('./generated/examples/*.csv', { eager: true, query: '?url', import: 'default' })
@@ -33,7 +34,7 @@ const ModelRows = () => MODEL_STORIES.map((x) => (
   <li key={x.id}>
     <span><b>{x.name}</b><small>{x.kind}</small></span>
     <p>{x.story}</p>
-    <a className="button" href={`#models/${x.id}`} aria-label={`Open ${x.name}`}>Open</a>
+    <a className={buttonClass()} href={`#models/${x.id}`} aria-label={`Open ${x.name}`}>Open</a>
   </li>
 ))
 
@@ -51,14 +52,14 @@ function Questions({ store }: { store: Pools }) {
         <li key={x.id}>
           <span><b>{x.question}</b><small>{x.name}, {x.gpus} GPUs{x.log && ', from a job log'}</small></span>
           <p>{x.story} <small>Made-up numbers.</small></p>
-          <button disabled={opening !== null} aria-label={`See the answer: ${x.question}`} onClick={() => void open(x)}>{opening === x.id ? 'Opening' : 'See the answer'}</button>
+          <Button disabled={opening !== null} aria-label={`See the answer: ${x.question}`} onClick={() => void open(x)}>{opening === x.id ? 'Opening' : 'See the answer'}</Button>
         </li>
       ))}
       {CASES.map((x) => (
         <li key={x.id}>
           <span><b>{x.question}</b><small>Which model should you run?</small></span>
           <p>{x.story} <small>Made-up numbers.</small></p>
-          <a className="button" href={`#pick/${x.id}`} aria-label={`See the answer: ${x.question}`}>See the answer</a>
+          <a className={buttonClass()} href={`#pick/${x.id}`} aria-label={`See the answer: ${x.question}`}>See the answer</a>
         </li>
       ))}
     </ul>
@@ -80,7 +81,7 @@ export function ExampleList({ store, only }: { store: Pools; only?: string }) {
         <li key={x.id}>
           <span><b>{x.name}</b><small>{x.gpus} GPUs{x.log && ', from a job log'}</small></span>
           <p>{x.story}</p>
-          <button disabled={opening !== null} aria-label={`${x.log ? 'Open' : 'Watch'} ${x.name}`} onClick={() => void open(x.id, x.log)}>{opening === x.id ? 'Opening' : x.log ? 'Open' : 'Watch'}</button>
+          <Button disabled={opening !== null} aria-label={`${x.log ? 'Open' : 'Watch'} ${x.name}`} onClick={() => void open(x.id, x.log)}>{opening === x.id ? 'Opening' : x.log ? 'Open' : 'Watch'}</Button>
         </li>
       ))}
       <ModelRows />
