@@ -84,18 +84,21 @@ Table 23, one attempt per task, compared with experts who did not use AI. **Chec
 This example cannot use the machine-hours limit, because GLM ran on H200s and the others on H100s.
 
 ## Interface
-- Home page question: **"Is the bigger model worth it?"** Opens on the paper example with its answer showing.
-- **Answer line:** for example "You run out of tasks before energy, so use GLM 5.2. Below 119 kWh a day, start moving tasks to Gemma 4 31B."
+- Home page question: **"Is the bigger model worth it?"** Opens on the 200 MJ example with its answer showing, with the 500 MJ one a click away. A saved comparison always comes first.
+- **Answer:** first the action, such as "Use GLM 5.2 on 8x H200." Under it, what the dollar values assume, and whether a number is still a guess. Then what runs out and what would change it: "Below 119 kWh (430 MJ) a day, start moving tasks to Gemma 4 31B."
+- **Energy** is shown in kWh with MJ beside it. The engine, files and links keep MJ and kJ, and the paper's values per MJ stay as they are.
+- **Where does this come from?** sits next to the first dollar value and says how it is worked out, that the judge agreed with human reviewers on 23 of 32 comparisons, and that it is not income.
 - **Decision map:** tasks per day across, energy limit per day down. Color by model, and show mixes as mixes. This is the main picture.
-- **Table:** all three measures side by side, with the winner of each marked. People should see that they disagree.
+- **Table:** the measures side by side, with the winner of each marked. People should see that they disagree. Value per machine-hour is hidden when no model has one. On narrow screens the published range and the split tasks move under each row.
 - **Sliders:** value of a success, review cost, cost of a missed failure, and electricity price for people running their own machine. Results update at once.
 - **What would change the answer:** the nearest switching point for each input. In the example, Gemma's net value per task would have to be 1.78 times higher to match GLM's.
 - **How sure:** the paper gives ranges for net value per MJ: GLM 126.0 to 222.4, Gemma 239.5 to 642.9. Show them next to the numbers. They describe the ratio, not value or energy separately, so do not turn them into probabilities or feed them to the solver. Let people move any input by a chosen percentage and see whether the answer holds.
+- **Save image:** a 1200x675 picture with the answer, what it assumes and the map, drawn in the browser. Examples are marked.
 - Share link with every input in the URL after `#`. No servers.
 - Export and import as JSON with a version. The comparison is saved in the browser once edited.
 
 ## Your own numbers
-**1. Type them in:** success rate, cost per task, energy per task, seconds per task, up to 6 models.
+**1. Type them in:** success rate, cost per task, energy per task, seconds per task, up to 6 models. An API model needs only a name, a price per task and a success rate. Its energy stays blank, which turns the energy limit off. No API prices or success rates are built in.
 
 **2. Import `summary.json` from `ipw run` or `ipw bench`.** One file per model.
 

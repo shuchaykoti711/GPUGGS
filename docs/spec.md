@@ -101,19 +101,21 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 
 **Pools (opening page).** Every pool with its best option, monthly gain and date, then recent results, and the data section with backup and restore. It offers two equal choices, GPU Planning and AI Model Economics. Until the person adds a pool of their own it also shows the pug, the headline, one GPU example and two model examples, what to do in three steps, and a short How it works with its sources that links to the full method.
 
-**New pool.** An ordinary form: name, GPUs, jobs (described, or a log file), value of an hour. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load.
+**New pool.** An ordinary form: name, GPUs, jobs (described, or a log file), value of an hour. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load. It also says what the tool fits and does not fit.
 
 **One pool.** Editable name, Duplicate, Delete (two steps), and inputs in a panel on the right (a drawer on small screens). Tabs: Overview (1, 2 and what would change it), Watch, Compare (3 and 4), History, Accuracy (5 and limits) and Report.
 
+**Research.** Reads finished studies from `studies/*/research.json`. The page does not open or get a link until there is one.
+
 **Watch.** One simulated week played back, the current pool beside one option with the same jobs. Each block is a GPU. It shows who is waiting and the hours spent waiting so far. Play, pause, speed and a slider. The jobs and starts come from the engine (`src/gpuggs/replay.py`).
 
-**Examples.** Six made-up pools with a plain story, reachable from the opening page and the new pool form. They open on Watch with finished results. A made-up job log can be loaded to try the import.
+**Examples.** Six made-up pools with a plain story, Traffic jam first, reachable from the opening page and the new pool form. They open on Watch with finished results. A made-up job log can be loaded to try the import.
 
 **History.** Each finished result with the inputs that changed, a note, and a button to go back to those inputs. Trying several values of an hour in a row makes one entry.
 
 **Storage.** Pools, results, history and job logs are saved in the browser's own database (IndexedDB) as they change. Nothing is sent anywhere, and a content security policy stops the page from connecting to other sites. A saved pool opens with its results and does not simulate again. Deleting a pool deletes everything stored for it. A backup file has a version, holds pools, history and the model comparison, and never job logs. Restoring checks every field, refuses newer versions, and never replaces a model comparison silently. Saved work belongs to one web address, and the app says so. An address the app has left shows where it moved.
 
-1. **Answer line.** One sentence, such as "At today's demand, speeding up code pays best. At +25%, renting after a 4 hour wait takes over." Built from results, with the reliability badge beside it. When faster code is best today, the headline states the hours and speedup it assumes, links to the input, and names the best option that needs no speedup. The report does the same.
+1. **Answer.** First one action, such as "Switch to backfill. It costs nothing." Directly under it, what that assumes, and whether it rests on a guess. Then one line across demand levels, such as "At today's demand, speeding up code pays best. At +25%, renting after a 4 hour wait takes over." Built from results, with the reliability badge beside it. When faster code is best today, the headline states the hours and speedup it assumes, links to the input, and names the best option that needs no speedup. The report does the same. Save image makes a 1200x675 picture of the action, the assumption and the map, in the browser.
 2. **Decision map.** Demand on one axis, v on the other, cells labeled and colored by best option. Neighboring cells with the same answer join into one region, named once. Demand the current pool cannot carry is marked "little headroom" or "over capacity". Clicking a cell selects it for the views below. The safest option is stated under the map.
 3. **Outcomes** for the selected cell: every option with cash, wait, expected net benefit, chance it pays off, 10th percentile. A chart shows the spread across replicates.
 4. **Marginal GPUs.** Net benefit of each added GPU over the previous one, 1 to 8.
@@ -122,7 +124,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 **Inputs:** workload (example, synthetic controls, or import), pool (GPUs, policy), ownership, cloud, options, scenarios, experimental induced demand. Rarely needed ones sit under Advanced settings. Every field has a unit, a sensible default and a label for where its value came from: assumed, published, entered or measured. Results are labeled simulated. Default prices show a date and "example" label.
 
 **Speed**
-- First paint must not wait for Pyodide, and the engine loads while the first page is read. Ship precomputed results for the example lab as JSON, generated by a script from the Python engine, and show them at once.
+- First paint must not wait for Pyodide, and the engine loads while the first page is read. Ship precomputed results for the examples as JSON, generated by a script from the Python engine, and show them at once.
 - Then load the engine in the background and enable changes.
 - Run simulations progressively: 10 replicates first, then up to 60, updating the charts and showing progress. Cancel stale runs when inputs change.
 - Changing v or prices updates instantly without simulating.
@@ -144,7 +146,7 @@ Use argparse. File access lives only in cli.py. The scenario JSON is the same ob
 ## 9. Done when
 - All Python and web tests, lint and the production build pass from a fresh clone.
 - Python and the browser give the same result for the same scenario and seed. Test this by running the engine through Pyodide in Node.
-- The example lab shows results before Pyodide loads, and changing v never triggers a simulation.
+- The examples show results before Pyodide loads, and changing v never triggers a simulation.
 - A Slurm export and a CSV both import, and a broken file explains what is wrong.
 - docs/usage.md lets a new user run the app, the CLI and the Helios study.
 

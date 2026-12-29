@@ -12,7 +12,7 @@ Needs Python 3.10 or newer and Node 22 or newer.
     pip install -e '.[dev]'
     cd web && npm install && npm run dev
 
-Open http://localhost:5173. Open Examples to watch a made-up pool, or choose New pool and enter yours. Pools, results and logs are saved in your browser and nowhere else. Use Back up to keep a copy or move to another browser; it includes your model comparison and leaves out job logs. Inputs unlock when the engine has loaded, usually within a few seconds. After a change to the workload or pool, first results take around 5 seconds and get finer up to 60 simulated years. Changing prices or the value of an hour is immediate. Large logs take longer: a pool of 64 GPUs with 24,000 jobs in 6 months took over a minute for first results and about 7 minutes in all.
+Open http://localhost:5173. Open Traffic jam to watch a made-up pool, or choose New pool and enter yours. Pools, results and logs are saved in your browser and nowhere else. Use Back up to keep a copy or move to another browser; it includes your model comparison and leaves out job logs. Inputs unlock when the engine has loaded, usually within a few seconds. After a change to the workload or pool, first results take around 5 seconds and get finer up to 60 simulated years. Changing prices or the value of an hour is immediate. Large logs take longer: a pool of 64 GPUs with 24,000 jobs in 6 months took over a minute for first results and about 7 minutes in all.
 
 `npm run build` writes a static site to `web/dist`. `npm test` runs the web tests, including a check that the browser engine gives exactly the same results as Python.
 
@@ -68,6 +68,19 @@ This tests the queue model, not forecasting: real future arrivals are unknown wh
 
     python studies/helios/run.py
 
+## Pictures and video
+
+Save image, under each result, saves a 1200x675 picture. It is made in the browser and nothing is uploaded.
+
+On a Mac with Google Chrome, this records the Traffic jam replay as a 12 second video in `web/clips/`. Git ignores that folder.
+
+    cd web && npm run dev          # in one terminal
+    node scripts/clip.mjs          # in another
+
+## Research page
+
+`#research` lists finished studies. Each is a `studies/NAME/research.json` with `title`, `date`, `question`, `answer`, `method`, `limits` (a list) and `code` (a link). Until there is one the address opens the home page. Add the link to the sidebar with the first study.
+
 ## Limits
 
 - One pool of identical GPUs. No priorities, node placement, preemption or GPU sharing.
@@ -78,13 +91,15 @@ This tests the queue model, not forecasting: real future arrivals are unknown wh
 
 ## Comparing AI models
 
-The AI models page answers "Is the bigger model worth it?" for tasks like coding or office work done by AI models. It opens on published results from [Joules to GDP](https://arxiv.org/abs/2610.30858v2), Table 23.
+The AI models page answers "Is the bigger model worth it?" for tasks like coding or office work done by AI models. It opens on published results from [Joules to GDP](https://arxiv.org/abs/2610.30858v2), Table 23, with 1,000 tasks and 55.6 kWh (200 MJ) a day. Energy is typed in kWh. Exported files and links hold it in MJ and kJ.
 
 1. Enter what you have in a day: tasks, energy, budget, machine-hours. Leave a limit blank if you never reach it.
-2. The first line says everything that runs out and how many whole tasks to give each model. It says so when the answer is not proved best.
+2. The first line says how many whole tasks to give each model. Under it is what that assumes and what runs out. It says so when the answer is not proved best.
 3. The map shows the best model for other numbers of tasks and energy limits. The tables show what more of each limit is worth and what would change the answer. The map, the switching points and the value of a little more assume tasks can be split, so they are theoretical. The actual gain is in whole tasks.
 
 For your own models, type in a success rate, cost, energy and time per task, or load `summary.json` files from [Intelligence Per Watt](https://github.com/HazyResearch/intelligence-per-watt), one per model. Files from `ipw run` and `ipw bench` work. Files from `ipw profile` have no results in them.
+
+For a model behind an API, press Add an API model and enter its name, price per task and success rate. Leave energy blank if you do not know it. Blank is not zero: the energy limit turns off for that comparison. G-PUGGs ships no API prices or success rates.
 
 | Field | From summary.json |
 | --- | --- |

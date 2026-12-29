@@ -122,5 +122,15 @@ Readings chosen where the spec left room, newest section last.
 - The opening page asks two questions, one for each tool, at the owner's request.
 - Sources were checked against each paper and repository on 28 December 2026.
 
+## Clearer answers
+- **Changed:** answers name energy as "119 kWh (430 MJ)". Three tests that held the old wording now hold the new one.
+- **Changed:** the AI models page opens on 200 MJ, where the choice is close. At 500 MJ energy never runs out.
+- The action and what it assumes are written in Python, like the rest of the answer. A speedup that was not measured is called a guess. The value of an hour is called a guess too, unless every value tried gives the same answer.
+- "Two ways to rank them" replaces "Three" when no model has a value per machine-hour, because that column is hidden.
+- The paper measures GPU, CPU and memory (DRAM) energy, and says facility overhead was not metered. It does not use the word cooling. Cooling is part of facility overhead, so the page names it as an example.
+- 23 of 32 is the judge's agreement with experts on GLM 5.2's work, win or tie against loss. The page says it was GLM 5.2.
+- A new visitor starts with Traffic jam in the sidebar. It is fetched after the page draws, so first paint does not wait for it.
+- One Helios claim was left out. In Venus/vcvGl on 2020-08-28, 806 jobs needed at least 40 of 160 GPUs and 99% started within a minute, as claimed. But 40 GPUs were free 1.3% of the time, not 0.4%.
+
 ## Repository
 - The README was left out at first and added before launch, at the owner's request. Details are in docs/usage.md.
