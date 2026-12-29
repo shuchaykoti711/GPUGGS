@@ -233,7 +233,7 @@ a.button { display: inline-block; text-decoration: none; }
 .star { font-size: 19px; font-weight: 600; }
 .star a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
 .home > .star { margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--line); }
-.how { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 72px; align-items: start; margin: 48px 0 0; border-top: 1px solid var(--line); padding-top: 40px; }
+.how { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 32px 72px; align-items: start; margin: 48px 0 0; border-top: 1px solid var(--line); padding-top: 40px; }
 .how h2 { font-size: 36px; }
 .how p { margin-top: 14px; max-width: 62ch; }
 .how a:not(.button), .method a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
@@ -282,6 +282,16 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
 .choice.working > :not(.calculating) { opacity: .45; }
 .choice .calculating { position: absolute; top: -20px; margin: 0; color: var(--accent); font-size: 15px; }
 .theory { color: var(--ink-2); }
+.source-of:not([hidden]) { display: block; margin-top: 6px; max-width: 72ch; }
+.models .measures .below { display: none; }
+.model > .note, .model > details { grid-column: 1 / -1; }
+.models section .scroll:has(.measures) { container-type: inline-size; }
+@container (max-width: 860px) {
+  .models .measures .extra { display: none; }
+  .models .measures .below { display: table-row; }
+  .models .measures tr:first-child > * { border-bottom: 0; }
+  .models .measures .below td { padding-top: 0; text-align: left; white-space: normal; color: var(--ink-2); font-size: 13px; }
+}
 .pick { font: 700 34px/1.12 var(--display); margin-top: 20px; max-width: 34ch; text-wrap: balance; }
 .models .sum { max-width: 64ch; }
 .models .sum + .note { margin-top: 10px; }
@@ -322,7 +332,7 @@ main.method { max-width: 720px; margin: 0 auto; padding: 32px 32px 96px; font-si
   .side ul { order: -1; flex-basis: 100%; margin: 0; }      /* starts the second row */
   .nav.last { margin: 0; }
   main { padding: 16px 16px 48px; }
-  .home > .welcome, .new, .how { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .home > .welcome, .new { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .paths { grid-template-columns: minmax(0, 1fr); }
   .paths section { padding: 22px 0 26px; }
   .paths section + section { border-left: 0; border-top: 1px solid var(--line); padding: 22px 0 26px; }
