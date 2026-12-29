@@ -4,11 +4,15 @@ Money is in dollars per month. A month is 730 hours.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from math import floor
+from math import floor, isfinite
 
 MONTH_HOURS = 730
+WAGE = 100                              # dollars for an hour of staff time
+# Guesses, not measurements: staff hours to set a fix up once, and hours a month to keep it going.
+STAFF_HOURS = {"backfill": (8, 1), "limits": (16, 4), "idle": (24, 8), "share": (40, 8), "small": (40, 4)}
+ENOUGH = .9    # a fix that needs no new hardware leads when it gets this share of the best gain. A scenario may set its own
 MARGIN = .95   # default safety cutoff: an option this busy or more is never recommended. A scenario may set its own
 
 
@@ -36,6 +40,30 @@ def engineering_cost(hours: float, wage: float, rate: float, years: int, other: 
     if hours < 0 or wage < 0 or other < 0:
         raise ValueError("engineering hours, wage and other costs cannot be negative")
     return monthly_payment(hours * wage + other, rate, years)
+
+
+def staff_cost(setup: float, monthly: float, wage: float, rate: float, years: int) -> float:
+    """Hours to set something up, spread over the years a GPU is kept, plus hours a month."""
+    return engineering_cost(setup, wage, rate, years) + monthly * wage
+
+
+def staff_prices(given: Mapping | None) -> tuple[float, dict[str, tuple[float, float]]]:
+    """The hourly rate and the hours for each fix. What is left out keeps its default."""
+    given = given or {}
+
+    def number(x, what):
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not isfinite(x) or not 0 <= x <= 1e5:
+            raise ValueError(f"{what} must be a number from 0 to 100000.")
+        return x
+
+    if not isinstance(given, Mapping) or not isinstance(given.get("hours") or {}, Mapping):
+        raise ValueError("Staff prices must be an object with wage and hours.")
+    wage, hours = given.get("wage"), dict(STAFF_HOURS)
+    for key, pair in (given.get("hours") or {}).items():
+        if key not in STAFF_HOURS or not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            raise ValueError(f"Unknown staff hours for {key!r}.")
+        hours[key] = tuple(number(x, "Staff hours") for x in pair)
+    return WAGE if wage is None else number(wage, "The hourly rate"), hours
 
 
 def measured_speedup(runs: Sequence[tuple[float, float]]) -> float:
@@ -78,6 +106,7 @@ class Option:
     speedup: float = 1
     share: float = 1      # share of jobs the speedup reaches
     hours: float = 0      # engineering hours, once
+    monthly: float = 0    # staff hours a month after that, for reschedule
     wage: float = 0
     other: float = 0      # one-time costs besides the hours
     measured: tuple[tuple[float, float], ...] = ()   # hours before and after, where speedup comes from if given
@@ -118,6 +147,8 @@ class Option:
             return cloud.price * cloud_gpu_hours + cloud.fee * cloud_jobs
         if self.kind == "optimize":
             return engineering_cost(self.hours, self.wage, rate, years, self.other)
+        if self.kind == "reschedule":
+            return staff_cost(self.hours, self.monthly, self.wage, rate, years)
         return 0.0
 
 
@@ -149,6 +180,18 @@ def best_by_net_benefit(options: Mapping[str, tuple[float, float]], margin: floa
     """Highest value among options that carry the demand. Input: name to (value, load). Ties go to the first."""
     able = {k: value for k, (value, load) in options.items() if carries(load, margin)}
     return max(able, key=able.get) if able else None
+
+
+def leading(options: Mapping[str, tuple[float, float]], in_house: Collection[str], enough: float = ENOUGH) -> str | None:
+    """The cheapest option that needs no new hardware and gets at least enough of the best gain, else the best one.
+
+    options holds what can be used: name to (gain, cost). in_house names the ones that need no new hardware.
+    """
+    best = max(options, key=lambda k: options[k][0], default=None)
+    if best is None or options[best][0] <= 0:
+        return best
+    good = [k for k in in_house if k in options and options[k][0] >= enough * options[best][0]]
+    return min(good, key=lambda k: options[k][1], default=best)
 
 
 def max_regret(values: Mapping[str, Sequence[float]]) -> dict[str, float]:

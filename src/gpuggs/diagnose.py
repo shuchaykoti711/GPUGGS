@@ -17,10 +17,12 @@ from . import __version__
 from .backtest import Record
 from .engine import POLICIES
 from .export import export
-from .fixcost import HELPS, cost
+from .fixcost import PARTS as PARTS
+from .fixcost import cost
 from .fixes import GROWTH, IDLE_AFTER, SMALL, Fixes, Settings, growth, window
 from .importer import ImportProblem, RawLog, prepare
 from .job import Job
+from .jobcost import JobCosts
 from .metrics import rounded
 from .reliability import by_size
 from .report import draw, match_table
@@ -30,18 +32,13 @@ DAY = 86400
 SPAN, SHORTEST = 28 * DAY, 7 * DAY  # length of a replayed period, and the shortest one between two pool sizes
 MATCH = 2.0  # a replay further off than this gives no savings
 BARELY = 5  # percent of compute. Below it, GPUs count as held and barely used
-LITTLE = HELPS
 # From studies/which_fix: 75% of one-GPU jobs share, 1.2x slower. Upper end of the one-GPU jobs' share of GPU time,
 # periods, typical drop in waiting, periods made worse. A test compares it with the study's results.
 SHARING = ((0.02, 44, 0, 29), (0.10, 32, 15, 7), (0.30, 18, 44, 2), (1, 6, 83, 0))
 
-NAMES = {"idle": "Stop idle jobs", "share": "Let small jobs share a GPU", "limits": "Better time limits", "backfill": "Use backfill"}
-DOING = {
-    "idle": "stopping idle jobs",
-    "share": "letting small jobs share a GPU",
-    "limits": "better time limits",
-    "backfill": "backfill",
-}
+NAMES = {"idle": "Stop idle jobs", "share": "Let small jobs share a GPU", "limits": "Better time limits", "backfill": "Use backfill",
+         "small": "Smallest jobs first", "small_known": "Smallest first, if run times were known"}
+CEILINGS = ("limits", "small_known")       # they use true run times, so nobody reaches them
 EFFORT = {
     "idle": "Watch GPU use, and stop jobs that stay at 0% for 2 hours, after a warning. Low use is not always waste: a job may be "
     "loading data, or be a notebook someone is working in.",
@@ -51,6 +48,12 @@ EFFORT = {
     "assumes every limit is exactly right, so a gain here is the most you could get. Exact limits can also make the queue longer, "
     "because long ones leave gaps that other jobs fill.",
     "backfill": "A scheduler setting. In Slurm it is SchedulerType=sched/backfill. Jobs need time limits for it to work well.",
+    "small": "A scheduler change. The job with the smallest expected run time x GPUs goes first, with backfill around it, and jobs "
+    "past the waiting limit go ahead of all others. Slurm has no setting that does exactly this. Its job size factor counts nodes "
+    "or CPUs, and SMALL_RELATIVE_TO_TIME divides that by the time limit instead of multiplying. People may also split jobs or ask "
+    "for less time to move up.",
+    "small_known": "Nothing can do this. It is the same rule with true run times, which nobody knows beforehand. It shows how much "
+    "better guesses would be worth.",
     "grow": "Buy or rent. Compare the cost with renting, scheduling and faster code before you decide.",
 }
 LIMITS = (
@@ -58,15 +61,6 @@ LIMITS = (
     "People may submit more once waits fall, so real gains are probably smaller.",
     "Low use is not always waste.",
     "Sharing is optimistic. It ignores which halves sit on the same GPU, and memory limits.",
-)
-# How much of one drop in waiting another is, in words. Each goes up to the number beside it.
-PARTS = (
-    (0.15, "a small part of"),
-    (0.29, "about a quarter of"),
-    (0.42, "about a third of"),
-    (0.59, "about half of"),
-    (0.71, "about two thirds of"),
-    (0.87, "most of"),
 )
 CREDIT = (
     'The fixes follow "Plenty of Room in the Middle" (Sheinberg, Gupta, Plazonic, Halverson, Li, arXiv 2610.36329), which measured '
@@ -118,7 +112,9 @@ def read_ask(raw: dict) -> Ask:
         before.append((when, size))
     if len({t for t, _ in before}) < len(before):
         raise ImportProblem("The same date is listed twice.")
-    settings = Settings(number("won_back", 0, 0.5, 0.03), number("share", 0, 1, 0.5), number("slower", 1, 3, 1.2))
+    settings = Settings(
+        number("won_back", 0, 0.5, 0.03), number("share", 0, 1, 0.5), number("slower", 1, 3, 1.2), number("patience", 1, 10_000, 24)
+    )
     # A pool told to see true run times is replayed with the estimates a real scheduler would have.
     return Ask(gpus, "fcfs" if policy == "fcfs" else "easy", raw.get("partition"), tuple(sorted(before)), settings)
 
@@ -134,6 +130,21 @@ def signed(x: float) -> str:
 
 def change(row: dict) -> str:
     return ("at most " if row["ceiling"] and round(row["cut"] * 100) > 0 else "") + signed(row["cut"])
+
+
+def payers(x: dict) -> tuple[bool, str]:
+    """Whether big jobs would wait over 25% longer, and who pays, in words."""
+    longest = f"The longest wait goes from {hours(x['longest_before'])} to {hours(x['longest_after'])}."
+    if not x["jobs"]:
+        return False, f"No job here needs a quarter of the pool. {longest}"
+    a, b = x["big_before"] / x["jobs"], x["big_after"] / x["jobs"]
+    harm = b * 3600 > DELAY and b > 1.25 * a
+    if a * 3600 > DELAY:
+        words = f"{abs(b / a - 1):.0%} {'longer' if b > a else 'less'}" if round(b / a * 100) != 100 else "about as long"
+        words = f"would wait {words}, {hours(a)} to {hours(b)} on average"
+    else:
+        words = f"would wait {hours(b)} on average, up from {hours(a)}"
+    return harm, f"Big jobs, which need a quarter of the pool or more, {words}. {longest}"
 
 
 def hours(x: float) -> str:
@@ -168,6 +179,7 @@ class Diagnosis:
         self.windows = [window(ready.records, a, b, n, ready.usage) for a, b, n in self._periods()]
         self.windows = [w for w in self.windows if w.real]
         self.fixes = Fixes(self.windows, ask.policy, ask.settings)
+        self.jobs = JobCosts(self.windows, ask.policy)
         self.done = 0
 
     def _periods(self) -> Iterator[tuple[float, float, int]]:
@@ -185,11 +197,21 @@ class Diagnosis:
                 yield a + (b - a) * i / count, a + (b - a) * (i + 1) / count, n
 
     def steps(self) -> Iterator[tuple[int, int]]:
+        total, more = 0, len(self.jobs.tasks) if self.windows else 0
         for n, total in self.fixes.steps():
             self.done = n
-            yield n, total
-            if n == len(self.windows) and not self.match()["ok"]:
-                return
+            yield n, total + more
+            if n == len(self.windows) and not self._replay_helps():
+                more = 0
+                if not self.match()["ok"]:
+                    return
+        for n in self.jobs.steps() if more else ():     # after the ranking, so it never holds up the main answer
+            yield total + n, total + more
+
+    def _replay_helps(self) -> bool:
+        """The replay matches, and there is a queue to look at."""
+        match = self.match()
+        return match["ok"] and match["rows"][-1]["replayed_h"] * 3600 >= DELAY
 
     def match(self) -> dict | None:
         """Recorded waits beside replayed ones, over the same jobs. None before the replay."""
@@ -347,7 +369,8 @@ class Diagnosis:
                     "one_cut": cut(now["one"], x["one"]),
                     "many_cut": cut(now["many"], x["many"]),
                     "worse": sum(b > a for a, b in zip(now["by_window"], x["by_window"])),
-                    "ceiling": key == "limits",
+                    "ceiling": key in CEILINGS,
+                    "hindsight": key in CEILINGS,
                     "add": (growth(self.ask.gpus, share) if many else more) if grow else 0,
                     "trade": f"Saves {before - after:,.0f} h of waiting and adds {x['extra'] / 3600:,.0f} h of running."
                     if key == "share" and before > after else "",
@@ -355,13 +378,17 @@ class Diagnosis:
             )
         for r in rows:
             r["words"] = change(r)
+            if r["id"].startswith("small") and (who := self.fixes.who_pays(r["id"])):
+                r["harm"], r["pays"] = payers(who)
+                r["big"] = who
         rows.sort(key=lambda r: -r["cut"])
+        costs = cost(rows)
         return {
-            "answer": self._headline(rows),
+            "answer": costs["answer"],
             "now_h": before,
             "periods": len(self.windows),
             "rows": rows,
-            "costs": cost(rows),
+            "costs": costs,
             "effort": [
                 {"name": NAMES.get(k, "More GPUs"), "words": EFFORT[k]}
                 for k in dict.fromkeys("grow" if r["gpus"] else r["id"] for r in rows)
@@ -370,28 +397,6 @@ class Diagnosis:
             "assumed": self._assumed(totals),
             "caution": self._caution() if "share" in totals else None,
         }
-
-    def _headline(self, rows: list[dict]) -> str:
-        free, bought = (
-            next((r for r in rows if not r["gpus"]), None),
-            min((r for r in rows if r["gpus"]), key=lambda r: r["id"], default=None),
-        )
-        name = bought and bought["name"]
-        if not free or free["cut"] < LITTLE:
-            words = "No fix here would shorten the queue much without new GPUs."
-            return words + (f" {name} would cut waiting by about {bought['cut']:.0%}." if bought and bought["cut"] >= LITTLE else "")
-        doing = DOING[free["id"]]
-        few = f"{'at most ' if free['ceiling'] else ''}about {free['cut']:.0%}"
-        if not bought:
-            return f"{doing[0].upper()}{doing[1:]} would help most so far, cutting waiting by {few}."
-        if bought["cut"] < LITTLE:
-            return f"{doing[0].upper()}{doing[1:]} would help most here. Waiting falls by {few}. {name} would hardly change it."
-        ratio = free["cut"] / bought["cut"]
-        part = next((words for top, words in PARTS if ratio < top), None)
-        if part:
-            return f"Of the fixes that need no new GPUs, {doing} would help most. Waiting falls by {few}, {part} what {name} would do."
-        than = "about what" if ratio < 1.15 else "more than"
-        return f"{doing[0].upper()}{doing[1:]} would help most here. Waiting falls by {few}, {than} {name} would do."
 
     def _assumed(self, totals: dict) -> list[str]:
         s, out = self.ask.settings, []
@@ -415,6 +420,12 @@ class Diagnosis:
                 f"Sharing: {s.share:.0%} of {who} share, two to a GPU, and run {s.slower:g}x as long. "
                 f"That adds {x['extra'] / 3600:,.0f} hours of running."
             )
+        if "small" in totals:
+            guess = "guessed from each user's earlier jobs" if self.ready.history_estimates else "taken from the time limits"
+            out.append(
+                f"Smallest jobs first: size is run time x GPUs, with run times {guess}. "
+                f"A job that has waited over {s.patience:g} hours goes ahead of all others."
+            )
         out.append(
             f"Every row replays the same {sum(len(w.real) for w in self.windows):,} jobs with "
             f"{'strict order' if self.ask.policy == 'fcfs' else 'backfill'}, in {len(self.windows)} "
@@ -436,7 +447,8 @@ class Diagnosis:
 
     def view(self) -> dict:
         match, total = self.match(), len(self.fixes.tasks)
-        finished = self.done >= total or bool(match and not match["ok"])
+        ranked = self.done >= total or bool(match and not match["ok"])
+        finished = ranked and (self.jobs.done or not (match and self._replay_helps()))
         view = {
             "error": None,
             "version": __version__,
@@ -448,6 +460,8 @@ class Diagnosis:
             "match": match,
             "why": self.why(),
             "fixes": self.fix(),
+            "ranked": ranked,
+            "one_job": self.jobs.view() if match and self._replay_helps() else None,
             "limits": list(LIMITS),
             "credit": CREDIT,
             "finished": finished,
@@ -491,6 +505,7 @@ def blocks(v: dict, name: str) -> list[tuple]:
             ],
         ),
         ("p", why["held"]["words"]),
+        *job_blocks(v.get("one_job")),
         ("h3", "What this log cannot show"),
         ("ul", why["cannot"]),
         ("h3", "What to do next"),
@@ -522,6 +537,7 @@ def blocks(v: dict, name: str) -> list[tuple]:
                 ],
             ),
             ("p", "Range is over the random draws. Made worse counts the periods where waiting grew."),
+            *[("p", f"{r['name']}: {r['pays']}") for r in fixes["rows"] if r.get("pays")],
             *([("p", f"Sharing: {t}") for t in [next((r.get("trade") for r in fixes["rows"] if r["id"] == "share"), "")] if t]),
             *([("h3", "What each fix costs"), ("p", costs["line"]),
                ("table", ["Fix", "Waiting", "Cost a month", "What that covers"],
@@ -545,6 +561,15 @@ def blocks(v: dict, name: str) -> list[tuple]:
             [["G-PUGGs version", v["version"]], ["Pool", f"{v['gpus']} GPUs{sizes}, policy {v['policy']}"], ["Log hash", v["log"]]],
         ),
     ]
+
+
+def job_blocks(x: dict | None) -> list[tuple]:
+    if not x or not x["line"]:
+        return []
+    table = ("table", ["Day", "GPUs", "Ran for", "Waiting added for others"],
+             [[r["day"], str(r["gpus"]), hours(r["hours"]), hours(r["added_h"])] for r in x["rows"]])
+    return [("h3", "What one job cost everyone else"), ("p", x["line"]), *([table] if x["rows"] else []),
+            ("ul", [y for y in (x["later"], *x["notes"]) if y])]
 
 
 def report(v: dict, name: str, form: str) -> str:

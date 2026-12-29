@@ -127,11 +127,11 @@ def test_the_action_says_what_to_do_and_what_it_assumes():
     assert at({"kind": "buy", "add_gpus": 1}, v=0)[0]["do"] == "Change nothing. No listed option is worth its cost."
 
 
-def test_switching_to_backfill_costs_nothing():
+def test_switching_to_backfill_costs_staff_time():
     s = small(pool={"gpus": 8, "policy": "fcfs"}, options=[{"kind": "keep"}, {"kind": "reschedule"}], v_grid=[1, 5],
               demand=[{"name": "same", "multiplier": 1}])
     got = Study(s).run().price()
-    assert got["action"][0] == {"do": "Switch to backfill. It costs nothing.",
+    assert got["action"][0] == {"do": "Switch to backfill. It needs no new hardware, and about $126 a month of staff time.",
                                 "if": "Assumes today's demand. The answer is the same at every value of an hour tried, "
                                       f"${s.v_grid[0]:g} to $5."}
 
@@ -222,7 +222,7 @@ def test_user_queue_hours_count_each_hour_once_per_user():
 def test_reschedule_helps_an_fcfs_pool():
     s = small(pool__policy="fcfs", options=[{"kind": "reschedule"}], demand=[{"name": "same", "multiplier": 1}])
     keep, easy = Study(s).run().price()["scenarios"][0]["options"]
-    assert easy["wait_h"] < keep["wait_h"] and easy["cash"] == 0
+    assert easy["wait_h"] < keep["wait_h"] and round(easy["cash"], 2) == 125.65
 
 
 def test_imported_log_resamples_weeks_and_scales_them():

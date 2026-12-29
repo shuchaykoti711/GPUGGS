@@ -83,7 +83,7 @@ def test_four_gpu_jobs_that_wait_for_days():
 def test_the_startup_should_change_the_queue_first():
     data = shipped("example-lab")
     fix, rent, buy = data["view"]["ways"][data["view"]["v_grid"].index(data["scenario"]["v"])]
-    assert fix["cost"] == 0 and rent["gain"] > fix["gain"] > .9 * rent["gain"] and fix["gain"] > buy["gain"]
+    assert round(fix["cost"], 2) == 125.65 and rent["gain"] > fix["gain"] > .9 * rent["gain"] and fix["gain"] > buy["gain"]
 
 
 def test_the_model_questions():

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from math import isfinite
 
-from .economics import MARGIN, Cloud, Option, measured_speedup, ownership_cost
+from .economics import ENOUGH, MARGIN, WAGE, Cloud, Option, measured_speedup, ownership_cost, staff_prices
 from .engine import POLICIES
 from .synthetic import Workload
 
@@ -29,7 +29,7 @@ DEFAULT = {
     "prices_are_example": True,
     "options": [{"kind": "keep"}, {"kind": "buy", "add_gpus": 1}, {"kind": "buy", "add_gpus": 2}, {"kind": "buy", "add_gpus": 4},
                 {"kind": "rent", "max_wait_h": 4}, {"kind": "rent", "max_wait_h": 24},
-                {"kind": "optimize", "speedup": 1.2, "share": 1, "hours": 80, "wage": 100}],
+                {"kind": "optimize", "speedup": 1.2, "share": 1, "hours": 80, "wage": WAGE}],
     "demand": [{"name": "-20%", "multiplier": .8}, {"name": "same", "multiplier": 1}, {"name": "+25%", "multiplier": 1.25},
                {"name": "+50%", "multiplier": 1.5}, {"name": "+100%", "multiplier": 2}],
     "v": 1,
@@ -41,6 +41,8 @@ DEFAULT = {
 #   cloud.max_gpus         most cloud GPUs at once (default null, unlimited)
 #   cloud.speed            cloud GPU speed relative to yours (default 1)
 #   price_range            {"gpu": [low, high], "cloud": [low, high]}, either may be null
+#   enough                 a fix with no new hardware leads when it gets this share of the best gain (default .9)
+#   staff                  {"wage": dollars an hour, "hours": {"backfill": [to set up, a month], ...}}, for fixes that take staff time
 #   options[].other_cost   one-time cost of an optimize option besides its hours (default 0)
 #   options[].measured     [[hours before, hours after], ...]. Its speedup replaces options[].speedup
 
@@ -105,6 +107,7 @@ class Scenario:
     v_grid: tuple[float, ...]      # always contains v
     elasticity: float              # 0 when induced demand is off
     margin: float                  # the safety cutoff
+    enough: float                  # the share of the best gain at which a fix with no new hardware leads
     price_range: dict              # "gpu" and "cloud" to (low, high), where given
     raw: dict
 
@@ -192,7 +195,7 @@ def _workload(f: _Fields, gpus: int) -> Workload | None:
         padding=(float(pads[0]), float(pads[1]))))
 
 
-def _option(f: _Fields) -> Option:
+def _option(f: _Fields, wage: float, staff: dict) -> Option:
     kind = f.text("kind", ("keep", "buy", "rent", "reschedule", "optimize"))
     if kind == "buy":
         return Option(kind, add_gpus=f.number("add_gpus", 1, 512, whole=True))
@@ -203,6 +206,8 @@ def _option(f: _Fields) -> Option:
         return _guard(f.path, lambda: Option(
             kind, speedup=measured_speedup(runs) if runs else f.number("speedup", 1, 1000), share=f.number("share", 0, 1),
             hours=f.number("hours", 0, 1e6), wage=f.number("wage", 0, 1e5), other=f.maybe("other_cost", 0, 0, 1e9), measured=runs))
+    if kind == "reschedule":
+        return Option(kind, hours=staff["backfill"][0], monthly=staff["backfill"][1], wage=wage)
     return Option(kind)
 
 
@@ -247,7 +252,8 @@ def parse(data: dict) -> Scenario:
     price = own.number("price", 0, 1e7)
     gpu_month = ownership_cost(price, price * own.number("resale_share", 0, 1), own.number("yearly_cost", 0, 1e7), rate, years)
 
-    options = [_option(_Fields(x, f"options[{i}]")) for i, x in enumerate(f.items("options", 9)[0])]
+    staff = _guard("staff", lambda: staff_prices(data.get("staff")))
+    options = [_option(_Fields(x, f"options[{i}]"), *staff) for i, x in enumerate(f.items("options", 9)[0])]
     if policy != "fcfs" and any(o.kind == "reschedule" for o in options):
         raise ScenarioError("options: switching to backfill is only an option when the pool runs fcfs")
     options = [Option("keep"), *(o for o in options if o.kind != "keep")]   # the baseline is always there, first
@@ -281,5 +287,5 @@ def parse(data: dict) -> Scenario:
                     cloud.number("provision_min", 0, 1e5) * 60, cloud.maybe("max_gpus", None, 1, 1e5, whole=True),
                     cloud.maybe("speed", 1, .1, 10)),
         options=tuple(options), demand=tuple(demand), v=v, v_grid=v_grid, elasticity=elasticity if on else 0,
-        margin=pool.maybe("cutoff", MARGIN, .5, .99),
+        margin=pool.maybe("cutoff", MARGIN, .5, .99), enough=f.maybe("enough", ENOUGH, .5, 1),
         price_range=_price_range(f, {"gpu": price, "cloud": cloud.number("price_per_gpu_hour", 0, 1e4)}), raw=data)

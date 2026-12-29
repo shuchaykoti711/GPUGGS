@@ -13,6 +13,7 @@ from statistics import mean
 from .backtest import Record, window_jobs
 from .engine import simulate
 from .job import Job
+from .smallest import smallest_first
 
 IDLE_AFTER = 2 * 3600        # seconds an idle job may run before it is stopped
 SMALL = 20                   # percent of compute and of memory below which a job may share
@@ -36,6 +37,7 @@ class Settings:
     won_back: float = .03           # share of GPU time won back by stopping idle jobs, when use is unknown
     share: float = .5               # share of the one-GPU jobs that may share which do
     slower: float = 1.2             # how much longer a job runs when it shares
+    patience: float = 24            # hours after which a job goes ahead of the smallest
 
 
 def window(records: Sequence[Record], begin: float, end: float, gpus: int, usage: dict[int, Usage] | None = None) -> Window:
@@ -92,6 +94,27 @@ def growth(gpus: int, share: float) -> int:
     return max(1, round(gpus * share))
 
 
+@dataclass(frozen=True, slots=True)
+class Payers:
+    """Who pays for a new order: jobs that need a quarter of the pool or more, and whoever waited longest. Hours."""
+    big: float
+    longest: float
+
+
+def is_big(w: Window, j: Job) -> bool:
+    return j.gpus * 4 >= w.gpus
+
+
+def split_waits(w: Window, got: Sequence[float]) -> tuple[tuple[float, float], Payers]:
+    """got is seconds, one for each job of the window."""
+    out, big, longest = [0.0, 0.0], 0.0, 0.0
+    for x, j in zip(got[w.warm:], w.jobs[w.warm:]):
+        out[j.gpus > 1] += x / 3600
+        big += x / 3600 if is_big(w, j) else 0
+        longest = max(longest, x / 3600)
+    return (out[0], out[1]), Payers(big, longest)
+
+
 def waits(w: Window, jobs: Sequence[Job], gpus: int, policy: str) -> tuple[float, float]:
     """Hours waited by one-GPU jobs and by the rest."""
     out = [0.0, 0.0]
@@ -108,6 +131,7 @@ class Fixes:
         self.known = any(any(w.usage[w.warm:]) for w in windows)
         self.left_out: dict[str, str] = {}
         self.got: dict[tuple[str, int, int], tuple[tuple[float, float], float]] = {}
+        self.payers: dict[tuple[str, int], Payers] = {}     # (fix, period), for the fixes that change the order
         self.tasks = self._plan()
 
     def _plan(self) -> list[tuple[str, int, int]]:
@@ -133,6 +157,7 @@ class Fixes:
                                       if self.known else "No job asked for one GPU.")
         elif self.settings.share > 0:
             draws["share"] = 1 if self.settings.share == 1 else SHARE_DRAWS
+        draws |= {"small": 1, "small_known": 1}
         most = max(draws.values())
         return [(fix, d, k) for d in range(most) for fix, n in draws.items() if d < n for k in range(len(self.windows))]
 
@@ -142,6 +167,11 @@ class Fixes:
             yield n, len(self.tasks)
 
     def _run(self, fix: str, draw: int, w: Window, k: int) -> tuple[tuple[float, float], float]:
+        if fix in ("now", "small", "small_known"):
+            got = (simulate(w.jobs, w.gpus, self.policy) if fix == "now" else
+                   smallest_first(w.jobs, w.gpus, self.settings.patience * 3600, known=fix == "small_known"))
+            both, self.payers[fix, k] = split_waits(w, got.waits)
+            return both, 0.0
         rng, jobs, gpus, policy, extra = Random(f"{self.seed} {fix} {draw} {k}"), w.jobs, w.gpus, self.policy, 0.0
         if fix == "idle":
             jobs, extra = stop_idle(w, self.settings.won_back, rng)
@@ -156,6 +186,16 @@ class Fixes:
             extra = growth(gpus, GROWTH[int(fix[-1])])
             gpus += extra
         return waits(w, jobs, gpus, policy), extra
+
+    def who_pays(self, fix: str) -> dict | None:
+        """Waiting of big jobs, and the longest wait, before and after. None until every period is done."""
+        n = len(self.windows)
+        if not all((x, k) in self.payers for x in ("now", fix) for k in range(n)):
+            return None
+        side = lambda x: [self.payers[x, k] for k in range(n)]
+        return {"jobs": sum(is_big(w, j) for w in self.windows for j in w.jobs[w.warm:]),
+                "big_before": sum(p.big for p in side("now")), "big_after": sum(p.big for p in side(fix)),
+                "longest_before": max(p.longest for p in side("now")), "longest_after": max(p.longest for p in side(fix))}
 
     def totals(self) -> dict[str, dict]:
         """For each fix with at least one finished draw: hours waited now and after, and the draws' low and high."""

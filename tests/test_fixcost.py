@@ -57,7 +57,8 @@ def test_a_diagnosis_carries_costs_and_what_sharing_adds():
     while s.diagnose_step():
         pass
     v = json.loads(s.diagnosed())
-    assert [r["id"] for r in v["fixes"]["costs"]["rows"]] == [r["id"] for r in v["fixes"]["rows"]]
+    assert [r["id"] for r in v["fixes"]["costs"]["rows"]] == [
+        r["id"] for r in v["fixes"]["rows"] if r["id"] != "small_known"]        # nobody can buy true run times
     assert v["fixes"]["costs"]["wage"] == WAGE
     share = next(r for r in v["fixes"]["rows"] if r["id"] == "share")
     assert "of waiting and adds" in share["trade"]

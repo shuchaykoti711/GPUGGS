@@ -79,7 +79,8 @@ def test_a_replay_of_the_same_rules_matches_and_ranks():
     v = simulated()
     assert v["match"]["ok"] and v["match"]["rows"][-1]["factor"] < 1.05 and v["finished"]
     cuts = [r["cut"] for r in v["fixes"]["rows"]]
-    assert cuts == sorted(cuts, reverse=True) and {r["id"] for r in v["fixes"]["rows"]} == {"idle", "share", "limits", "grow 0"}
+    assert cuts == sorted(cuts, reverse=True) and {r["id"] for r in v["fixes"]["rows"]} == {
+        "idle", "share", "limits", "small", "small_known", "grow 0"}
     idle = next(r for r in v["fixes"]["rows"] if r["id"] == "idle")
     assert idle["draws"] == 20 and idle["low"] < idle["cut"] < idle["high"]
     assert "assumes idle jobs hold 3.0%" in v["fixes"]["assumed"][0]

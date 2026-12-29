@@ -3,62 +3,123 @@ from __future__ import annotations
 
 from math import isfinite
 
-from .economics import engineering_cost, ownership_cost
+from . import economics
+from .economics import ENOUGH, STAFF_HOURS, leading, ownership_cost, staff_cost, staff_prices
 from .importer import ImportProblem
 from .scenario import DEFAULT
 
 OWNERSHIP = DEFAULT["ownership"]
-WAGE = next(o["wage"] for o in DEFAULT["options"] if o["kind"] == "optimize")
-# Guesses, not measurements: staff hours to set a fix up once, and hours a month to keep it going.
-HOURS = {"backfill": (8, 1), "limits": (16, 4), "idle": (24, 8), "share": (40, 8)}
+HOURS, WAGE = STAFF_HOURS, economics.WAGE
 HELPS = .05     # a smaller drop in waiting is not worth naming
-
-
-def _number(x: object, what: str, high: float, low: float = 0) -> float:
-    if isinstance(x, bool) or not isinstance(x, (int, float)) or not isfinite(x) or not low <= x <= high:
-        raise ImportProblem(f"{what} must be a number from {low:g} to {high:g}.")
-    return x
+DOING = {
+    "idle": "stopping idle jobs", "share": "letting small jobs share a GPU", "limits": "better time limits",
+    "backfill": "backfill", "small": "putting the smallest jobs first",
+}
+# How much of one drop in waiting another is, in words. Each goes up to the number beside it.
+PARTS = ((.15, "a small part of"), (.29, "about a quarter of"), (.42, "about a third of"), (.59, "about half of"),
+         (.71, "about two thirds of"), (.87, "most of"))
 
 
 def _count(x: float, unit: str) -> str:
     return f"{x:g} {unit}{'' if x == 1 else 's'}"
 
 
+def _longer(big: dict) -> str:
+    before, after = big["big_before"], big["big_after"]
+    return f"{after / before - 1:.0%} longer" if before else "longer"
+
+
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _answer(rows: list[dict], lead: dict | None, big: dict | None) -> str:
+    """The headline: the leading fix next to what 5% more GPUs would do, then the biggest drop if that is another one."""
+    free = lead or next((r for r in rows if r["id"] in DOING), None)
+    bought = min((r for r in rows if r["gpus"]), key=lambda r: r["id"], default=None)
+    name = bought and bought["name"]
+    if not free or free["cut"] < HELPS:
+        words = "No fix here would shorten the queue much without new GPUs."
+        return words + (f" {name} would cut waiting by about {bought['cut']:.0%}." if bought and bought["cut"] >= HELPS else "")
+    doing, few = DOING[free["id"]], f"{'at most ' if free.get('ceiling') else ''}about {free['cut']:.0%}"
+    first = lead and big and big["id"] != lead["id"]
+    pays = lambda r: f" But big jobs would wait {_longer(r['big'])}." if r.get("harm") else ""
+    most = f"{_capital(doing)} {'gets most of the benefit' if first else 'would help most'}"
+    after = pays(free)
+    if first:
+        after = f" {big['name']} would do more, {big['words']}, for about ${big['month']:,.0f} a month.{pays(big)}"
+    if not bought:
+        return f"{most} so far, cutting waiting by {few}.{after}"
+    if bought["cut"] < HELPS:
+        return f"{most} here. Waiting falls by {few}. {name} would hardly change it.{after}"
+    ratio = free["cut"] / bought["cut"]
+    part = next((words for top, words in PARTS if ratio < top), None)
+    if part and not lead and big and big["gpus"]:
+        return (f"{big['name']} would help most here. Waiting falls by about {big['cut']:.0%}. Of the fixes that need no new GPUs, "
+                f"{doing} would help most, {few} less.{pays(free)}")
+    if part:
+        return (f"Of the fixes that need no new GPUs, {doing} would help most. Waiting falls by {few}, "
+                f"{part} what {name} would do.{after}")
+    return f"{most} here. Waiting falls by {few}, {'about what' if ratio < 1.15 else 'more than'} {name} would do.{after}"
+
+
 def cost(rows: list[dict], prices: dict | None = None) -> dict:
-    """rows are the ranked fixes. prices may hold ownership, wage and hours by fix. What is left out keeps its default."""
+    """rows are the ranked fixes. prices may hold ownership, wage, hours by fix and enough. What is left out keeps its default."""
     prices = prices or {}
-    own, wage = prices.get("ownership") or OWNERSHIP, prices.get("wage")
-    wage = WAGE if wage is None else _number(wage, "The hourly rate", 1e5)
-    hours = dict(HOURS)
-    for key, pair in (prices.get("hours") or {}).items():
-        if key not in HOURS or not isinstance(pair, (list, tuple)) or len(pair) != 2:
-            raise ImportProblem(f"Unknown staff hours for {key!r}.")
-        hours[key] = tuple(_number(x, "Staff hours", 1e5) for x in pair)
+    own, enough = prices.get("ownership") or OWNERSHIP, prices.get("enough")
+    try:
+        wage, hours = staff_prices(prices)
+    except ValueError as problem:
+        raise ImportProblem(str(problem)) from None
+    enough = ENOUGH if enough is None else enough
+    if isinstance(enough, bool) or not isinstance(enough, (int, float)) or not isfinite(enough) or not .5 <= enough <= 1:
+        raise ImportProblem("The share of the best gain must be from 50% to 100%.")
     rate, years = own["discount_rate"], own["years"]
     gpu = ownership_cost(own["price"], own["price"] * own["resale_share"], own["yearly_cost"], rate, years)
     out = []
     for r in rows:
+        if r["id"] not in HOURS and not r["gpus"]:
+            continue                # a ceiling nobody can buy
         if r["gpus"]:
             n = r["add"]
             month, covers = n * gpu, f"{n} GPUs at ${gpu:,.0f} a month each" if n > 1 else f"1 GPU at ${gpu:,.0f} a month"
         else:
             once, each = hours[r["id"]]
-            month = engineering_cost(once, wage, rate, years) + each * wage
+            month = staff_cost(once, each, wage, rate, years)
             covers = f"{_count(once, 'hour')} to set up and {_count(each, 'hour')} a month. No new hardware"
         out.append({"id": r["id"], "name": r["name"], "cut": r["cut"], "drop": r["words"], "month": month, "covers": covers})
+    price = {r["id"]: r["month"] for r in out}
+    harm = {r["id"] for r in rows if r.get("harm")}         # shorter on average, but big jobs pay for it
     helps = [r for r in out if r["cut"] >= HELPS]
+    # Time limits are a ceiling nobody reaches, so they never lead.
+    real = [r | {"month": price[r["id"]]} for r in rows if r["cut"] >= HELPS and not r.get("ceiling")]
+    # Nor does a fix that makes big jobs wait much longer. It is named, with who pays.
+    fair = [r for r in real if r["id"] not in harm]
+    top = leading({r["id"]: (r["cut"], r["month"]) for r in fair}, [r["id"] for r in fair if not r["gpus"]], enough)
+    best = next((r for r in fair if r["id"] == top), None)
+    lead = best if best and not best["gpus"] else None
     line, step = "No change here cuts waiting by 5% or more.", "Fix nothing yet. Look at job order, priorities and user limits first."
     if helps:
-        cheap, big = min(helps, key=lambda r: r["month"]), max(helps, key=lambda r: r["cut"])
+        cheap, big = min(helps, key=lambda r: (r["id"] in harm, r["month"])), max(helps, key=lambda r: r["cut"])
+        if lead:            # cheap and nearly as good beats cheaper and weak
+            cheap = next(r for r in helps if r["id"] == top)
         line = (f"Cheapest fix that helps: {cheap['name']}, about ${cheap['month']:,.0f} a month for "
                 f"{cheap['drop']} waiting. Biggest drop: "
                 + ("the same one." if big is cheap else f"{big['name']}, {big['drop']}, about ${big['month']:,.0f} a month."))
-        step = (f"Try the cheapest one first: {cheap['name'][0].lower()}{cheap['name'][1:]}. After a month, load a new log and see "
-                "if waiting really fell." if cheap["id"] in HOURS else
+        step = (f"Compare buying with renting on Overview before you decide. {cheap['name']} costs the least, but does less."
+                if best and best["gpus"] and cheap["id"] in HOURS and cheap["id"] not in harm else
+                f"Try this one first: {cheap['name'][0].lower()}{cheap['name'][1:]}. After a month, load a new log and see "
+                "if waiting really fell." if cheap["id"] in HOURS and cheap["id"] not in harm else
+                "Ask the people who run big jobs before you change the order." if cheap["id"] in harm else
                 "Compare buying with renting and faster code before you decide.")
     note = (f"Staff time is ${wage:,.0f} an hour. The hours are a guess. Setup is spread over {_count(years, 'year')}, "
             "like a GPU's price.")
     return {
+        "answer": _answer(rows, lead, max(real, key=lambda r: r["cut"], default=None)), "enough": enough,
+        # What the list of pools and the overview say first, so they agree with this page.
+        "lead": lead and {"id": lead["id"], "name": lead["name"], "words": lead["words"], "month": lead["month"],
+                          "do": f"{lead['name']}. It needs no new hardware, and about ${lead['month']:,.0f} a month of staff time.",
+                          "gain": f"In a replay of your own jobs, waiting falls by {lead['cut']:.0%}."},
         "rows": out, "line": line, "next": step, "wage": wage, "hours": {k: list(x) for k, x in hours.items()}, "ownership": own,
         "note": note if any(r["id"] in HOURS for r in out) else "",
     }

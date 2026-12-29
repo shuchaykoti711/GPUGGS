@@ -19,6 +19,7 @@ from .economics import (
     Option,
     best_by_net_benefit,
     carries,
+    leading,
     level,
     max_regret,
     net_benefit,
@@ -362,13 +363,17 @@ class Study:
                 best = best_by_net_benefit(value, s.margin)
                 rest = {i: x for i, x in value.items() if i != best}
                 second = best_by_net_benefit(rest, s.margin) if best else None
-                cells.append({"v": v, "best": best, "runner_up": second,
+                lead = best
+                if best and not overloaded:
+                    gains = {r["id"]: (r["by_v"][k]["net"], r["cash"]) for r in rows if r["by_v"] and r["carries"]}
+                    lead = leading(gains, [r["id"] for r in rows if r["kind"] in IN_HOUSE], s.enough)
+                cells.append({"v": v, "best": best, "lead": lead, "runner_up": second,
                               "margin": value[best][0] - value[second][0] if second else None})
             scenarios.append({"name": d.name, "multiplier": d.multiplier, "overloaded": overloaded, "level": level(now),
                               "options": rows, "cells": cells})
         each = range(len(s.v_grid))
         return {"options": [{"id": i, "kind": o.kind, **_measured(o)} for i, o in zip(ids, s.options)],
-                "cutoff": s.margin, "v_grid": list(s.v_grid), "v": s.v,
+                "cutoff": s.margin, "enough": s.enough, "v_grid": list(s.v_grid), "v": s.v,
                 "replicates": ready, "settled": ready > 0 or not self._cells(None),
                 "replicates_planned": s.replicates, "gpu_month": s.gpu_month,
                 "scenarios": scenarios, "safest": self._safest(scenarios, ids),
@@ -451,6 +456,15 @@ class Study:
 
 # Words
 
+IN_HOUSE = ("reschedule", "optimize")      # staff time, no new hardware
+
+
+def share_of_best(d: dict, k: int) -> float:
+    """The leading option's gain as a share of the best one's."""
+    net = {r["id"]: r["by_v"][k]["net"] for r in d["options"] if r["by_v"]}
+    return net[d["cells"][k]["lead"]] / net[d["cells"][k]["best"]]
+
+
 def phrase(kind: str, label: str) -> str:
     """An option as the subject of a sentence."""
     rest = label.split(" ", 1)[1]
@@ -467,12 +481,12 @@ def sentence(opening: str, rest: str) -> str:
 
 
 def answer_line(scenarios: list[dict], k: int, margin: float = MARGIN) -> str:
-    """The headline for one value of an hour: today's best option, then each change as demand grows."""
+    """The headline for one value of an hour: today's leading option, then each change as demand grows."""
     kinds = {r["id"]: r["kind"] for s in scenarios for r in s["options"]}
     start = next((i for i, s in enumerate(scenarios) if s["multiplier"] == 1), 0)
     out, last, said = [], object(), "normal"
     for i, s in enumerate(scenarios[start:]):
-        best, where = s["cells"][k]["best"], demand_words(s["name"], s["multiplier"])
+        best, where = s["cells"][k]["lead"], demand_words(s["name"], s["multiplier"])
         opening = f"At {where}, "
         now = "strict" if s["level"] == "normal" and not s["options"][0]["carries"] else s["level"]
         if now != said:
@@ -494,6 +508,8 @@ def answer_line(scenarios: list[dict], k: int, margin: float = MARGIN) -> str:
             out.append(sentence(opening, "nothing beats keeping the current pool."))
         elif s["overloaded"]:
             out.append(sentence(opening, f"{words} costs least."))
+        elif i == 0 and best != s["cells"][k]["best"]:
+            out.append(sentence(opening, f"{words} gets {share_of_best(s, k):.0%} of the best gain with no new hardware."))
         elif i == 0:
             out.append(sentence(opening, f"{words} pays best."))
         else:
@@ -512,7 +528,7 @@ def _measured(option: Option) -> dict:
 def speedup_note(options: Sequence[Option], scenarios: list[dict], k: int, margin: float = MARGIN) -> dict | None:
     """When faster code is today's best option: what that takes for granted, and the best option without it."""
     today = next((s for s in scenarios if s["multiplier"] == 1), None)
-    best = today and next((o for o in options if o.label == today["cells"][k]["best"]), None)
+    best = today and next((o for o in options if o.label == today["cells"][k]["lead"]), None)
     if not best or best.kind != "optimize":
         return None
     jobs = "every job" if best.share == 1 else f"{best.share:.0%} of jobs"
@@ -543,25 +559,35 @@ def action(options: Sequence[Option], scenarios: list[dict], k: int, grid: Seque
     today = next((s for s in scenarios if s["multiplier"] == 1), None)
     if not today:
         return None
-    best = next((o for o in options if o.label == today["cells"][k]["best"]), None)
+    best = next((o for o in options if o.label == today["cells"][k]["lead"]), None)
     if not best:
         return {"do": f"No listed option works. None stays below {percent(margin)} busy.", "if": "Assumes today's demand."}
-    cash = f"${next(r['cash'] for r in today['options'] if r['id'] == best.label):,.0f} a month"
-    wait = f"{best.max_wait_h:g} hour{'' if best.max_wait_h == 1 else 's'}"
-    do = {"keep": "Change nothing. No listed option is worth its cost.",
-          "buy": f"Buy {best.add_gpus} more GPU{'s' if best.add_gpus > 1 else ''}. That costs about {cash}.",
-          "rent": f"Rent cloud GPUs for jobs that have waited {wait}. That costs about {cash}.",
-          "reschedule": "Switch to backfill. It costs nothing.",
-          "optimize": f"Speed up the code{'' if best.share == 1 else f' for {best.share:.0%} of jobs'}. "
-                      f"The work costs about {cash}."}[best.kind]
+    out = {"do": _do(best, today), "if": ""}
+    if (top := next(o for o in options if o.label == today["cells"][k]["best"])) is not best:
+        gain = next(r["by_v"][k]["net"] for r in today["options"] if r["id"] == top.label)
+        out["second"] = (f"Highest gain: {_do(top, today)} That is ${gain:,.0f} a month better off. "
+                         f"The answer above gets {share_of_best(today, k):.0%} of that with no new hardware.")
     if best.kind == "optimize":
         note = speedup_note(options, scenarios, k, margin)["if"]
-        return {"do": do, "if": note if best.measured else f"{note} The {best.speedup:g}x is a guess, not a measurement."}
-    if len({c["best"] for c in today["cells"]}) == 1 and len(grid) > 1:
-        return {"do": do, "if": "Assumes today's demand. The answer is the same at every value of an hour tried, "
-                                f"${min(grid):,g} to ${max(grid):,g}."}
-    return {"do": do, "if": f"Assumes today's demand, and that a result one hour sooner is worth ${grid[k]:,g}. "
-                            "That value is a guess you can change."}
+        return out | {"if": note if best.measured else f"{note} The {best.speedup:g}x is a guess, not a measurement."}
+    if len({c["lead"] for c in today["cells"]}) == 1 and len(grid) > 1:
+        return out | {"if": "Assumes today's demand. The answer is the same at every value of an hour tried, "
+                            f"${min(grid):,g} to ${max(grid):,g}."}
+    return out | {"if": f"Assumes today's demand, and that a result one hour sooner is worth ${grid[k]:,g}. "
+                        "That value is a guess you can change."}
+
+
+def _do(option: Option, today: dict) -> str:
+    """One option as an instruction, with what it costs."""
+    cash = f"${next(r['cash'] for r in today['options'] if r['id'] == option.label):,.0f} a month"
+    wait = f"{option.max_wait_h:g} hour{'' if option.max_wait_h == 1 else 's'}"
+    more = f"{option.add_gpus} more GPU{'s' if option.add_gpus > 1 else ''}"
+    return {"keep": "Change nothing. No listed option is worth its cost.",
+            "buy": f"Buy {more}. That costs about {cash}.",
+            "rent": f"Rent cloud GPUs for jobs that have waited {wait}. That costs about {cash}.",
+            "reschedule": f"Switch to backfill. It needs no new hardware, and about {cash} of staff time.",
+            "optimize": f"Speed up the code{'' if option.share == 1 else f' for {option.share:.0%} of jobs'}. "
+                        f"The work costs about {cash}."}[option.kind]
 
 
 PRICE_STEPS = (.5, .75, 1, 1.25, 2)    # used when the scenario gives no low and high price

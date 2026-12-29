@@ -82,7 +82,8 @@ def _table(d: dict, k: int, dollars: bool, margin: float) -> tuple:
             *(["Pays off", "10th percentile", "Mean of worst tenth"] if dollars and not over else []), "Load"]
     rows = []
     for r in d["options"]:
-        name = r["id"] + (" (best)" if dollars and r["id"] == d["cells"][k]["best"] else "")
+        name = r["id"] + (" (highest gain)" if dollars and not over and r["id"] == d["cells"][k]["best"] else
+                          " (lowest cost)" if dollars and r["id"] == d["cells"][k]["best"] else "")
         if not (r["carries"] and r["by_v"]):
             rows.append([name, too_busy(r, margin), *[""] * (len(head) - 3), busy(r["load"], margin)])
             continue
@@ -117,7 +118,10 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
               "results": "The engine reproduces this pool only roughly, so there is no headline recommendation.",
               "none": "This log does not support dollar advice."}[view["advice"]]
     note = view["speedup"][k] if view["advice"] == "full" else None
-    assumed = [("p", act["if"]), ("p", view["answer"][k])] if act else []
+    assumed = [("p", act["if"]), *([("p", act["second"])] if "second" in act else []), ("p", view["answer"][k])] if act else []
+    if q and grade.get("by_size"):
+        assumed.append(("p", "This compares only the options listed here. Which fix would help most also tests stopping idle jobs, "
+                             "sharing GPUs and job order."))
     if note:
         assumed.append(("p", f"G-PUGGs did not measure this speedup itself. {note['without']}"))
     out = [("h1", f"G-PUGGs report: {s.name}"), ("p", PURPOSE), ("answer", answer), *assumed,
@@ -150,7 +154,9 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
         if safe["id"]:
             words = (f"{safe['id']}. It stays {below} in every scenario and is never more than "
                      f"{money(safe['max_regret'])} a month behind the best option.")
-        out += [("h2", "Safest option"), ("p", words), ("h2", "What would change the answer"), ("ul", view["changes"][k]),
+        out += [("h2", "Safest option"), ("p", words), ("h2", "What would change the answer"),
+                ("p", f"These go by gain alone. A fix with no new hardware leads when it gets {percent(s.enough)} of the best gain."),
+                ("ul", view["changes"][k]),
                 ("h3", "If prices change"),
                 ("table", ["Price", *(d["name"] if d["multiplier"] != 1 else "Today" for d in view["scenarios"])],
                  [[f"{x['what']} {x['price']}" + (f" ({x['case'].lower()})" if x["case"] else ""),
