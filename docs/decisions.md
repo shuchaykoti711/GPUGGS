@@ -237,3 +237,6 @@ Readings chosen where the spec left room, newest section last.
 - **The wait that 95 in 100 jobs were under uses the middle draw.** One unlucky draw out of ten moved the average of it from 1.1 to 3.1 hours on a test log while total waiting fell.
 - **A match over all jobs is not enough.** On Helios, 22 of 60 windows that passed had one kind of job off by more than 2x.
 - **`duration` in a CSV is not read as seconds.** Only names that say seconds are.
+- **Saved results keep the engine they came from.** An unchanged example takes the result that ships with the app. Others are worked out again, and the old answer is not shown meanwhile.
+- **Reports wait for the open pool.** A quick click on the Report tab saved the report of the default example, because the engine did not hold the pool yet.
+- **The report leads with the same fix as the page.** For Idle GPUs the page said to stop idle jobs and the report said to buy 4 GPUs.

@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { canReport } from '../src/pool'
 import { FIRST_PICK } from '../src/pick'
 import { complete, STAFF, when } from '../src/format'
 import line from '../src/generated/examples/example-line.json'
@@ -152,4 +153,11 @@ test('an answer from an earlier version is not shown, and inputs stay', () => {
   expect(dropOld(pool).summary).toBeNull()                         // saved before versions were kept
   expect(dropOld({ ...pool, engine: ENGINE }).summary).toBe(summary)
   expect(record([run({ changes: [], note: '', engine: 'another.whl' } as Partial<Run>) as Run], run({ id: 'b', engine: ENGINE }))!.changes[0]).toContain('another version')
+})
+
+test('a report waits until the engine holds the open pool', () => {
+  const engine = { status: 'ready' as const, running: false, invalid: '', valid: 3 }
+  expect(canReport(engine)).toBe(true)
+  expect(canReport({ ...engine, valid: 0 })).toBe(false)
+  expect(canReport({ ...engine, running: true })).toBe(false)
 })

@@ -63,7 +63,7 @@ export interface Session {
   why_costs(text: string): string
   export(text: string): string
   replay(options: string): string
-  report(format: string): string
+  report(format: string, first: string): string
   choose(inputs: string): string
   summaries(files: string): string
   pick(inputs: string): string

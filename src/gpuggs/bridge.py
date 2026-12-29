@@ -14,6 +14,7 @@ from .diagnose import Diagnosis, costs, start
 from .diagnose import report as waiting_report
 from .economics import MARGIN, percent
 from .export import export
+from .fixcost import cost
 from .importer import ALL, SLICE, Columns, ImportProblem, RawLog, header, prepare, read_log
 from .ipw import read_summaries
 from .metrics import rounded
@@ -178,10 +179,36 @@ class Session:
     def results(self, text: str) -> str:
         return results(text)
 
-    def report(self, form: str) -> str:
-        """The results so far as html, md, json or csv."""
+    def first_fix(self) -> dict | None:
+        """The fix that comes first for an imported log, or None. Replays the whole log."""
+        raw = self.study.scenario.raw
+        w, staff = raw["workload"], raw.get("staff") or {}
+        if w["kind"] != "import":
+            return None
+        ask = {**raw["pool"], **{k: w[k] for k in ("partition", "gpu_type", "no_slices") if k in w}}
+        ask.pop("cutoff", None)
+        if json.loads(self.diagnose(json.dumps(ask))).get("error"):
+            return None
+        while self.diagnose_step():
+            pass
+        fixes = self._diagnosis.view()["fixes"]
+        if not (fixes and fixes["rows"]):
+            return None
+        prices = {"ownership": raw["ownership"], "enough": raw.get("enough"),
+                  "wage": staff.get("wage"), "hours": staff.get("hours", {})}
+        return cost(fixes["rows"] + fixes["could"], prices)["lead"]
+
+    def report(self, form: str, first: str = "") -> str:
+        """The results so far as html, md, json or csv. first is the fix that comes before them, as JSON."""
         s, shown = self.study.scenario, view(self.study, self.checked)
-        return export("GPU Planning", shown, s.raw, s.seed, form) if form in ("json", "csv") else render(s, shown, form)
+        lead = json.loads(first) if first else None
+        k = min(range(len(s.v_grid)), key=lambda i: abs(s.v_grid[i] - s.v))
+        act = shown["action"][k] if shown["advice"] == "full" else None
+        if lead and lead["id"] == "backfill" and act and act["do"].startswith("Switch to backfill"):
+            lead = None         # both say the same
+        if lead:
+            shown = {"first": lead, **shown}
+        return export("GPU Planning", shown, s.raw, s.seed, form) if form in ("json", "csv") else render(s, shown, form, lead)
 
     def export(self, text: str) -> str:
         """A model page's result as json or csv. text holds tool, inputs and form."""

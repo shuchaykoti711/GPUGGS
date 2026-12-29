@@ -148,3 +148,18 @@ def test_a_report_from_a_log_shows_real_beside_replayed_waits(example):
     assert rows[2]["jobs"] == rows[0]["jobs"] + rows[1]["jobs"] and rows[2]["factor"] < 1.05
     assert page.index("How well this matches your cluster") < page.index("not modeled") < page.index("<h2>Inputs")
     assert "How well this matches" not in example[2]
+
+
+def test_a_report_leads_with_the_same_fix_as_the_diagnosis(tmp_path, capsys):
+    shipped = Path(__file__).parents[1] / "web/src/generated/examples"
+    kept = json.loads((shipped / "example-idle.json").read_text())
+    lead = kept["diagnosis"]["fixes"]["costs"]["lead"]
+    s = session(kept["scenario"], (shipped / "example-idle.csv").read_text())
+    assert s.first_fix()["do"] == lead["do"]
+    md = s.report("md", json.dumps(lead))
+    assert md.index(lead["do"]) < md.index("Of buying, renting and scheduling: ")
+    assert json.loads(s.report("json", json.dumps(lead)))["result"]["first"]["do"] == lead["do"]
+    assert "Of buying, renting and scheduling" not in s.report("md")      # nothing comes first
+    line = json.loads((shipped / "example-line.json").read_text())
+    s = session(line["scenario"], (shipped / "example-line.csv").read_text())
+    assert s.report("md", json.dumps(line["diagnosis"]["fixes"]["costs"]["lead"])) == s.report("md")     # both say backfill

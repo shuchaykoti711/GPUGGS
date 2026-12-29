@@ -217,7 +217,8 @@ def run(args) -> None:
 
 def report(args) -> None:
     out = _output(args.output)
-    _write(out, _simulate(args).report(_form(out)))
+    session = _simulate(args)
+    _write(out, session.report(_form(out), json.dumps(session.first_fix())))
 
 
 def _numbers(text: str) -> list[float]:

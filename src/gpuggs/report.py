@@ -114,7 +114,8 @@ def match_table(rows: list[dict]) -> tuple:
             [[r["who"], f"{r['jobs']:,}", span(r["real_h"]), span(r["replayed_h"]), f"{r['factor']:.2f}x"] for r in rows])
 
 
-def blocks(s: Scenario, view: dict) -> list[tuple]:
+def blocks(s: Scenario, view: dict, first: dict | None = None) -> list[tuple]:
+    """first is the fix that comes before the dollar answer, with do and gain, from a diagnosis of the log."""
     k = min(range(len(s.v_grid)), key=lambda i: abs(s.v_grid[i] - s.v))
     grade, q, dollars = view["reliability"], view["quality"], view["advice"] != "none"
     act = view["action"][k] if view["advice"] == "full" else None
@@ -129,7 +130,10 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
                              "sharing GPUs and job order."))
     if note:
         assumed.append(("p", f"G-PUGGs did not measure this speedup itself. {note['without']}"))
-    out = [("h1", f"G-PUGGs report: {s.name}"), ("p", PURPOSE), ("answer", answer), *assumed,
+    # The same main answer as the app: a fix with no new hardware first, unless both say the same.
+    top = ([("answer", first["do"]), ("p", first["gain"]), ("p", f"Of buying, renting and scheduling: {answer}" if act else answer)]
+           if first else [("answer", answer)])
+    out = [("h1", f"G-PUGGs report: {s.name}"), ("p", PURPOSE), *top, *assumed,
            *([("h2", "How well this matches your cluster"), match_table(grade["by_size"]),
               ("p", "Slurm priorities, fairshare and limits are not modeled.")] if grade.get("by_size") else []),
            ("h2", "Reliability"), ("p", f"{grade['label']}. {grade['reason']}"), ("p", grade["note"])]
@@ -231,5 +235,5 @@ def draw(items: list[tuple], title: str, form: str) -> str:
     return _html(items, title) if form == "html" else _markdown(items)
 
 
-def render(s: Scenario, view: dict, form: str) -> str:
-    return draw(blocks(s, view), f"G-PUGGs report: {s.name}", form)
+def render(s: Scenario, view: dict, form: str, first: dict | None = None) -> str:
+    return draw(blocks(s, view, first), f"G-PUGGs report: {s.name}", form)

@@ -5,7 +5,7 @@ import wheel from './generated/gpuggs.whl?url'
 import { saveResult } from './format'
 import { calm } from './handover'
 import type { Saved } from './pools'
-import type { Diagnosis, Format, FromWorker, LogInfo, Question, Scenario, ToWorker, View } from './types'
+import type { Diagnosis, Format, FromWorker, Lead, LogInfo, Question, Scenario, ToWorker, View } from './types'
 
 export const EXAMPLE = example.scenario as unknown as Scenario
 /** Which build of the engine this is. Saved simulations from another build are not reused. */
@@ -32,7 +32,8 @@ export interface Engine {
   log: LogInfo | null
   readingLog: boolean
   readLog(file: File): void
-  report(format: Format): void
+  /** first is the fix that comes before the dollar answer. */
+  report(format: Format, first: Lead | null): void
   /** Number of the last inputs the engine accepted, 0 before any. */
   valid: number
   /** One week of jobs under each named option, as JSON. */
@@ -139,8 +140,8 @@ export function useEngine(finished: (saved: Saved, final: boolean) => void): Eng
   const askReplay = useCallback((options: string[]) => {
     worker.current?.postMessage({ type: 'replay', id: latest.current, options } satisfies ToWorker)
   }, [])
-  const report = useCallback((format: Format) => {
-    worker.current?.postMessage({ type: 'report', format } satisfies ToWorker)
+  const report = useCallback((format: Format, first: Lead | null) => {
+    worker.current?.postMessage({ type: 'report', format, first: first ? JSON.stringify(first) : '' } satisfies ToWorker)
   }, [])
   const ask = useCallback<Engine['ask']>((what, text) => new Promise((resolve) => {
     const id = ++asked.current.last

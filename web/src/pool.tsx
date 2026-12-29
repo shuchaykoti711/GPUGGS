@@ -15,6 +15,9 @@ import { caveats, FixTab, hasStarts, WhyTab, type Costs, type WaitingState } fro
 import { Watch } from './watch'
 import { Button, buttonClass, Choice, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
 
+/** Until the engine has accepted this pool it still holds the example, and a report would be of that. */
+export const canReport = (e: Pick<Engine, 'status' | 'running' | 'invalid' | 'valid'>) => e.status === 'ready' && !e.running && !e.invalid && e.valid > 0
+
 export const TABS = [['why', 'Why we wait'], ['fix', 'Which fix'], ['overview', 'Overview'], ['watch', 'Watch'], ['compare', 'Compare'], ['history', 'History'], ['accuracy', 'Accuracy'], ['report', 'Report']] as const
 export type Tab = (typeof TABS)[number][0]
 interface Session { waiting: WaitingState; costs: Costs; open: boolean; chooseLog(file: File): void; reuseLog(): void }
@@ -254,7 +257,7 @@ function Results({ warn, tab, pool, view, engine, explore, setExplore, demand, s
         <p className="note">All results at {rate(view.v_grid[k])} per hour, for every demand level, with inputs, limits and the seed to repeat it. CSV and JSON hold every number for every value of an hour.</p>
         <div className="row">
           {formats.map((f) => (
-            <Button key={f} disabled={engine.status !== 'ready' || engine.running || old || !!engine.invalid} onClick={() => engine.report(f)}>Download {formatName(f)}</Button>
+            <Button key={f} disabled={old || !canReport(engine)} onClick={() => engine.report(f, first)}>Download {formatName(f)}</Button>
           ))}
         </div>
       </section>}

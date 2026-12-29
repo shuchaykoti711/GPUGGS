@@ -176,7 +176,7 @@ export type ToWorker =
   | { type: 'close' }
   | { type: 'diagnose'; id: number; ask: string }
   | { type: 'replay'; id: number; options: string[] }
-  | { type: 'report'; format: Format }
+  | { type: 'report'; format: Format; /** The fix that comes first, as JSON. */ first: string }
   | { type: 'ask'; id: number; what: Question; text: string }
 
 export type FromWorker =
