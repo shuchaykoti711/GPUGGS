@@ -12,7 +12,7 @@ test('a shared link shows the right title, text, picture and address', () => {
   expect(meta('og:url')).toBe(site)
   expect([meta('og:image'), meta('twitter:image')]).toEqual([`${site}preview.png`, `${site}preview.png`])
   expect(meta('twitter:card')).toBe('summary_large_image')
-  expect(meta('og:title')).toBe('G-PUGGs: make the most of your GPUs')
+  expect(meta('og:title')).toBe('G-PUGGs: find the cheapest way to shorten your GPU queue')
   expect([meta('twitter:title'), meta('twitter:description')]).toEqual([meta('og:title'), meta('og:description')])
   expect(meta('description')).toBe(meta('og:description'))
 })
