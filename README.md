@@ -82,7 +82,7 @@ The [usage guide](docs/usage.md) covers log formats, every setting and hosting y
 
 ## How this was checked
 
-612 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and check that the browser gives the same numbers as Python.
+709 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and check that the browser gives the same numbers as Python.
 
 I replayed the public Helios GPU trace: 251 four-week windows from 73 pools. The table shows how far the simulated average wait was from the recorded one, over the same jobs.
 
