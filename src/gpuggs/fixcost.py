@@ -114,6 +114,8 @@ def cost(rows: list[dict], prices: dict | None = None) -> dict:
                 "Compare buying with renting and faster code before you decide.")
     note = (f"Staff time is ${wage:,.0f} an hour. The hours are a guess. Setup is spread over {_count(years, 'year')}, "
             "like a GPU's price.")
+    if wage:            # the guess matters only near this
+        note += f" One GPU costs as much as {gpu / wage:.0f} staff hours a month, so compare that with your own guess."
     return {
         "answer": _answer(rows, lead, max(real, key=lambda r: r["cut"], default=None)), "enough": enough,
         # What the list of pools and the overview say first, so they agree with this page.

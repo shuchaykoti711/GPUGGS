@@ -119,7 +119,7 @@ G-PUGGs is not connected to any of these authors. None of them made, reviewed or
 - [Plenty of Room in the Middle](https://arxiv.org/abs/2610.36329), Sheinberg et al., 2026. The fixes follow its suggestions.
 - [Helios traces](https://github.com/S-Lab-System-Group/HeliosData), Hu et al., SC 2021, CC BY 4.0. The test data.
 - [EASY backfill](https://doi.org/10.1007/3-540-60153-8_35), Lifka, 1995. The default queue rule.
-- [Smallest area first](https://hal.science/hal-02237895), Carastan-Santos et al., CCGrid 2019. The rule behind smallest jobs first. I read summaries of it, not the full paper.
+- [Smallest area first](https://hal.science/hal-02237895), Carastan-Santos et al., CCGrid 2019. The rule behind smallest jobs first. I read its abstract, not the full paper.
 - [Joules-to-GDP](https://arxiv.org/abs/2610.30858v2), Zeinali et al., 2026, and [Intelligence Per Watt](https://arxiv.org/abs/2511.07885), Saad-Falcon et al., 2025. For the AI model tools.
 
 **Closest work**

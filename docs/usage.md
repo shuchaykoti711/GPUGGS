@@ -136,6 +136,7 @@ Each is one command. The first run of any of them downloads 36 MB of Helios data
 | Were GPUs free while jobs waited? | `python studies/why_waiting/run.py` | about 15 seconds |
 | When does sharing GPUs shorten the queue? | `python studies/which_fix/run.py` | about 6 minutes on 8 cores |
 | Smallest jobs first | `python studies/which_fix/orders.py` | about half a minute on 8 cores |
+| Other run time guesses | `python studies/which_fix/guesses.py` | about a minute on 8 cores |
 | What does one job cost everyone else? | `python studies/job_cost/run.py` | about half a minute on 8 cores |
 
 ## Add a scheduling rule

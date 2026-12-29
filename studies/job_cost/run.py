@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import importlib.util
 import json
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from statistics import median
@@ -18,7 +19,7 @@ from gpuggs.jobcost import added, largest, total_wait
 
 HERE = Path(__file__).parent
 spec = importlib.util.spec_from_file_location("which_fix", HERE.parent / "which_fix/run.py")
-study = importlib.util.module_from_spec(spec)
+study = sys.modules["which_fix"] = importlib.util.module_from_spec(spec)      # so workers can find it by name
 spec.loader.exec_module(study)
 
 LARGEST = 8

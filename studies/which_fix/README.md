@@ -72,7 +72,23 @@ The 24 hour limit cuts the longest wait from 481 hours to 180, but it does not p
 
 The last row is a ceiling, since nobody knows true run times beforehand. True run times alone, in order of arrival, give 7% less (Perfect time limits, above). So better guesses and a better order are worth more together than apart.
 
-The rule comes from Carastan-Santos et al., CCGrid 2019 ([HAL](https://hal.science/hal-02237895)), who tested it on other clusters. Only summaries of that paper were read here, not the full text.
+### Does a simpler guess change this?
+
+Smallest first with the 24 hour limit, on the same 100 periods, with each guess used for the order and the backfill. Every guess uses only jobs that had already finished.
+
+| Guess of the run time | Total waiting | 95% range | Typical period | Made worse |
+| --- | --- | --- | --- | --- |
+| Longest of the user's last 5 jobs with the same GPU count (used above) | 14% less | 0 to 26% | 7% less | 28 |
+| Average of the last 2, same GPU count | 14% less | 5 to 22% | 6% less | 31 |
+| Median of the last 5, same GPU count | 13% less | 1 to 22% | 7% less | 33 |
+| Average of the last 2, any GPU count | 12% less | 2% more to 23% less | 4% less | 32 |
+| Longest of the last 5, any GPU count | 13% more | 81% more to 20% less | 6% less | 29 |
+
+Not much, as long as the guess looks at jobs of the same size. Ignoring the size can backfire badly in a few periods, so the app keeps matching it.
+
+### Where the rule comes from
+
+Carastan-Santos et al., CCGrid 2019 ([HAL](https://hal.science/hal-02237895)). They replayed logs from five other clusters and found that smallest area first with backfilling did better than order of arrival with backfilling. They also use a waiting limit, so that no job starves. Only the abstract and search summaries were read here, because the full text could not be opened, so nothing here is checked against their numbers.
 
 ## Limits
 
@@ -92,4 +108,6 @@ The rule comes from Carastan-Santos et al., CCGrid 2019 ([HAL](https://hal.scien
 
     python studies/which_fix/orders.py
 
-The second is for smallest jobs first, and takes about half a minute. The first takes about 6 minutes on 8 cores, after the 36 MB Helios download (CC BY 4.0). Two runs gave the same numbers. Every period is in `results/windows.csv`. Ranges come from drawing whole pools again 2,000 times.
+    python studies/which_fix/guesses.py
+
+The second is for smallest jobs first, and takes about half a minute. The third tries other run time guesses, in about a minute. The first takes about 6 minutes on 8 cores, after the 36 MB Helios download (CC BY 4.0). Two runs gave the same numbers. Every period is in `results/windows.csv`. Ranges come from drawing whole pools again 2,000 times.
