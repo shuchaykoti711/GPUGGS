@@ -58,12 +58,12 @@ def test_a_diagnosis_carries_costs_and_what_sharing_adds():
         pass
     v = json.loads(s.diagnosed())
     assert [r["id"] for r in v["fixes"]["costs"]["rows"]] == [
-        r["id"] for r in v["fixes"]["rows"] if r["id"] != "small_known"]        # nobody can buy true run times
+        r["id"] for r in v["fixes"]["rows"] + v["fixes"]["could"] if r["id"] != "small_known"]       # nobody can buy true run times
     assert v["fixes"]["costs"]["wage"] == WAGE
-    share = next(r for r in v["fixes"]["rows"] if r["id"] == "share")
+    share = next(r for r in v["fixes"]["could"] if r["id"] == "share")["ends"][-1]
     assert "of waiting and adds" in share["trade"]
     page = s.why_report(json.dumps({"view": v, "name": "x", "form": "html"}))
-    assert "What each fix costs" in page and share["trade"] in page
+    assert "What each fix costs" in page and f"{share['run_h']:,.0f} h more" in page
     del v["fixes"]["costs"]         # saved by an older build
     assert "Which fix would help most" in s.why_report(json.dumps({"view": v, "name": "x", "form": "html"}))
 

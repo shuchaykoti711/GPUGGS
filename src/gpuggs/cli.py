@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import __version__
 from .bridge import Session
-from .diagnose import Diagnosis, read_ask, sooner
+from .diagnose import COULD, Diagnosis, read_ask, sooner
 from .diagnose import report as waiting_report
 from .economics import ENOUGH
 from .engine import POLICIES
@@ -93,8 +93,13 @@ def diagnose(args) -> None:
     except ValueError as problem:
         raise Problem(str(problem)) from None
     ask = {"gpus": args.gpus, "policy": args.policy, "partition": args.partition, "before": before,
-           "won_back": args.won_back, "share": args.share, "slower": args.slower, "patience": args.patience,
+           "slower": args.slower, "patience": args.patience,
            "gpu_gb": args.gpu_memory, "fill": args.memory_fill}
+    # One number is used as it is. Two are the low and high guesses for a log without GPU use.
+    for one, both, given in (("won_back", "idle_range", args.won_back), ("share", "share_range", args.share)):
+        if given:
+            ask |= {one: given[0]} if len(given) == 1 else {}
+            ask[both] = [given[0], given[-1]]
     try:
         d = Diagnosis(read_log(_read(args.log)), read_ask(ask))
     except ImportProblem as problem:
@@ -108,7 +113,7 @@ def diagnose(args) -> None:
     view, name = d.view(), Path(args.log).stem
     costs = None
     if view["fixes"] and view["fixes"]["rows"]:
-        costs = view["fixes"]["costs"] = cost(view["fixes"]["rows"], prices)
+        costs = view["fixes"]["costs"] = cost(view["fixes"]["rows"] + view["fixes"]["could"], prices)
     if out:
         _write(out, waiting_report(view, name, _form(out)))
         return
@@ -132,6 +137,13 @@ def diagnose(args) -> None:
                   f"worse in {r['worse']}")
         print("  Hours are the change in total time from submit to finish, waiting plus running, over all jobs.")
         print(f"  {costs['line']}\n  {costs['note']}".rstrip())
+        if fixes["could"]:
+            print(f"\n{COULD}")
+            for r in fixes["could"]:
+                print(f"  {r['name']}, about {month[r['id']]}")
+                for e in r["ends"]:
+                    print(f"    {e['guess']}, a guess: {e['trade'] or e['words'] + ' waiting, ' + sooner(e['total_h'])}")
+            print(f"  {fixes['measure']}\n")
         if trade := next((r["trade"] for r in fixes["rows"] if r["trade"]), ""):
             print(f"  Sharing: {trade}")
         if fixes.get("memory"):
@@ -157,6 +169,14 @@ def run(args) -> None:
 def report(args) -> None:
     out = _output(args.output)
     _write(out, _simulate(args).report(_form(out)))
+
+
+def _numbers(text: str) -> list[float]:
+    """One number, or two with a comma between."""
+    got = [float(x) for x in text.split(",")]
+    if len(got) > 2:
+        raise ValueError
+    return got
 
 
 def _output(path: str) -> Path:
@@ -198,10 +218,12 @@ def main(argv: list[str] | None = None) -> int:
                    help="pool size before a date, such as 2026-05-10=56. Can be repeated")
     d.add_argument("--policy", choices=["easy", "fcfs"], default="easy", help="easy is backfill, fcfs is strict order (default: easy)")
     d.add_argument("--partition", help="Slurm partition that matches the pool")
-    d.add_argument("--won-back", type=float, default=.03, metavar="SHARE",
-                   help="GPU time idle jobs hold, when the log has no usage (default: 0.03)")
-    d.add_argument("--share", type=float, default=.5, metavar="SHARE",
-                   help="one-GPU jobs that would share a GPU (default: 0.5)")
+    d.add_argument("--won-back", type=_numbers, metavar="LOW,HIGH",
+                   help="GPU time idle jobs hold, when the log has no GPU use. One number or two "
+                        "(default: 0.01,0.06, which are guesses)")
+    d.add_argument("--share", type=_numbers, metavar="LOW,HIGH",
+                   help="one-GPU jobs that would share a GPU. One number or two (default: 0.5 when the log has GPU use, "
+                        "else 0.1,0.75, which are guesses)")
     d.add_argument("--slower", type=float, default=1.2, metavar="TIMES",
                    help="how much longer a job runs when it shares (default: 1.2)")
     d.add_argument("--gpu-memory", type=float, metavar="GB",

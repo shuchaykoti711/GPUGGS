@@ -80,10 +80,12 @@ def test_a_replay_of_the_same_rules_matches_and_ranks():
     assert v["match"]["ok"] and v["match"]["rows"][-1]["factor"] < 1.05 and v["finished"]
     cuts = [r["cut"] for r in v["fixes"]["rows"]]
     assert cuts == sorted(cuts, reverse=True) and {r["id"] for r in v["fixes"]["rows"]} == {
-        "idle", "share", "limits", "small", "small_known", "grow 0"}
-    idle = next(r for r in v["fixes"]["rows"] if r["id"] == "idle")
-    assert idle["draws"] == 20 and idle["low"] < idle["cut"] < idle["high"]
-    assert "assumes idle jobs hold 3.0%" in v["fixes"]["assumed"][0]
+        "limits", "small", "small_known", "grow 0"}
+    # The log has no GPU use, so these two rest on guesses and are not ranked.
+    assert {r["id"] for r in v["fixes"]["could"]} == {"idle", "share"}
+    idle = next(r for r in v["fixes"]["could"] if r["id"] == "idle")["ends"][-1]
+    assert idle["draws"] == 10 and idle["low"] < idle["cut"] < idle["high"]
+    assert "1% and 6% of the GPU time held by idle jobs are guesses" in v["fixes"]["assumed"][0]
 
 
 def test_strict_order_is_offered_backfill():

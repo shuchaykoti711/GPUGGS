@@ -19,7 +19,7 @@ from .engine import POLICIES
 from .export import export
 from .fixcost import PARTS as PARTS
 from .fixcost import cost
-from .fixes import GPU_GB, GROWTH, IDLE_AFTER, SMALL, Fixes, Settings, growth, window
+from .fixes import GPU_GB, GROWTH, IDLE_AFTER, IDLE_RANGE, SHARE_RANGE, SMALL, Fixes, Settings, growth, window
 from .importer import ImportProblem, RawLog, prepare
 from .job import Job
 from .jobcost import JobCosts
@@ -57,6 +57,10 @@ EFFORT = {
     "better guesses would be worth.",
     "grow": "Buy or rent. Compare the cost with renting, scheduling and faster code before you decide.",
 }
+GUESSED = {"idle": "{:.0%} of GPU time held by idle jobs", "share": "{:.0%} of one-GPU jobs sharing"}
+COULD = "Could help, but your log cannot show how much"
+MEASURE = ("To know, record how much of its GPUs each job uses, and its peak GPU memory. Jobstats and NVIDIA DCGM can do that. "
+           "Then load a log that has it.")
 LIMITS = (
     "Slurm priorities, fairshare and limits are not modeled.",
     "People may submit more once waits fall, so real gains are probably smaller.",
@@ -116,9 +120,20 @@ def read_ask(raw: dict) -> Ask:
         before.append((when, size))
     if len({t for t, _ in before}) < len(before):
         raise ImportProblem("The same date is listed twice.")
+    def ends(name, one, usual, high, default):
+        """A low and a high guess. A single number that someone chose earlier stands for both."""
+        pair = raw.get(name) or (default if one == usual else (one, one))
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2 or not all(
+                isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x <= high for x in pair) or pair[0] > pair[1]:
+            raise ImportProblem(f"{name} must be a low and a high number from 0 to {high:g}.")
+        return tuple(pair)
+
+    won_back, share = number("won_back", 0, 0.5, 0.03), number("share", 0, 1, 0.5)
     settings = Settings(
-        number("won_back", 0, 0.5, 0.03), number("share", 0, 1, 0.5), number("slower", 1, 3, 1.2), number("patience", 1, 10_000, 24),
+        won_back, share, number("slower", 1, 3, 1.2), number("patience", 1, 10_000, 24),
         None if raw.get("gpu_gb") is None else number("gpu_gb", 1, 100_000, None), number("fill", 0.1, 1, FILL),
+        ends("idle_range", won_back, 0.03, 0.5, IDLE_RANGE),
+        ends("share_range", share, 0.5, 1, SHARE_RANGE),
     )
     # A pool told to see true run times is replayed with the estimates a real scheduler would have.
     return Ask(gpus, "fcfs" if policy == "fcfs" else "easy", raw.get("partition"), tuple(sorted(before)), settings)
@@ -135,6 +150,14 @@ def signed(x: float) -> str:
 
 def change(row: dict) -> str:
     return ("at most " if row["ceiling"] and round(row["cut"] * 100) > 0 else "") + signed(row["cut"])
+
+
+def between(ends: list[dict]) -> dict:
+    """A fix that rests on a guess, from the low guess to the high one. It is never ranked."""
+    low, high = ends[0], ends[-1]
+    span = lambda f, key: f(low[key]) if f(low[key]) == f(high[key]) else f"{f(low[key])} to {f(high[key])}"
+    return {"id": low["id"], "name": low["name"], "gpus": False, "guess": True, "ceiling": False, "cut": low["cut"], "gain": low["gain"],
+            "words": span(signed, "cut"), "sooner": span(sooner, "total_h"), "ends": ends}
 
 
 def payers(x: dict) -> tuple[bool, str]:
@@ -369,62 +392,73 @@ class Diagnosis:
         before = now["one"] + now["many"]
         if before * 3600 / match["rows"][-1]["jobs"] < DELAY:
             return {"answer": "Hardly anyone waits in the replay, so there is no queue to fix.", "rows": [], "notes": []}
-        cut = lambda a, b: 1 - b / a if a else 0
-        many = len({w.gpus for w in self.windows}) > 1
-        rows = []
+        rows, ends = [], {}
         for key, x in totals.items():
-            grow = key.startswith("grow")
-            if grow:
-                more, share = growth(self.windows[0].gpus, GROWTH[int(key[-1])]), GROWTH[int(key[-1])]
-                name = f"{share:.0%} more GPUs" if many else f"{more} more GPU{'s' if more > 1 else ''}"
-            after = x["one"] + x["many"]
-            rows.append(
-                {
-                    "id": key,
-                    "name": name if grow else NAMES[key],
-                    "gpus": grow,
-                    "waited_h": after,
-                    "cut": cut(before, after),
-                    # Waiting saved less the running added. It ranks the fixes, as a share of today's waiting.
-                    "run_h": x["run"],
-                    "total_h": before - after - x["run"],
-                    "gain": (before - after - x["run"]) / before,
-                    "stopped": x["stopped"],
-                    "low": cut(before, x["high"]),
-                    "high": cut(before, x["low"]),
-                    "draws": x["draws"],
-                    "one_cut": cut(now["one"], x["one"]),
-                    "many_cut": cut(now["many"], x["many"]),
-                    "worse": sum(b > a for a, b in zip(now["by_window"], x["by_window"])),
-                    "ceiling": key in CEILINGS,
-                    "hindsight": key in CEILINGS,
-                    "add": (growth(self.ask.gpus, share) if many else more) if grow else 0,
-                    "trade": trade(before - after, x["run"]),
-                    "later": round(before - after - x["run"]) < 0,
-                }
-            )
-        for r in rows:
-            r["words"] = change(r)
-            if r["id"].startswith("small") and (who := self.fixes.who_pays(r["id"])):
-                r["harm"], r["pays"] = payers(who)
-                r["big"] = who
+            kind, _, guess = key.partition(" ")
+            row = self._row(key if kind == "grow" else kind, now, x)
+            if guess and kind != "grow":
+                ends.setdefault(kind, []).append(row | {"at": float(guess), "guess": GUESSED[kind].format(float(guess))})
+            else:
+                rows.append(row)
         rows.sort(key=lambda r: -r["gain"])
-        costs = cost(rows)
+        could = [between(x) for x in ends.values()]
+        costs = cost(rows + could)
         return {
             "answer": costs["answer"],
             "now_h": before,
             "periods": len(self.windows),
             "rows": rows,
+            "could": could,
+            "measure": MEASURE if could else "",
             "costs": costs,
             "effort": [
                 {"name": NAMES.get(k, "More GPUs"), "words": EFFORT[k]}
-                for k in dict.fromkeys("grow" if r["gpus"] else r["id"] for r in rows)
+                for k in dict.fromkeys("grow" if r["gpus"] else r["id"] for r in rows + could)
             ],
             "left_out": [{"name": NAMES[k], "words": x} for k, x in self.fixes.left_out.items()],
             "assumed": self._assumed(totals),
-            "memory": self.memory() if "share" in totals or self.fixes.checked else None,
-            "caution": self._caution() if "share" in totals else None,
+            "memory": self.memory() if "share" in ends or "share" in totals or self.fixes.checked else None,
+            "caution": self._caution() if "share" in ends or "share" in totals else None,
         }
+
+    def _row(self, id: str, now: dict, x: dict) -> dict:
+        """One replayed fix next to today."""
+        cut = lambda a, b: 1 - b / a if a else 0
+        before, after, grow = now["one"] + now["many"], x["one"] + x["many"], id.startswith("grow")
+        name, add = NAMES.get(id), 0
+        if grow:
+            share, varied = GROWTH[int(id[-1])], len({w.gpus for w in self.windows}) > 1
+            add = growth(self.ask.gpus if varied else self.windows[0].gpus, share)
+            name = f"{share:.0%} more GPUs" if varied else f"{add} more GPU{'s' if add > 1 else ''}"
+        saved = before - after - x["run"]
+        row = {
+            "id": id,
+            "name": name,
+            "gpus": grow,
+            "waited_h": after,
+            "cut": cut(before, after),
+            # Waiting saved less the running added. It ranks the fixes, as a share of today's waiting.
+            "run_h": x["run"],
+            "total_h": saved,
+            "gain": saved / before,
+            "later": round(saved) < 0,
+            "stopped": x["stopped"],
+            "low": cut(before, x["high"]),
+            "high": cut(before, x["low"]),
+            "draws": x["draws"],
+            "one_cut": cut(now["one"], x["one"]),
+            "many_cut": cut(now["many"], x["many"]),
+            "worse": sum(b > a for a, b in zip(now["by_window"], x["by_window"])),
+            "ceiling": id in CEILINGS,
+            "hindsight": id in CEILINGS,
+            "add": add,
+            "trade": trade(before - after, x["run"]),
+        }
+        row["words"] = change(row)
+        if id.startswith("small") and (who := self.fixes.who_pays(id)):
+            row["harm"], row["pays"] = payers(who)
+            row["big"] = who
+        return row
 
     def memory(self) -> dict | None:
         """How many one-GPU jobs could really share, or that nobody checked. None when no job asked for one GPU."""
@@ -447,6 +481,15 @@ class Diagnosis:
     def _assumed(self, totals: dict) -> list[str]:
         s, out = self.ask.settings, []
         new = sum(j.gpus * j.runtime for w in self.windows for j in w.jobs[w.warm :])
+        kinds = {k.split(" ")[0] for k in totals}
+        if not self.fixes.known and "idle" in kinds:
+            low, high = s.idle_range
+            out.append(f"Stopping idle jobs: the log does not show use, so {low:.0%} and {high:.0%} of the GPU time held by idle jobs "
+                       "are guesses. Random long jobs are cut to 2 hours until that is won back.")
+        if not self.fixes.known and "share" in kinds:
+            low, high = s.share_range
+            out.append(f"Sharing: {low:.0%} and {high:.0%} of the one-GPU jobs sharing are guesses, and so is that they run "
+                       f"{s.slower:g}x as long.")
         if "idle" in totals:
             x = totals["idle"]
             out.append(
@@ -607,6 +650,10 @@ def blocks(v: dict, name: str) -> list[tuple]:
             *([("p", f"Sharing: {fixes['memory']['words']}")] if fixes.get("memory") else []),
             ("ul", [*fixes["assumed"], *(f"{x['name']}: {x['words']}" for x in fixes["left_out"])]),
         ]
+        if fixes.get("could"):
+            out += [("h3", COULD), ("table", ["Fix", "If", "Waiting", "Running", "Submit to finish"], [
+                [r["name"], e["guess"], *totals(e, fixes["now_h"])[1:]] for r in fixes["could"] for e in r["ends"]]),
+                ("p", f"The low and high numbers are guesses too. {fixes['measure']}")]
         if fixes["caution"]:
             out.append(("p", fixes["caution"]))
         out += [("h3", "What each would take"), ("ul", [f"{x['name']}: {x['words']}" for x in fixes["effort"]])]

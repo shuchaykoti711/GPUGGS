@@ -45,7 +45,7 @@ def _capital(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _answer(rows: list[dict], lead: dict | None, big: dict | None) -> str:
+def _answer(rows: list[dict], lead: dict | None, big: dict | None, guessed: bool = False) -> str:
     """The headline: the leading fix next to what 5% more GPUs would do, then the biggest drop if that is another one."""
     free = lead or next((r for r in rows if r["id"] in DOING), None)
     bought = min((r for r in rows if r["gpus"]), key=lambda r: r["id"], default=None)
@@ -53,7 +53,7 @@ def _answer(rows: list[dict], lead: dict | None, big: dict | None) -> str:
     late = next((r for r in rows if r.get("later") and r["cut"] >= HELPS and r["cut"] > (free["cut"] if free else 0)), None)
     late = f" {late['name']}: waiting falls by {late['cut']:.0%}, but jobs finish later overall." if late else ""
     if not free or gain(free) < HELPS:
-        words = "No fix here would shorten the queue much without new GPUs."
+        words = f"No fix {'that your log can measure' if guessed else 'here'} would shorten the queue much without new GPUs."
         return words + (f" {name} would cut waiting by about {bought['cut']:.0%}." if bought and bought["cut"] >= HELPS else "") + late
     doing, few = DOING[free["id"]], f"{'at most ' if free.get('ceiling') else ''}about {free['cut']:.0%}"
     first = lead and big and big["id"] != lead["id"]
@@ -79,7 +79,8 @@ def _answer(rows: list[dict], lead: dict | None, big: dict | None) -> str:
 
 
 def cost(rows: list[dict], prices: dict | None = None) -> dict:
-    """rows are the ranked fixes. prices may hold ownership, wage, hours by fix and enough. What is left out keeps its default."""
+    """rows are the ranked fixes, and the ones that rest on a guess, which only get a price. prices may hold ownership, wage, hours by fix and enough. What is left out keeps its default."""
+    rows, guesses = [r for r in rows if not r.get("guess")], [r for r in rows if r.get("guess")]
     prices = prices or {}
     own, enough = prices.get("ownership") or OWNERSHIP, prices.get("enough")
     try:
@@ -92,7 +93,7 @@ def cost(rows: list[dict], prices: dict | None = None) -> dict:
     rate, years = own["discount_rate"], own["years"]
     gpu = ownership_cost(own["price"], own["price"] * own["resale_share"], own["yearly_cost"], rate, years)
     out = []
-    for r in rows:
+    for r in rows + guesses:
         if r["id"] not in HOURS and not r["gpus"]:
             continue                # a ceiling nobody can buy
         if r["gpus"]:
@@ -106,7 +107,7 @@ def cost(rows: list[dict], prices: dict | None = None) -> dict:
     price = {r["id"]: r["month"] for r in out}
     harm = {r["id"] for r in rows if r.get("harm")}         # shorter on average, but big jobs pay for it
     left = {r["id"]: gain(r) for r in rows}
-    helps = [r for r in out if left[r["id"]] >= HELPS]
+    helps = [r for r in out if left.get(r["id"], 0) >= HELPS]
     # Time limits are a ceiling nobody reaches, so they never lead.
     real = [r | {"month": price[r["id"]]} for r in rows if gain(r) >= HELPS and not r.get("ceiling")]
     # Nor does a fix that makes big jobs wait much longer. It is named, with who pays.
@@ -133,7 +134,7 @@ def cost(rows: list[dict], prices: dict | None = None) -> dict:
     if wage:            # the guess matters only near this
         note += f" One GPU costs as much as {gpu / wage:.0f} staff hours a month, so compare that with your own guess."
     return {
-        "answer": _answer(rows, lead, max(real, key=gain, default=None)), "enough": enough,
+        "answer": _answer(rows, lead, max(real, key=gain, default=None), bool(guesses)), "enough": enough,
         # What the list of pools and the overview say first, so they agree with this page.
         "lead": lead and {"id": lead["id"], "name": lead["name"], "words": lead["words"], "month": lead["month"],
                           "do": f"{lead['name']}. It needs no new hardware, and about ${lead['month']:,.0f} a month of staff time.",

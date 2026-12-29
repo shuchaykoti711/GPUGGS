@@ -23,6 +23,7 @@ SMALL = 20                   # percent of compute and of memory below which a jo
 GPU_GB = 80                  # memory of one GPU, assumed when neither the log nor the person says
 IDLE_DRAWS, SHARE_DRAWS = 20, 5
 GROWTH = (.05, .10)
+SHARE_RANGE, IDLE_RANGE = (.10, .75), (.01, .06)     # low and high guesses, for a log without GPU use
 LONGER = 60                  # seconds more than before that count as waiting longer
 Usage = tuple[float, float | None]      # percent of compute and of memory a job used
 
@@ -46,6 +47,9 @@ class Settings:
     patience: float = 24            # hours after which a job goes ahead of the smallest
     gpu_gb: float | None = None     # memory of one GPU. None takes it from the log, or GPU_GB
     fill: float = FILL              # part of it that two jobs may use together
+    # Low and high guesses that replace won_back and share when use is unknown. None replays only those two numbers.
+    idle_range: tuple[float, float] | None = None
+    share_range: tuple[float, float] | None = None
 
 
 def window(records: Sequence[Record], begin: float, end: float, gpus: int, usage: dict[int, Usage] | None = None,
@@ -197,6 +201,9 @@ class Fixes:
             self.left_out["idle"] = "No job with usage data ran over 2 hours at 0% use."
         elif not long:
             self.left_out["idle"] = "No job ran over 2 hours."
+        elif not self.known and self.settings.idle_range:
+            two = set(self.settings.idle_range)
+            draws |= {f"idle {x:g}": IDLE_DRAWS // len(two) for x in sorted(two) if x > 0}
         elif self.known or self.settings.won_back > 0:
             draws["idle"] = 1 if self.known else IDLE_DRAWS
         self.ones = sum(w.jobs[i].gpus == 1 for w, i in new)
@@ -207,6 +214,8 @@ class Fixes:
         elif not self.could:
             self.left_out["share"] = (f"No one-GPU job is known to use under {SMALL}% of compute and memory."
                                       if self.known else "No job asked for one GPU.")
+        elif not self.known and self.settings.share_range:
+            draws |= {f"share {x:g}": 1 if x == 1 else SHARE_DRAWS for x in self.settings.share_range if x > 0}
         elif self.settings.share > 0:
             draws["share"] = 1 if self.settings.share == 1 else SHARE_DRAWS
         draws |= {"small": 1, "small_known": 1}
@@ -235,17 +244,21 @@ class Fixes:
 
     def _run(self, fix: str, draw: int, w: Window, k: int) -> tuple[tuple[float, float], float]:
         """Hours waited, and what the fix adds: seconds of running, GPU-seconds won back, or GPUs."""
-        rng, jobs, gpus, policy, extra, stopped = Random(f"{self.seed} {fix} {draw} {k}"), w.jobs, w.gpus, self.policy, 0.0, 0
+        jobs, gpus, policy, extra, stopped = w.jobs, w.gpus, self.policy, 0.0, 0
+        kind, _, guess = fix.partition(" ")
+        settings, rng = self.settings, Random(f"{self.seed} {kind} {draw} {k}")       # the same draws for a low and a high guess
+        if guess and kind != "grow":
+            settings = replace(settings, **{"won_back" if kind == "idle" else "share": float(guess)})
         if fix in ("small", "small_known"):
             got = smallest_first(jobs, gpus, self.settings.patience * 3600, known=fix == "small_known").waits
-        elif fix == "share" and w.peaks is not None:
-            got, extra = share_checked(w, self.settings, policy, rng)
+        elif kind == "share" and w.peaks is not None:
+            got, extra = share_checked(w, settings, policy, rng)
         else:
-            if fix == "idle":
-                jobs, extra = stop_idle(w, self.settings.won_back, rng)
+            if kind == "idle":
+                jobs, extra = stop_idle(w, settings.won_back, rng)
                 stopped = sum(a is not b for a, b in zip(w.jobs, jobs))
-            elif fix == "share":
-                jobs, extra = share_gpus(w, self.settings.share, self.settings.slower, rng)
+            elif kind == "share":
+                jobs, extra = share_gpus(w, settings.share, settings.slower, rng)
                 gpus *= 2
             elif fix == "limits":
                 policy = "easy_oracle"
@@ -280,7 +293,7 @@ class Fixes:
             hurt = [self.hurt[fix, d] for d in draws]
             out[fix] = {"one": average(lambda x: x[0][0]), "many": average(lambda x: x[0][1]), "low": min(sums), "high": max(sums),
                         "draws": len(draws), "extra": average(lambda x: x[1]),
-                        "run": average(lambda x: x[1]) / 3600 if fix == "share" else 0.0,      # hours of running added
+                        "run": average(lambda x: x[1]) / 3600 if fix.startswith("share") else 0.0,      # hours of running added
                         "longer": mean(h.longer for h in hurt), "big": mean(h.big for h in hurt),
                         "most": mean(h.most for h in hurt), "stopped": mean(h.stopped for h in hurt),
                         "by_window": [mean(sum(rows[k][0]) for rows in each) for k in range(n)]}
