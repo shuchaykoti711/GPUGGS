@@ -142,5 +142,16 @@ Readings chosen where the spec left room, newest section last.
 - The model test is kept apart from the AI model comparison, and is in the backup file. Backups made before it still open.
 - The last column of What would change the answer was cut off at 1,040 px. Its cells now wrap, and on phones each row becomes a short list. The table under What limits you does the same.
 
+## Why we wait and which fix
+- **Exact time limits are not a ceiling.** They made waiting longer in 25 of 100 Helios periods, because long limits leave gaps that other jobs fill. The page says a gain is the most you could get, and shows a loss when there is one.
+- **Idle jobs without GPU use** are drawn from jobs over 2 hours and cut to 2 hours until the target share is won back. A job that would overshoot the target is skipped. It is repeated 20 times and the range is shown.
+- Counting starts at the first job end, since an export may leave out jobs that began before its first day. Before that, free GPUs cannot be trusted.
+- Jobs under 5% GPU use count as held but idle. That line is ours. The Princeton paper uses 5% for average SM use.
+- A fix has to cut waiting by 5% to lead the answer. Below that the page says no fix helps much.
+- Jobs still running when the log was made are left out and counted. Free GPUs near the end may be overstated, and the page says so.
+- The example logs were made by the same simulator, so they match the replay exactly. The page says so.
+- Jobstats is GPL. Its summary format was read from its documentation and source, and the reader is our own code.
+- The diagnosis runs beside the simulation in the same worker, one replay at a time, so a changed setting stops it at once.
+
 ## Repository
 - The README was left out at first and added before launch, at the owner's request. Details are in docs/usage.md.
