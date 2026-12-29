@@ -20,6 +20,11 @@ PARTS = ((.15, "a small part of"), (.29, "about a quarter of"), (.42, "about a t
          (.71, "about two thirds of"), (.87, "most of"))
 
 
+def gain(r: dict) -> float:
+    """Waiting saved less running added, as a share of today's waiting. Results from older builds only have the first."""
+    return r.get("gain", r["cut"])
+
+
 def _count(x: float, unit: str) -> str:
     return f"{x:g} {unit}{'' if x == 1 else 's'}"
 
@@ -27,6 +32,13 @@ def _count(x: float, unit: str) -> str:
 def _longer(big: dict) -> str:
     before, after = big["big_before"], big["big_after"]
     return f"{after / before - 1:.0%} longer" if before else "longer"
+
+
+def _runs(r: dict) -> str:
+    """What is left of the gain when a fix makes jobs run longer."""
+    if r.get("run_h", 0) < .5:
+        return ""
+    return f" Shared jobs run longer, so counting that the gain is {gain(r):.0%} of today's waiting."
 
 
 def _capital(text: str) -> str:
@@ -38,25 +50,28 @@ def _answer(rows: list[dict], lead: dict | None, big: dict | None) -> str:
     free = lead or next((r for r in rows if r["id"] in DOING), None)
     bought = min((r for r in rows if r["gpus"]), key=lambda r: r["id"], default=None)
     name = bought and bought["name"]
-    if not free or free["cut"] < HELPS:
+    late = next((r for r in rows if r.get("later") and r["cut"] >= HELPS and r["cut"] > (free["cut"] if free else 0)), None)
+    late = f" {late['name']}: waiting falls by {late['cut']:.0%}, but jobs finish later overall." if late else ""
+    if not free or gain(free) < HELPS:
         words = "No fix here would shorten the queue much without new GPUs."
-        return words + (f" {name} would cut waiting by about {bought['cut']:.0%}." if bought and bought["cut"] >= HELPS else "")
+        return words + (f" {name} would cut waiting by about {bought['cut']:.0%}." if bought and bought["cut"] >= HELPS else "") + late
     doing, few = DOING[free["id"]], f"{'at most ' if free.get('ceiling') else ''}about {free['cut']:.0%}"
     first = lead and big and big["id"] != lead["id"]
     pays = lambda r: f" But big jobs would wait {_longer(r['big'])}." if r.get("harm") else ""
     most = f"{_capital(doing)} {'gets most of the benefit' if first else 'would help most'}"
-    after = pays(free)
+    after = _runs(free) + pays(free)
     if first:
-        after = f" {big['name']} would do more, {big['words']}, for about ${big['month']:,.0f} a month.{pays(big)}"
+        after = _runs(free) + f" {big['name']} would do more, {big['words']}, for about ${big['month']:,.0f} a month.{pays(big)}"
+    after += late
     if not bought:
         return f"{most} so far, cutting waiting by {few}.{after}"
     if bought["cut"] < HELPS:
         return f"{most} here. Waiting falls by {few}. {name} would hardly change it.{after}"
-    ratio = free["cut"] / bought["cut"]
+    ratio = gain(free) / bought["cut"]
     part = next((words for top, words in PARTS if ratio < top), None)
     if part and not lead and big and big["gpus"]:
         return (f"{big['name']} would help most here. Waiting falls by about {big['cut']:.0%}. Of the fixes that need no new GPUs, "
-                f"{doing} would help most, {few} less.{pays(free)}")
+                f"{doing} would help most, {few} less.{_runs(free)}{pays(free)}{late}")
     if part:
         return (f"Of the fixes that need no new GPUs, {doing} would help most. Waiting falls by {few}, "
                 f"{part} what {name} would do.{after}")
@@ -90,17 +105,18 @@ def cost(rows: list[dict], prices: dict | None = None) -> dict:
         out.append({"id": r["id"], "name": r["name"], "cut": r["cut"], "drop": r["words"], "month": month, "covers": covers})
     price = {r["id"]: r["month"] for r in out}
     harm = {r["id"] for r in rows if r.get("harm")}         # shorter on average, but big jobs pay for it
-    helps = [r for r in out if r["cut"] >= HELPS]
+    left = {r["id"]: gain(r) for r in rows}
+    helps = [r for r in out if left[r["id"]] >= HELPS]
     # Time limits are a ceiling nobody reaches, so they never lead.
-    real = [r | {"month": price[r["id"]]} for r in rows if r["cut"] >= HELPS and not r.get("ceiling")]
+    real = [r | {"month": price[r["id"]]} for r in rows if gain(r) >= HELPS and not r.get("ceiling")]
     # Nor does a fix that makes big jobs wait much longer. It is named, with who pays.
     fair = [r for r in real if r["id"] not in harm]
-    top = leading({r["id"]: (r["cut"], r["month"]) for r in fair}, [r["id"] for r in fair if not r["gpus"]], enough)
+    top = leading({r["id"]: (gain(r), r["month"]) for r in fair}, [r["id"] for r in fair if not r["gpus"]], enough)
     best = next((r for r in fair if r["id"] == top), None)
     lead = best if best and not best["gpus"] else None
     line, step = "No change here cuts waiting by 5% or more.", "Fix nothing yet. Look at job order, priorities and user limits first."
     if helps:
-        cheap, big = min(helps, key=lambda r: (r["id"] in harm, r["month"])), max(helps, key=lambda r: r["cut"])
+        cheap, big = min(helps, key=lambda r: (r["id"] in harm, r["month"])), max(helps, key=lambda r: left[r["id"]])
         if lead:            # cheap and nearly as good beats cheaper and weak
             cheap = next(r for r in helps if r["id"] == top)
         line = (f"Cheapest fix that helps: {cheap['name']}, about ${cheap['month']:,.0f} a month for "
@@ -117,7 +133,7 @@ def cost(rows: list[dict], prices: dict | None = None) -> dict:
     if wage:            # the guess matters only near this
         note += f" One GPU costs as much as {gpu / wage:.0f} staff hours a month, so compare that with your own guess."
     return {
-        "answer": _answer(rows, lead, max(real, key=lambda r: r["cut"], default=None)), "enough": enough,
+        "answer": _answer(rows, lead, max(real, key=gain, default=None)), "enough": enough,
         # What the list of pools and the overview say first, so they agree with this page.
         "lead": lead and {"id": lead["id"], "name": lead["name"], "words": lead["words"], "month": lead["month"],
                           "do": f"{lead['name']}. It needs no new hardware, and about ${lead['month']:,.0f} a month of staff time.",

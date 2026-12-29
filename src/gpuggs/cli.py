@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import __version__
 from .bridge import Session
-from .diagnose import Diagnosis, read_ask
+from .diagnose import Diagnosis, read_ask, sooner
 from .diagnose import report as waiting_report
 from .economics import ENOUGH
 from .engine import POLICIES
@@ -128,7 +128,9 @@ def diagnose(args) -> None:
         month = {r["id"]: f"${r['month']:,.0f} a month" for r in costs["rows"]}
         wide = max(len(r["name"]) for r in fixes["rows"])
         for r in fixes["rows"]:
-            print(f"  {r['name']:{wide}} {r['words']:18} {month.get(r['id'], 'a ceiling'):>16}   worse in {r['worse']}")
+            print(f"  {r['name']:{wide}} {sooner(r['total_h']):>14}   {r['words']:18} {month.get(r['id'], 'a ceiling'):>16}   "
+                  f"worse in {r['worse']}")
+        print("  Hours are the change in total time from submit to finish, waiting plus running, over all jobs.")
         print(f"  {costs['line']}\n  {costs['note']}".rstrip())
         if trade := next((r["trade"] for r in fixes["rows"] if r["trade"]), ""):
             print(f"  Sharing: {trade}")

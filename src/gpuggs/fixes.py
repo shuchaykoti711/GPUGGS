@@ -5,8 +5,10 @@ Demand is held fixed, so the gains lean high: people may submit more once waits 
 """
 from __future__ import annotations
 
+from array import array
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from math import ceil
 from random import Random
 from statistics import mean
 
@@ -21,6 +23,7 @@ SMALL = 20                   # percent of compute and of memory below which a jo
 GPU_GB = 80                  # memory of one GPU, assumed when neither the log nor the person says
 IDLE_DRAWS, SHARE_DRAWS = 20, 5
 GROWTH = (.05, .10)
+LONGER = 60                  # seconds more than before that count as waiting longer
 Usage = tuple[float, float | None]      # percent of compute and of memory a job used
 
 
@@ -130,6 +133,21 @@ def is_big(w: Window, j: Job) -> bool:
     return j.gpus * 4 >= w.gpus
 
 
+@dataclass(slots=True)
+class Hurt:
+    """Who waits longer under one draw of a fix. Hours."""
+    longer: int = 0             # jobs that wait over a minute more than before
+    big: float = 0              # waited by jobs that need a quarter of the pool or more
+    stopped: int = 0            # idle jobs that were stopped
+    waits: array = field(default_factory=lambda: array("d"))    # until the last period is in
+    most: float = 0             # what 95 in 100 jobs waited less than
+
+
+def under(waits: Sequence[float], share: float = .95) -> float:
+    """The wait that this share of the jobs did not go over."""
+    return sorted(waits)[max(0, ceil(share * len(waits)) - 1)] if waits else 0
+
+
 def split_waits(w: Window, got: Sequence[float]) -> tuple[tuple[float, float], Payers]:
     """got is seconds, one for each job of the window."""
     out, big, longest = [0.0, 0.0], 0.0, 0.0
@@ -159,6 +177,8 @@ class Fixes:
         self.left_out: dict[str, str] = {}
         self.got: dict[tuple[str, int, int], tuple[tuple[float, float], float]] = {}
         self.payers: dict[tuple[str, int], Payers] = {}     # (fix, period), for the fixes that change the order
+        self.hurt: dict[tuple[str, int], Hurt] = {}         # (fix, draw), over all periods
+        self.before: dict[int, array] = {}                  # period -> waits now, in seconds
         self.tasks = self._plan()
 
     def _plan(self) -> list[tuple[str, int, int]]:
@@ -198,29 +218,44 @@ class Fixes:
             self.got[fix, draw, k] = self._run(fix, draw, self.windows[k], k)
             yield n, len(self.tasks)
 
+    def _count(self, fix: str, draw: int, w: Window, k: int, got: Sequence[float], stopped: int = 0) -> tuple[float, float]:
+        """Note who waits longer. Returns hours waited by one-GPU jobs and by the rest."""
+        new, h = got[w.warm:], self.hurt.setdefault((fix, draw), Hurt())
+        if fix == "now":
+            self.before[k] = array("d", new)
+        both, pay = split_waits(w, got)
+        h.longer += sum(b > a + LONGER for a, b in zip(self.before.get(k, new), new))
+        h.big += pay.big
+        h.stopped += stopped
+        h.waits.extend(x / 3600 for x in new)
+        if k == len(self.windows) - 1:
+            h.most, h.waits = under(h.waits), array("d")
+        self.payers[fix, k] = pay
+        return both
+
     def _run(self, fix: str, draw: int, w: Window, k: int) -> tuple[tuple[float, float], float]:
-        if fix in ("now", "small", "small_known"):
-            got = (simulate(w.jobs, w.gpus, self.policy) if fix == "now" else
-                   smallest_first(w.jobs, w.gpus, self.settings.patience * 3600, known=fix == "small_known"))
-            both, self.payers[fix, k] = split_waits(w, got.waits)
-            return both, 0.0
-        rng, jobs, gpus, policy, extra = Random(f"{self.seed} {fix} {draw} {k}"), w.jobs, w.gpus, self.policy, 0.0
-        if fix == "share" and w.peaks is not None:
+        """Hours waited, and what the fix adds: seconds of running, GPU-seconds won back, or GPUs."""
+        rng, jobs, gpus, policy, extra, stopped = Random(f"{self.seed} {fix} {draw} {k}"), w.jobs, w.gpus, self.policy, 0.0, 0
+        if fix in ("small", "small_known"):
+            got = smallest_first(jobs, gpus, self.settings.patience * 3600, known=fix == "small_known").waits
+        elif fix == "share" and w.peaks is not None:
             got, extra = share_checked(w, self.settings, policy, rng)
-            return split_waits(w, got)[0], extra
-        if fix == "idle":
-            jobs, extra = stop_idle(w, self.settings.won_back, rng)
-        elif fix == "share":
-            jobs, extra = share_gpus(w, self.settings.share, self.settings.slower, rng)
-            gpus *= 2
-        elif fix == "limits":
-            policy = "easy_oracle"
-        elif fix == "backfill":
-            policy = "easy"
-        elif fix.startswith("grow"):
-            extra = growth(gpus, GROWTH[int(fix[-1])])
-            gpus += extra
-        return waits(w, jobs, gpus, policy), extra
+        else:
+            if fix == "idle":
+                jobs, extra = stop_idle(w, self.settings.won_back, rng)
+                stopped = sum(a is not b for a, b in zip(w.jobs, jobs))
+            elif fix == "share":
+                jobs, extra = share_gpus(w, self.settings.share, self.settings.slower, rng)
+                gpus *= 2
+            elif fix == "limits":
+                policy = "easy_oracle"
+            elif fix == "backfill":
+                policy = "easy"
+            elif fix.startswith("grow"):
+                extra = growth(gpus, GROWTH[int(fix[-1])])
+                gpus += extra
+            got = simulate(jobs, gpus, policy).waits
+        return self._count(fix, draw, w, k, got, stopped), extra
 
     def who_pays(self, fix: str) -> dict | None:
         """Waiting of big jobs, and the longest wait, before and after. None until every period is done."""
@@ -242,7 +277,11 @@ class Fixes:
             each = [[self.got[fix, d, k] for k in range(n)] for d in draws]
             sums = [sum(sum(x[0]) for x in rows) for rows in each]
             average = lambda part: mean(sum(part(x) for x in rows) for rows in each)
+            hurt = [self.hurt[fix, d] for d in draws]
             out[fix] = {"one": average(lambda x: x[0][0]), "many": average(lambda x: x[0][1]), "low": min(sums), "high": max(sums),
                         "draws": len(draws), "extra": average(lambda x: x[1]),
+                        "run": average(lambda x: x[1]) / 3600 if fix == "share" else 0.0,      # hours of running added
+                        "longer": mean(h.longer for h in hurt), "big": mean(h.big for h in hurt),
+                        "most": mean(h.most for h in hurt), "stopped": mean(h.stopped for h in hurt),
                         "by_window": [mean(sum(rows[k][0]) for rows in each) for k in range(n)]}
         return out

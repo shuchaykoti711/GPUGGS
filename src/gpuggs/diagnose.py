@@ -152,6 +152,21 @@ def payers(x: dict) -> tuple[bool, str]:
     return harm, f"Big jobs, which need a quarter of the pool or more, {words}. {longest}"
 
 
+def trade(saved: float, run: float) -> str:
+    """Waiting against running, for a fix that makes jobs run longer. Both in hours."""
+    if run < .5:
+        return ""
+    words = f"{'Saves' if saved >= 0 else 'Adds'} {abs(saved):,.0f} h of waiting and adds {run:,.0f} h of running."
+    if saved < run:
+        return words + (" Waiting falls, but jobs finish later overall." if saved >= .5 else " Jobs finish later overall.")
+    return words + f" Jobs finish {saved - run:,.0f} h sooner in all."
+
+
+def sooner(x: float) -> str:
+    """Hours sooner or later from submit to finish, over all jobs."""
+    return "no change" if round(x) == 0 else f"{abs(x):,.0f} h {'sooner' if x > 0 else 'later'}"
+
+
 def hours(x: float) -> str:
     return f"{x * 60:.0f} min" if x < 1 else f"{x:,.1f} h"
 
@@ -370,6 +385,11 @@ class Diagnosis:
                     "gpus": grow,
                     "waited_h": after,
                     "cut": cut(before, after),
+                    # Waiting saved less the running added. It ranks the fixes, as a share of today's waiting.
+                    "run_h": x["run"],
+                    "total_h": before - after - x["run"],
+                    "gain": (before - after - x["run"]) / before,
+                    "stopped": x["stopped"],
                     "low": cut(before, x["high"]),
                     "high": cut(before, x["low"]),
                     "draws": x["draws"],
@@ -379,8 +399,8 @@ class Diagnosis:
                     "ceiling": key in CEILINGS,
                     "hindsight": key in CEILINGS,
                     "add": (growth(self.ask.gpus, share) if many else more) if grow else 0,
-                    "trade": f"Saves {before - after:,.0f} h of waiting and adds {x['extra'] / 3600:,.0f} h of running."
-                    if key == "share" and before > after else "",
+                    "trade": trade(before - after, x["run"]),
+                    "later": round(before - after - x["run"]) < 0,
                 }
             )
         for r in rows:
@@ -388,7 +408,7 @@ class Diagnosis:
             if r["id"].startswith("small") and (who := self.fixes.who_pays(r["id"])):
                 r["harm"], r["pays"] = payers(who)
                 r["big"] = who
-        rows.sort(key=lambda r: -r["cut"])
+        rows.sort(key=lambda r: -r["gain"])
         costs = cost(rows)
         return {
             "answer": costs["answer"],
@@ -500,6 +520,17 @@ class Diagnosis:
         return rounded(view)
 
 
+TOTAL = ("Change in total time from submit to finish, waiting plus running, over all jobs. A stopped idle job's own shorter run is "
+         "not counted as a gain.")
+
+
+def totals(r: dict, now: float) -> list[str]:
+    """One fix: hours of waiting, of running, and of both."""
+    more = lambda x: "no change" if round(x) == 0 else f"{abs(x):,.0f} h {'more' if x > 0 else 'less'}"
+    stopped = f", {r['stopped']:,.0f} jobs stopped" if round(r["stopped"]) else ""
+    return [r["name"], more(r["waited_h"] - now), more(r["run_h"]) + stopped, sooner(r["total_h"])]
+
+
 def blocks(v: dict, name: str) -> list[tuple]:
     """The report, in the same blocks as the other one."""
     why, fixes, match = v["why"], v["fixes"], v["match"]
@@ -548,7 +579,9 @@ def blocks(v: dict, name: str) -> list[tuple]:
         costs = fixes.get("costs")
         spread = lambda r: f"{signed(r['low'])} to {signed(r['high'])}" if r["draws"] > 1 else ""
         out += [
-            ("bars", [(r["name"], r["cut"], r["words"]) for r in fixes["rows"]]),
+            ("p", TOTAL),
+            ("bars", [(r["name"], r["total_h"], sooner(r["total_h"])) for r in fixes["rows"]]),
+            ("table", ["Fix", "Waiting", "Running", "Submit to finish"], [totals(r, fixes["now_h"]) for r in fixes["rows"]]),
             (
                 "table",
                 ["Fix", "Waiting", "Range", "One-GPU jobs", "Multi-GPU jobs", "Made worse"],
