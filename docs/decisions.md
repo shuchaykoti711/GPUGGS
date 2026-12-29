@@ -153,5 +153,11 @@ Readings chosen where the spec left room, newest section last.
 - Jobstats is GPL. Its summary format was read from its documentation and source, and the reader is our own code.
 - The diagnosis runs beside the simulation in the same worker, one replay at a time, so a changed setting stops it at once.
 
+## Launch
+- **New queue rules** are a number for each job, in `RANKS`. The shortest-first rule already worked that way, so it became the first entry and its results did not change.
+- **CSV is one long table** of where, measure and value. Every page has different results, and one shape reads the same everywhere.
+- **Startup lab** has made-up numbers. Renting beats free backfill there by about 6% at $5 an hour, so the page shows fixing, renting and buying side by side and not only the winner.
+- With `start` and `end` but no run time, a job without an end counts as still running. Its size is unknown, so it counts as an average job when deciding if too much of the log is missing.
+
 ## Repository
 - The README was left out at first and added before launch, at the owner's request. Details are in docs/usage.md.

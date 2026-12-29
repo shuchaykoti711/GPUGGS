@@ -67,7 +67,7 @@ For each scenario and option, across replicates: mean wait, mean turnaround, cas
 **Check against reference/demand_map.csv.** Same lab: 8 GPUs, exact load 0.70, median runtime 1.187 h, sigma 1.8, cap 168 h, default GPU mix, policy easy_oracle, ownership $882.27, cloud $2.73, optimize 1.2x on all jobs for $256.52. Expect the same best option at v = 1 for every scenario from -20% to +25%, and mean waits within about 20% in stable rows. Random streams differ, so exact matches are not expected. Expected order at v = 1: optimize, optimize, rent after 4 h, for -20%, same, +25%. The last is close to other options.
 
 ## 5. Import
-**CSV columns:** job_id, submit, start, runtime_s, gpus, user, estimate_s, state, gpu_util, gpu_mem (average percent). Required: submit, runtime_s, gpus. Times are ISO 8601 or Unix seconds.
+**CSV columns:** job_id, submit, start, end, runtime_s, gpus, user, estimate_s, state, gpu_util, gpu_mem (average percent). Required: submit, gpus, and runtime_s or both start and end. Times are ISO 8601 or Unix seconds.
 
 **Slurm,** pipe-separated with header:
 ```text
@@ -100,9 +100,9 @@ Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the 
 
 The app is a workspace of saved GPU pools. A sidebar lists them on every page (phones use the list on the opening page). Interface text is short. The page is in the address, so Back and reload work.
 
-**Pools (opening page).** Every pool with its best option, monthly gain and date, then recent results, and the data section with backup and restore. It offers Which model should you run first, then GPU Planning and AI Model Economics side by side. Until the person adds a pool of their own it also shows the pug, the headline, one GPU example and two model examples, what to do in three steps, and a short How it works with its sources that links to the full method.
+**Pools (opening page).** Every pool with its best option, monthly gain and date, then recent results, and the data section with backup and restore. It has three entries: a shared cluster (load a log), a startup (a few numbers, no log) and models at home (Which model should you run). The two model tools are under More tools. Until the person adds a pool of their own it also shows the pug, the headline, one main button that opens the finished Blocked line report, what to do in three steps, and a short How it works with its sources that links to the full method.
 
-**New pool.** An ordinary form: name, GPUs, jobs (described, or a log file), value of an hour. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load. It also says what the tool fits and does not fit.
+**New pool.** An ordinary form: name, GPUs, jobs (described with people, how busy and a typical length, or a log file), how jobs start, value of an hour. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load. It also says what the tool fits and does not fit.
 
 **One pool.** Editable name, Duplicate, Delete (two steps), and inputs in a panel on the right (a drawer on small screens). Tabs: Why we wait and Which fix (section 12, only for logs with start times, and first), Overview (1, 2 and what would change it), Watch, Compare (3 and 4), History, Accuracy (5 and limits) and Report.
 
@@ -110,7 +110,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 
 **Watch.** One simulated week played back, the current pool beside one option with the same jobs. Each block is a GPU. It shows who is waiting and the hours spent waiting so far. Play, pause, speed and a slider. The jobs and starts come from the engine (`src/gpuggs/replay.py`).
 
-**Examples.** Eight made-up pools with a plain story, Traffic jam first, reachable from the opening page and the new pool form. They open on Watch with finished results. Two come with a made-up job log and open on Why we wait: one where waiting is mostly not a shortage, one where it is. A made-up job log can be loaded to try the import.
+**Examples.** Nine made-up pools with a plain story, Traffic jam first, reachable from the opening page and the new pool form. They open on Watch with finished results. Two come with a made-up job log and open on Why we wait: one where waiting is mostly not a shortage, one where it is. A made-up job log can be loaded to try the import.
 
 **History.** Each finished result with the inputs that changed, a note, and a button to go back to those inputs. Trying several values of an hour in a row makes one entry.
 
@@ -135,7 +135,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 **Look.** A calm, precise technical tool. Dark only, tabular numbers, one accent color plus a colorblind-safe palette for the options, the same option color everywhere. Text labels as well as color. Keyboard usable. Sofia Sans for text and its extra condensed cut for headings, served with the app. Neutral dark surfaces, and an accent taken from the pug's fur. The pug is in the logo and on the opening page. No gradients, shadows, cards, pills, icons in boxes or decorative animation. Works at 375 px wide without sideways page scrolling.
 
 ## 8. Report and CLI
-**Report:** self-contained HTML and Markdown from the same Python function. Purpose, answer line, inputs with price dates, reliability grade, results table for each scenario, safest option, what would change the answer, limits, and version, seed and input hash. Escape all imported text.
+**Files:** every result as CSV or JSON, with version, seed and settings (`export.py`). **Report:** self-contained HTML and Markdown from the same Python function. Purpose, answer line, inputs with price dates, reliability grade, results table for each scenario, safest option, what would change the answer, limits, and version, seed and input hash. Escape all imported text.
 
 ```text
 gpuggs check jobs.csv --gpus 8          quality report and grade
@@ -166,7 +166,7 @@ A third mode, approved on 28 December 2026: which of 2 to 4 models to run on a b
 
 **Warnings.** Fewer than 20 prompts, different prompts, an AI judge. A line always says the test prompts must look like the real tasks.
 
-**Page.** `#pick`, first on the opening page. Opens on the 3,000 task example, which is made up and says so. The other two worked cases are one click away. Saved numbers are never replaced without a yes. Copy link and Save image. Links hold names and numbers, never prompts or answers. No benchmark runner.
+**Page.** `#pick`, under More tools and from the entry for people who run models at home. Opens on the 3,000 task example, which is made up and says so. The other two worked cases are one click away. Saved numbers are never replaced without a yes. Copy link and Save image. Links hold names and numbers, never prompts or answers. No benchmark runner.
 
 ## 12. Why are we waiting, and which fix would help most
 Approved on 28 December 2026. Code in `waiting.py`, `fixes.py`, `jobstats.py` and `diagnose.py`, formulas in [math.md](math.md). For any log with start times.
