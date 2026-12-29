@@ -124,7 +124,7 @@ def read_summary(text: str) -> dict:
         notes.append(f"Only {queries} tasks were run, so the success rate gets a 90% range.")
     row = {"name": model, "machine": "", "success": _digits(success), "cost": cost, "energy_kj": energy,
            "seconds": _digits(seconds / queries) if alone and seconds else None, "tested": queries}
-    return {"row": row, "dataset": dataset, "queries": queries, "notes": notes}
+    return {"row": row, "dataset": dataset, "queries": queries, "resolved": resolved, "notes": notes}
 
 
 def read_summaries(files: list[dict]) -> dict:
