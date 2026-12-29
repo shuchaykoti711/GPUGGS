@@ -57,3 +57,23 @@ The same as above, on the same 100 windows: total waiting, the median change per
 - Big jobs pay for this, so their waiting is always shown next to the average.
 - People could split jobs or ask for less time to move up.
 - Every window starts from the recorded state, with jobs already in line.
+
+# Simpler run time guesses
+
+Added on 29 December 2026, before this part was run here.
+
+**Exploratory.** An earlier try on the same windows gave 12 to 16% less waiting. Its exact rules were not written down, so these are mine, and the range is only a rough check.
+
+## Question
+Smallest jobs first needs a guess of each run time. Does another simple guess change how much it helps?
+
+## Guesses
+All use only jobs that had finished before the new one was submitted, and one day when there are none.
+
+- **Longest of the last 5**, from jobs with the same number of GPUs when there are any. This is what the app uses.
+- **Longest of the last 5, any number of GPUs.**
+- **Median of the last 5**, same number of GPUs first.
+- **Average of the last 2**, same number of GPUs first.
+- **Average of the last 2, any number of GPUs.**
+
+Each is used for the order and for the backfill, with the 24 hour limit, on the same 100 windows. The comparison is today's order with the app's guess, as above. Measures are the same as for smallest jobs first.
