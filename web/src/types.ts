@@ -6,7 +6,7 @@ export type OptionInput =
   | { kind: 'reschedule' }
   | { kind: 'buy'; add_gpus: number }
   | { kind: 'rent'; max_wait_h: number }
-  | { kind: 'optimize'; speedup: number; share: number; hours: number; wage: number }
+  | { kind: 'optimize'; speedup: number; share: number; hours: number; wage: number; other_cost?: number; measured?: [number, number][] | null }
 
 export type Workload =
   | {
@@ -22,9 +22,11 @@ export interface Scenario {
   seed: number
   replicates: number
   workload: Workload
-  pool: { gpus: number; policy: string }
+  pool: { gpus: number; policy: string; cutoff?: number | null }
   ownership: { price: number; resale_share: number; yearly_cost: number; discount_rate: number; years: number }
-  cloud: { price_per_gpu_hour: number; fee_per_job: number; provision_min: number }
+  cloud: { price_per_gpu_hour: number; fee_per_job: number; provision_min: number; max_gpus?: number | null; speed?: number | null }
+  /** Low and high prices to try, around the ones above. */
+  price_range?: { gpu?: [number, number] | null; cloud?: [number, number] | null } | null
   prices_as_of: string
   prices_are_example: boolean
   options: OptionInput[]
@@ -46,7 +48,7 @@ export interface Row {
 }
 
 export interface Cell { v: number; best: string | null; runner_up: string | null; margin: number | null }
-/** normal: below 95% busy. tight: up to 100%. over: 100% or more. overloaded covers the last two. */
+/** normal: below the cutoff. tight: up to 100% busy. over: 100% or more. overloaded covers the last two. */
 export type Level = 'normal' | 'tight' | 'over'
 export interface DemandView { name: string; multiplier: number; overloaded: boolean; level: Level; options: Row[]; cells: Cell[] }
 export interface Marginal { gpu: number; load: number; carries: boolean; net_by_v: number[] | null }
@@ -67,14 +69,21 @@ export type LogInfo =
   | { error: string }
   | { error: null; format: string; rows_read: number; partitions: { name: string; jobs: number; gpu_hours: number; peak_gpus: number | null }[] }
 
+/** A price at which another option becomes best. */
+export interface Turn { at: number; id: string }
 export interface View {
-  options: { id: string; kind: OptionInput['kind'] }[]
+  options: { id: string; kind: OptionInput['kind']; measured?: { speedup: number; runs: number; low: number; high: number } }[]
+  /** GPUs this busy or more are never recommended. Missing in results saved by older builds, which used 95%. */
+  cutoff?: number
   v_grid: number[]; v: number; replicates: number; replicates_planned: number; settled: boolean; gpu_month: number
   scenarios: DemandView[]
   safest: { v: number; id: string | null; max_regret: number | null; regrets: Record<string, number> }[]
   answer: string[]; changes: string[][]
   /** The best option for each demand if one price were different. Missing in results saved by older builds. */
-  prices?: { what: string; price: string; now: boolean; best: (string | null)[] }[][]
+  prices?: { what: string; case?: string | null; price: string; now: boolean; best: (string | null)[] }[][]
+  break_even?: { demand: string; best: string | null; gpu: Record<'below' | 'above', Turn | null>; cloud: Record<'below' | 'above', Turn | null> }[][]
+  /** Between which demand levels the best option changes. */
+  turns?: string[][]
   /** What the best option today takes for granted, when it is faster code. */
   speedup: ({ if: string; without: string } | null)[]
   marginal: Record<string, Marginal[]>

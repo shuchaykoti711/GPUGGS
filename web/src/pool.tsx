@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { assignColors, complete, demandTitle, download, gridIndex, hours, money, rate, readScenario, short, when } from './format'
+import { assignColors, complete, cutoffOf, demandTitle, exact, download, gridIndex, hours, money, rate, readScenario, short, when } from './format'
 import { WorkloadSource } from './importer'
 import { Inputs } from './inputs'
-import { headline, type Pool, type Pools, type Run } from './pools'
-import { BacktestView, DecisionMap, MarginalView, Outcomes } from './results'
+import { baseOf, headline, type Pool, type Pools, type Run } from './pools'
+import { BacktestView, BreakEven, DecisionMap, MarginalView, Outcomes } from './results'
 import type { Scenario, View } from './types'
 import { EXAMPLE, type Engine } from './useEngine'
 import { Verdict } from './verdict'
@@ -91,7 +91,7 @@ export function PoolPage({ pool, story, tab, store, engine, session, demand, set
           <div className="bar"><h2>Inputs</h2><button className="done" onClick={() => setInputs(false)}>Done</button></div>
           {status === 'loading' && <p className="note" role="status">The engine is loading. Inputs unlock in a few seconds.</p>}
           <fieldset disabled={waiting} className="plain">
-            <Inputs scenario={scenario} change={change} workload={
+            <Inputs scenario={scenario} base={baseOf(pool)} measured={view && !engine.stale ? view.options.map((o) => o.measured) : []} change={change} workload={
               <WorkloadSource key={scenario.workload.kind} scenario={scenario} change={change} engine={engine} synthetic={synthetic.current}
                 chooseLog={(f) => { setExplore(false); session.chooseLog(f) }} stored={pool.logName} reuseLog={session.reuseLog} />} />
             <div className="row files">
@@ -162,7 +162,7 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
           <DecisionMap view={view} k={k} demand={s.name} colors={colors} onSelect={(d, v) => { setDemand(d); if (v !== scenario.v) change({ ...scenario, v }) }} />
           <p className="picked">
             <b>Selected: {demandTitle(s.name)} at {rate(view.v_grid[k])} an hour.</b>{' '}
-            {!best ? 'No listed option stays below 95% busy.'
+            {!best ? `No listed option stays below ${exact(cutoffOf(view))} busy.`
               : s.overloaded ? `${best.id} costs least. ${s.level === 'over' ? 'Demand exceeds what the current pool can do.' : 'The current pool has little headroom.'}`
                 : best.kind === 'keep' ? 'Nothing beats keeping the current pool.'
                   : `${best.id} is best, worth about ${money(best.by_v[k].net!)} a month more than changing nothing.`}{' '}
@@ -179,14 +179,15 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
               <table className="data">
                 <thead><tr><th scope="col">Price</th>{view.scenarios.map((x) => <th scope="col" key={x.name}>{x.multiplier === 1 ? 'Today' : x.name}</th>)}</tr></thead>
                 <tbody>{view.prices[k].map((x) => (
-                  <tr key={x.what + x.price}>
-                    <th scope="row">{x.what} {x.price}{x.now && <small className="never">Now</small>}</th>
+                  <tr key={x.what + (x.case ?? '') + x.price}>
+                    <th scope="row">{x.what} {x.price}{(x.now || x.case) && <small className="never">{x.now ? 'Now' : x.case}</small>}</th>
                     {x.best.map((b, i) => <td key={i}>{b === view.scenarios[i].cells[k].best ? name(b) : <b>{name(b)}</b>}</td>)}
                   </tr>
                 ))}</tbody>
               </table>
             </div>
           </section>}
+          <BreakEven view={view} k={k} name={name} />
         </>}
       </>}
       {tab === 'watch' && <Watch engine={engine} view={view} best={today?.cells[k].best ?? null} />}

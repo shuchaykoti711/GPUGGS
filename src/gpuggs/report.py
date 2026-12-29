@@ -7,7 +7,7 @@ from html import escape
 from . import __version__
 from .economics import MARGIN, busy, percent
 from .scenario import DEFAULT, SOURCES, Scenario, default_price
-from .study import demand_words, tight
+from .study import demand_words
 
 PURPOSE = "When buying, renting, rescheduling or optimizing GPUs becomes worthwhile, by future demand."
 STYLE = """:root{color-scheme:dark}
@@ -68,7 +68,7 @@ def too_busy(row: dict, margin: float) -> str:
     """Why an option is not recommended."""
     if row["level"] == "over":
         return "Demand exceeds capacity, the queue keeps growing"
-    if margin < MARGIN:
+    if row["load"] < MARGIN:
         return f"Past the {percent(margin)} cutoff"
     return "Little headroom" if row["kind"] == "rent" else "Very long waits, little headroom"
 
@@ -125,7 +125,7 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
             why = (f"The current pool is asked for {busy(load, s.margin)} of its GPU-hours. "
                    "Demand exceeds capacity, so the queue keeps growing."
                    if d["level"] == "over" else
-                   f"The current pool would be {busy(load, s.margin)} busy. It {tight(s.margin)}.")
+                   f"The current pool would be {busy(load, s.margin)} busy. It has very long waits and little headroom.")
             out.append(("p", why
                         + (" Options are ranked by total cost: cash plus the value of all turnaround hours." if dollars else "")))
         out.append(_table(d, k, dollars, s.margin))

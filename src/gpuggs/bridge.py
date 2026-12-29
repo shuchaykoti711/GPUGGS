@@ -171,7 +171,8 @@ def limits(scenario: Scenario) -> list[str]:
     out = ["One pool of identical GPUs. No priorities, node placement, preemption or GPU sharing.",
            cloud_words(scenario),
            f"Options that leave the GPUs {percent(scenario.margin)} busy or more are not recommended. "
-           "That cutoff is a chosen safety margin" + (f", and you moved it from {percent(MARGIN)}." if scenario.margin != MARGIN else "."),
+           "That cutoff is a chosen safety margin"
+           + (f", and you moved it from {percent(MARGIN)}." if scenario.margin != MARGIN else "."),
            "G-PUGGs compares options under demand you choose. It does not predict demand or the return on a purchase."]
     if scenario.imported:
         out.append("Added demand repeats recorded jobs within 12 hours of the original. That makes busy periods busier than "

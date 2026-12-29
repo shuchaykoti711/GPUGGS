@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
-from math import ceil
+from math import ceil, floor
 from random import Random
 from typing import NamedTuple
 
@@ -350,7 +350,7 @@ class Study:
         for d in s.demand:
             keep = self._stored(("keep",), d.multiplier)[:ready]
             now = self._load(("keep",), d.multiplier, keep)
-            overloaded = not carries(now, s.margin)
+            overloaded = not carries(now)      # waits stop being steady near 100%, whatever cutoff the person sets
             rows = []
             for option in s.options:
                 response, capped = self._known_response(option.physics, d.multiplier)
@@ -364,7 +364,7 @@ class Study:
                 second = best_by_net_benefit(rest, s.margin) if best else None
                 cells.append({"v": v, "best": best, "runner_up": second,
                               "margin": value[best][0] - value[second][0] if second else None})
-            scenarios.append({"name": d.name, "multiplier": d.multiplier, "overloaded": overloaded, "level": level(now, s.margin),
+            scenarios.append({"name": d.name, "multiplier": d.multiplier, "overloaded": overloaded, "level": level(now),
                               "options": rows, "cells": cells})
         each = range(len(s.v_grid))
         return {"options": [{"id": i, "kind": o.kind, **_measured(o)} for i, o in zip(ids, s.options)],
@@ -464,11 +464,6 @@ def sentence(opening: str, rest: str) -> str:
     return opening + rest if opening else rest[0].upper() + rest[1:]
 
 
-def tight(margin: float) -> str:
-    """What a pool from the cutoff up to 100% busy is like."""
-    return "has very long waits and little headroom" if margin >= MARGIN else f"is past your {percent(margin)} cutoff"
-
-
 def answer_line(scenarios: list[dict], k: int, margin: float = MARGIN) -> str:
     """The headline for one value of an hour: today's best option, then each change as demand grows."""
     kinds = {r["id"]: r["kind"] for s in scenarios for r in s["options"]}
@@ -477,12 +472,15 @@ def answer_line(scenarios: list[dict], k: int, margin: float = MARGIN) -> str:
     for i, s in enumerate(scenarios[start:]):
         best, where = s["cells"][k]["best"], demand_words(s["name"], s["multiplier"])
         opening = f"At {where}, "
-        if s["level"] != said:
-            said = s["level"]
+        now = "strict" if s["level"] == "normal" and not s["options"][0]["carries"] else s["level"]
+        if now != said:
+            said = now
             subject = where if where.endswith("demand") else f"demand at {where}"
-            out.append(sentence("", f"{subject} exceeds capacity, so the queue keeps growing.") if said == "over" else
-                       f"{opening}the current pool {tight(margin)}.")
-            opening = ""
+            if said != "normal":
+                out.append(sentence("", f"{subject} exceeds capacity, so the queue keeps growing.") if said == "over" else
+                           f"{opening}the current pool has very long waits and little headroom." if said == "tight" else
+                           f"{opening}the current pool is past your {percent(margin)} cutoff.")
+                opening = ""
         if best == last:
             continue
         last = best
@@ -505,7 +503,7 @@ def _measured(option: Option) -> dict:
     """The speedup worked out from measured runs, with the least and most any one of them gained."""
     if not option.measured:
         return {}
-    each = [before / after for before, after in option.measured]
+    each = [floor(before / after * 100 + 1e-9) / 100 for before, after in option.measured]
     return {"measured": {"speedup": option.speedup, "runs": len(each), "low": min(each), "high": max(each)}}
 
 
@@ -530,8 +528,10 @@ def speedup_note(options: Sequence[Option], scenarios: list[dict], k: int, margi
     premise = f"Only if {work} makes {jobs} {best.speedup:g}x faster."
     if best.measured:
         m = _measured(best)["measured"]
-        premise = (f"Only if {jobs} gain{'s' if best.share == 1 else ''} what the {m['runs']} you measured did: "
-                   f"{best.speedup:g}x in total, {m['low']:.2f}x to {m['high']:.2f}x each. It takes {work}.")
+        one = m["runs"] == 1
+        spread = "" if one else f" in total, {m['low']:.2f}x to {m['high']:.2f}x each"
+        premise = (f"Only if {jobs} gain{'s' if best.share == 1 else ''} what the {'one' if one else m['runs']} you measured did: "
+                   f"{best.speedup:g}x{spread}. It takes {work}.")
     return {"if": premise,
             "without": f"Without a speedup, {words}."}
 

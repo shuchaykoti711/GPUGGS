@@ -305,7 +305,10 @@ def test_the_cutoff_decides_what_can_be_recommended_without_simulating(ran):
         best = {r["id"]: r for r in d["options"]}.get(d["cells"][0]["best"])
         assert best is None or best["load"] < .6
     today = strict.price()
-    assert today["scenarios"][1]["overloaded"] and "is past your 60% cutoff" in today["answer"][0]
+    d = today["scenarios"][1]
+    assert "the current pool is past your 60% cutoff" in today["answer"][0]
+    # A strict cutoff rules options out. It does not make a steady pool unsteady, so net benefit still shows.
+    assert not d["overloaded"] and d["level"] == "normal" and d["options"][1]["by_v"][0]["net"] is not None
     assert "95%" not in " ".join(today["answer"]) and today["cutoff"] == .6
 
 

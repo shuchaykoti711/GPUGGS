@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import shipped from '../examples.json'
 import * as db from './db'
-import { complete, gridIndex, hours, money, move, rate } from './format'
+import { complete, CUTOFF, cutoffOf, exact, gridIndex, hours, money, move, rate } from './format'
 import type { Scenario, View } from './types'
 import { exampleUrl } from './examples'
 import { ENGINE, EXAMPLE, EXAMPLE_VIEW } from './useEngine'
@@ -9,9 +10,9 @@ import { ENGINE, EXAMPLE, EXAMPLE_VIEW } from './useEngine'
 export interface Summary {
   advice: View['advice']; overloaded: boolean; move: string | null
   net: number | null; cash: number | null; wait: number | null; waitNow: number | null
-  assumes?: string | null
+  assumes?: string | null; cutoff?: number
 }
-export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null }
+export interface Pool { id: string; scenario: Scenario; created: number; updated: number; summary: Summary | null; logName: string | null; /** The example a copy was made from. */ base?: string }
 export interface Run { id: string; pool: string; at: number; scenario: Scenario; summary: Summary; changes: string[]; note: string; logName: string | null }
 /** Finished simulations of a pool, and the inputs and engine they came from. */
 export interface Saved { id: string; view: View; results: string | null; scenario: Scenario; engine: string }
@@ -26,17 +27,17 @@ export function summarize(view: View, v: number): Summary {
     advice: view.advice, overloaded: today.overloaded, move: best ? move(best) : null,
     net: best && !today.overloaded ? best.by_v[k].net : null, cash: best?.cash ?? null,
     wait: best?.wait_h ?? null, waitNow: today.overloaded ? null : now.wait_h,
-    assumes: view.speedup?.[k]?.if ?? null,
+    assumes: view.speedup?.[k]?.if ?? null, cutoff: cutoffOf(view),
   }
 }
 
 /** The result in a few words, or why there is none. */
-export const headline = (s: Summary | null) => (!s ? 'Not run yet' : s.advice !== 'full' ? 'No advice, see Accuracy' : s.move ?? 'No option stays below 95% busy')
+export const headline = (s: Summary | null) => (!s ? 'Not run yet' : s.advice !== 'full' ? 'No advice, see Accuracy' : s.move ?? `No option stays below ${exact(s.cutoff ?? CUTOFF)} busy`)
 
 const HOUR_LINE = 'Value of an hour'
 const describe = (o: Scenario['options'][number]) =>
   o.kind === 'buy' ? `buy ${o.add_gpus}` : o.kind === 'rent' ? `rent after ${o.max_wait_h} h`
-    : o.kind === 'optimize' ? `code ${o.speedup}x on ${Math.round(o.share * 100)}% of jobs, ${o.hours} h at ${rate(o.wage)}` : o.kind === 'reschedule' ? 'backfill' : 'keep'
+    : o.kind === 'optimize' ? `code ${o.measured?.length ? `from ${o.measured.length} measured job${o.measured.length > 1 ? 's' : ''},` : `${o.speedup}x`} on ${Math.round(o.share * 100)}% of jobs, ${o.hours} h at ${rate(o.wage)}${o.other_cost ? ` plus ${money(o.other_cost)}` : ''}` : o.kind === 'reschedule' ? 'backfill' : 'keep'
 
 /** Every input that differs, in words. */
 export function changes(a: Scenario, b: Scenario): string[] {
@@ -48,6 +49,7 @@ export function changes(a: Scenario, b: Scenario): string[] {
   const p = a.workload, q = b.workload
   add('GPUs', a.pool.gpus, b.pool.gpus)
   add('Scheduler', a.pool.policy, b.pool.policy)
+  add('Safety cutoff', a.pool.cutoff ?? CUTOFF, b.pool.cutoff ?? CUTOFF, exact)
   if (p.kind !== q.kind) out.push(q.kind === 'import' ? 'Jobs now come from a log' : 'Jobs now come from a description')
   if (p.kind === 'synthetic' && q.kind === 'synthetic') {
     add('Busy', p.load, q.load, share)
@@ -66,6 +68,11 @@ export function changes(a: Scenario, b: Scenario): string[] {
   add('Cloud price', a.cloud.price_per_gpu_hour, b.cloud.price_per_gpu_hour, rate)
   add('Cloud fee per job', a.cloud.fee_per_job, b.cloud.fee_per_job, rate)
   add('Cloud start time', a.cloud.provision_min, b.cloud.provision_min, (x: number) => `${x} min`)
+  add('Most cloud GPUs at once', a.cloud.max_gpus ?? 'no limit', b.cloud.max_gpus ?? 'no limit')
+  add('Cloud GPU speed', a.cloud.speed ?? 1, b.cloud.speed ?? 1, (x: number) => `${x}x`)
+  const span = (show: (x: number) => string) => (x: [number, number] | null) => (x ? `${show(x[0])} to ${show(x[1])}` : 'none')
+  add('GPU price range', a.price_range?.gpu ?? null, b.price_range?.gpu ?? null, span(money))
+  add('Cloud price range', a.price_range?.cloud ?? null, b.price_range?.cloud ?? null, span(rate))
   add('Options', a.options, b.options, (x: Scenario['options']) => x.filter((o) => o.kind !== 'keep').map(describe).join(', ') || 'none')
   add('Demand', a.demand, b.demand, (x: Scenario['demand']) => x.map((d) => d.name).join(', '))
   add('Extra jobs when faster', a.induced, b.induced, (x: Scenario['induced']) => (x.on ? String(x.elasticity) : 'off'))
@@ -99,6 +106,12 @@ export function readBackup(text: string): Backup {
     pools: data.pools.map((p) => ({ ...p, scenario: complete(p.scenario, EXAMPLE) })),
     runs: data.runs.map((r) => ({ ...r, scenario: complete(r.scenario, EXAMPLE) })),
   }
+}
+
+/** The scenario a pool started from, to tell the numbers someone typed from the ones that came with it. */
+export const baseOf = (pool: Pick<Pool, 'id' | 'base'>): Scenario => {
+  const patch = shipped.find((x) => x.id === (pool.base ?? pool.id))?.scenario as Partial<Scenario> | undefined
+  return patch ? { ...EXAMPLE, ...Object.fromEntries(Object.entries(patch).map(([k, x]) => [k, x && typeof x === 'object' && !Array.isArray(x) ? { ...EXAMPLE[k as keyof Scenario] as object, ...x } : x])) } : EXAMPLE
 }
 
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, '0')).join('')
@@ -182,7 +195,7 @@ export function usePools() {
       async duplicate(id: string) {
         const old = find(id)!, copy = newId(), at = Date.now()
         const [saved, log] = await Promise.all([db.get<Saved>('results', id), db.get<Log>('logs', id)]).catch(() => [undefined, undefined])
-        await insert({ ...old, id: copy, scenario: { ...old.scenario, name: `${old.scenario.name} copy` }, created: at, updated: at },
+        await insert({ ...old, id: copy, base: old.base ?? old.id, scenario: { ...old.scenario, name: `${old.scenario.name} copy` }, created: at, updated: at },
           ...(saved ? [() => db.put('results', { ...saved, id: copy })] : []), ...(log ? [() => db.put('logs', { ...log, id: copy })] : []))
         return copy
       },

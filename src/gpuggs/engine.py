@@ -15,10 +15,11 @@ See docs/engine.md for a worked example and the reasoning behind each rule.
 from __future__ import annotations
 
 from bisect import insort
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from heapq import heappop, heappush
+from itertools import chain
 from math import inf, isfinite
 
 from .job import Job
@@ -124,30 +125,50 @@ class _Room:
         self.jobs, self.pool, self.rule, self.cloud = jobs, pool, overflow, cloud
         self.free = overflow.capacity
         self.back: list[tuple[float, int]] = []   # heap of (time, GPUs) given back
-        self.only: list[int] = []                 # arrived, too large for the pool, waiting for cloud
+        # Jobs in line, oldest first: too large for the pool, still within the limit, and past it.
+        self.only, self.line, self.late = OrderedDict(), OrderedDict(), OrderedDict()
         self.left: dict[int, float] = {}          # job -> when it left for the cloud
         for i, job in enumerate(jobs):
             if job.gpus > max(pool, overflow.capacity):
                 raise ValueError(f"job {i} needs {job.gpus} GPUs but the pool has {pool} and the cloud limit is {overflow.capacity}")
 
-    def next(self, now, queue, late):
-        """The next moment something could leave: cloud GPUs come back, or a job reaches its limit."""
-        due = next((self.jobs[i].submit + self.rule.max_wait for i in queue if self.jobs[i].submit + self.rule.max_wait > now), inf)
-        return min(due, self.back[0][0]) if self.back and (late or self.only) else due
+    def arrive(self, i):
+        (self.only if self.jobs[i].gpus > self.pool else self.line).__setitem__(i, None)
 
-    def send(self, now, queue):
-        """Jobs from queue, oldest first, that leave now."""
+    def started(self, i):
+        self.line.pop(i, None)
+        self.late.pop(i, None)
+
+    def next(self):
+        """The next moment something could leave: cloud GPUs come back, or a job reaches its limit."""
+        due = self.jobs[next(iter(self.line))].submit + self.rule.max_wait if self.line else inf
+        return min(due, self.back[0][0]) if self.back and (self.late or self.only) else due
+
+    def send(self, now):
+        """The jobs that leave now, oldest first."""
+        came_back = False
         while self.back and self.back[0][0] <= now:
             self.free += heappop(self.back)[1]
+            came_back = True
+        due = []
+        while self.line and self.jobs[i := next(iter(self.line))].submit + self.rule.max_wait <= now:
+            del self.line[i]
+            self.late[i] = None
+            due.append(i)
+        # A job refused earlier stays refused until cloud GPUs come back, so otherwise only new ones need checking.
         gone = []
-        for i in [*self.only, *(i for i in queue if self.jobs[i].submit + self.rule.max_wait <= now)]:
+        for i in chain(self.only, self.late if came_back else due):
+            if self.free == 0:
+                break
             job = self.jobs[i]
             if job.gpus <= self.free:
                 self.free -= job.gpus
                 heappush(self.back, (now + self.rule.provision + job.runtime / self.rule.speed, job.gpus))
                 self.left[i], self.cloud[i] = now, True
                 gone.append(i)
-        self.only = [i for i in self.only if i not in self.left]
+        for i in gone:
+            self.only.pop(i, None)
+            self.late.pop(i, None)
         return gone
 
 
@@ -167,6 +188,8 @@ def _run_in_order(jobs, order, capacity, believed, limit, cloud, room=None):
         starts[i] = now
         free -= jobs[i].gpus
         heappush(finishing, (now + jobs[i].runtime, i))
+        if room:
+            room.started(i)
         if believed is not None:
             insort(expected, (now + believed[i], i))
 
@@ -185,13 +208,12 @@ def _run_in_order(jobs, order, capacity, believed, limit, cloud, room=None):
         if begin < len(queue):
             _backfill(jobs, queue, begin, expected, believed, free, now, start)
 
-    now = -inf
     while nxt < total or queue or (room and room.only):
-        before, now = now, jobs[order[nxt]].submit if nxt < total else inf
+        now = jobs[order[nxt]].submit if nxt < total else inf
         if finishing and finishing[0][0] < now:
             now = finishing[0][0]
         if room:
-            now = min(now, room.next(before, queue, queue and jobs[queue[0]].submit + limit <= before))
+            now = min(now, room.next())
         elif limit is not None and queue and jobs[queue[0]].submit + limit < now:
             now = jobs[queue[0]].submit + limit
 
@@ -204,15 +226,19 @@ def _run_in_order(jobs, order, capacity, believed, limit, cloud, room=None):
                 expected.remove((starts[i] + believed[i], i))
         first_new = len(queue)
         while nxt < total and jobs[order[nxt]].submit <= now:
-            (room.only if room and jobs[order[nxt]].gpus > capacity else queue).append(order[nxt])
+            if room:
+                room.arrive(order[nxt])
+            if jobs[order[nxt]].gpus <= capacity:
+                queue.append(order[nxt])
             nxt += 1
 
         run_policy(now, first_new, released)
         if room:
-            if room.send(now, queue):
-                stay = [i for i in queue if not cloud[i]]
-                queue.clear()
-                queue.extend(stay)
+            gone = room.send(now)
+            for i in gone:
+                if jobs[i].gpus <= capacity:
+                    queue.remove(i)
+            if gone:
                 run_policy(now, 0, True)
         elif limit is not None and queue and jobs[queue[0]].submit + limit <= now:
             while queue and jobs[queue[0]].submit + limit <= now:
@@ -258,23 +284,21 @@ def _run_sjf(jobs, order, capacity, limit, cloud, room=None):
     finishing: list[tuple[float, int]] = []
     queue: list[tuple[float, int, int]] = []  # sorted by (runtime, arrival rank)
     free, nxt, total = capacity, 0, len(order)
-    now = -inf
     while nxt < total or queue or (room and room.only):
-        before, now = now, jobs[order[nxt]].submit if nxt < total else inf
+        now = jobs[order[nxt]].submit if nxt < total else inf
         if finishing and finishing[0][0] < now:
             now = finishing[0][0]
         if room:
-            line = [order[rank] for rank in sorted(rank for _, rank, _ in queue)]
-            now = min(now, room.next(before, line, line and jobs[line[0]].submit + limit <= before))
+            now = min(now, room.next())
         elif limit is not None and queue:
             now = min(now, min(jobs[i].submit for _, _, i in queue) + limit)
         while finishing and finishing[0][0] <= now:
             free += jobs[heappop(finishing)[1]].gpus
         while nxt < total and jobs[order[nxt]].submit <= now:
             i = order[nxt]
-            if room and jobs[i].gpus > capacity:
-                room.only.append(i)
-            else:
+            if room:
+                room.arrive(i)
+            if jobs[i].gpus <= capacity:
                 insort(queue, (jobs[i].runtime, nxt, i))
             nxt += 1
         k = 0
@@ -285,11 +309,13 @@ def _run_sjf(jobs, order, capacity, limit, cloud, room=None):
                 starts[i] = now
                 free -= jobs[i].gpus
                 heappush(finishing, (now + jobs[i].runtime, i))
+                if room:
+                    room.started(i)
             else:
                 k += 1
         if room:
-            room.send(now, [order[rank] for rank in sorted(rank for _, rank, _ in queue)])
-            queue = [e for e in queue if not cloud[e[2]]]
+            if room.send(now):
+                queue = [e for e in queue if not cloud[e[2]]]
         elif limit is not None:          # leaving frees no GPUs, so nothing else can start
             for entry in [e for e in queue if jobs[e[2]].submit + limit <= now]:
                 queue.remove(entry)

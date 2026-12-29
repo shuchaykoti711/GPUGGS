@@ -6,11 +6,15 @@ export const rate = (x: number) => `$${x.toLocaleString('en-US', { maximumFracti
 export const hours = (x: number) => `${x < 10 ? x.toFixed(2) : x < 100 ? x.toFixed(1) : whole.format(x)} h`
 export const count = (x: number) => whole.format(x)
 export const percent = (x: number) => `${Math.round(x * 100)}%`
+/** The safety cutoff of a result, and how to write it. */
+export const CUTOFF = 0.95
+export const cutoffOf = (view: Pick<View, 'cutoff'> | null) => view?.cutoff ?? CUTOFF
+export const exact = (x: number) => `${Number((x * 100).toFixed(2))}%`
 /** GPU load. Never rounds up into the next level. */
-export const busy = (x: number) => (x >= 0.945 && x < 0.95 ? 'under 95%' : x >= 0.995 && x < 1 ? 'under 100%' : percent(x))
+export const busy = (x: number, cutoff = CUTOFF) => (x >= cutoff - 0.005 && x < cutoff ? `under ${exact(cutoff)}` : x >= 0.995 && x < 1 ? 'under 100%' : percent(x))
 /** Why an option is not recommended. */
-export const tooBusy = ({ level, kind }: Pick<Row, 'level' | 'kind'>) =>
-  level === 'over' ? 'Demand exceeds capacity, the queue keeps growing' : kind === 'rent' ? 'Little headroom' : 'Very long waits, little headroom'
+export const tooBusy = ({ level, kind, load }: Pick<Row, 'level' | 'kind' | 'load'>, cutoff = CUTOFF) =>
+  level === 'over' ? 'Demand exceeds capacity, the queue keeps growing' : load < CUTOFF ? `Past your ${exact(cutoff)} cutoff` : kind === 'rent' ? 'Little headroom' : 'Very long waits, little headroom'
 
 /** Compact option name for map cells. */
 export function short(id: string, kind: OptionInput['kind']) {
@@ -93,6 +97,13 @@ export function complete(data: unknown, base: Scenario): Scenario {
     const like = { buy: { add_gpus: 1 }, rent: { max_wait_h: 1 }, optimize: { speedup: 1.2, share: 1, hours: 0, wage: 0 }, keep: {}, reschedule: {} }[o?.kind]
     if (!like || Object.keys(like).some((k) => typeof (o as unknown as Loose)[k] !== 'number')) throw new Error('This scenario has an unusable option.')
   }
+  // Optional fields. Missing and null both mean the default.
+  const fine = (x: unknown) => x === undefined || x === null || (typeof x === 'number' && Number.isFinite(x))
+  const two = (x: unknown) => Array.isArray(x) && x.length === 2 && x.every((n) => typeof n === 'number' && Number.isFinite(n))
+  if (![s.pool.cutoff, s.cloud.max_gpus, s.cloud.speed].every(fine)) throw new Error('This scenario has an unusable advanced setting.')
+  const range = s.price_range
+  if (range !== undefined && range !== null && (typeof range !== 'object' || ![range.gpu, range.cloud].every((x) => x === undefined || x === null || two(x)))) throw new Error('This scenario has an unusable price range.')
+  if (s.options.some((o) => o.kind === 'optimize' && !(fine(o.other_cost) && (o.measured === undefined || o.measured === null || (Array.isArray(o.measured) && o.measured.every(two)))))) throw new Error('This scenario has an unusable option.')
   if (!s.demand.length || s.demand.some((d) => typeof d?.name !== 'string' || typeof d.multiplier !== 'number')) throw new Error('This scenario has an unusable demand.')
   if (s.workload.kind === 'synthetic' && s.workload.gpu_mix.some((m) => !Array.isArray(m) || m.length !== 2)) throw new Error('This scenario has unusable job sizes.')
   return s

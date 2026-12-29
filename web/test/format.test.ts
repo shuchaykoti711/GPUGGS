@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import example from '../src/generated/example.json'
-import { assignColors, demandName, gridIndex, money, readScenario, short } from '../src/format'
+import { assignColors, busy, demandName, gridIndex, money, readScenario, short, tooBusy } from '../src/format'
 import type { View } from '../src/types'
 
 const view = example.view as unknown as View
@@ -25,4 +25,10 @@ test('files that are not scenarios are explained', () => {
   expect(() => readScenario('{')).toThrow('not valid JSON')
   expect(() => readScenario('[]')).toThrow('schema_version')
   expect(readScenario(JSON.stringify(example.scenario)).name).toBe('Example lab')
+})
+
+test('another cutoff changes the words, not the levels at 100%', () => {
+  expect([busy(0.899, 0.9), busy(0.95, 0.9), busy(0.996, 0.9), busy(0.949)]).toEqual(['under 90%', '95%', 'under 100%', 'under 95%'])
+  expect(tooBusy({ level: 'tight', kind: 'keep', load: 0.92 }, 0.9)).toBe('Past your 90% cutoff')
+  expect(tooBusy({ level: 'over', kind: 'keep', load: 1.1 }, 0.9)).toContain('exceeds capacity')
 })

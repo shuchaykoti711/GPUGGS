@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { complete, when } from '../src/format'
-import { changes, headline, readBackup, record, summarize, type Run } from '../src/pools'
+import { baseOf, changes, headline, readBackup, record, summarize, type Run } from '../src/pools'
 import { EXAMPLE, EXAMPLE_VIEW } from '../src/useEngine'
 
 const run = (over: Partial<Run> = {}) =>
@@ -52,4 +52,26 @@ test('backups are checked before they are used', () => {
 test('dates read naturally', () => {
   const now = new Date(2026, 11, 28, 15, 0).getTime()
   expect([when(new Date(2026, 11, 28, 9, 5).getTime(), now), when(new Date(2026, 11, 27, 9, 5).getTime(), now), when(new Date(2025, 2, 3).getTime(), now)]).toEqual(['09:05', 'Yesterday', '3 Mar 2025'])
+})
+
+test('advanced settings and measured runtimes are listed and checked', () => {
+  const next = {
+    ...EXAMPLE, pool: { ...EXAMPLE.pool, cutoff: 0.9 }, cloud: { ...EXAMPLE.cloud, max_gpus: 16, speed: 1.5 }, price_range: { gpu: [20000, 40000] as [number, number], cloud: null },
+    options: [{ kind: 'keep' as const }, { kind: 'optimize' as const, speedup: 1.2, share: 1, hours: 80, wage: 100, other_cost: 500, measured: [[10, 5]] as [number, number][] }],
+  }
+  expect(changes(EXAMPLE, next)).toEqual([
+    'Safety cutoff: 95% to 90%', 'Most cloud GPUs at once: no limit to 16', 'Cloud GPU speed: 1x to 1.5x', 'GPU price range: none to $20,000 to $40,000',
+    expect.stringMatching(/to code from 1 measured job, on 100% of jobs, 80 h at \$100 plus \$500$/)])
+  expect(complete(next, EXAMPLE)).toEqual(next)
+  // Writing out the defaults is not a change.
+  expect(changes(EXAMPLE, { ...EXAMPLE, pool: { ...EXAMPLE.pool, cutoff: null }, cloud: { ...EXAMPLE.cloud, max_gpus: null, speed: 1 }, price_range: null })).toEqual([])
+  for (const bad of [{ pool: { cutoff: '95' } }, { cloud: { speed: 'fast' } }, { cloud: { max_gpus: [1] } }, { price_range: { gpu: [1] } }, { price_range: 5 }, { options: [{ ...next.options[1], measured: [['a', 1]] }] }]) {
+    expect(() => complete(bad, EXAMPLE)).toThrow('unusable')
+  }
+})
+
+test('a copy of an example is still compared with that example', () => {
+  expect(baseOf({ id: 'example' })).toBe(EXAMPLE)
+  expect(baseOf({ id: 'x', base: 'example-jam' }).pool).toEqual({ gpus: 16, policy: 'fcfs' })
+  expect(baseOf({ id: 'mine' })).toBe(EXAMPLE)
 })
