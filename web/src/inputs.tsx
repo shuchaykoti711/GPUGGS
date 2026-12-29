@@ -60,6 +60,37 @@ const ADD: { label: string; make: OptionInput }[] = [
   { label: 'Optimize', make: { kind: 'optimize', speedup: 1.5, share: 1, hours: 160, wage: 100 } },
 ]
 
+/** A committed rental starts empty, because its price has no honest default. */
+function AddCommit({ add, full }: { add: (o: OptionInput) => void; full: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState({ price: '', gpus: '', months: '' })
+  const id = useId()
+  if (!open) return <button disabled={full} onClick={() => setOpen(true)}>Add committed rental</button>
+  const fields = [['price', 'Price', '$ / GPU-hour', 0, 1e4, false], ['gpus', 'GPUs', 'GPUs', 1, 512, true], ['months', 'Length', 'months', 1, 240, true]] as const
+  const ready = fields.every(([key, , , min, max, whole]) => !problemWith(text[key], min, max, whole))
+  return (
+    <form className="fields" onSubmit={(e) => {
+      e.preventDefault()
+      if (!ready) return
+      add({ kind: 'commit', price_per_gpu_hour: Number(text.price), gpus: Number(text.gpus), months: Number(text.months) })
+      setText({ price: '', gpus: '', months: '' }); setOpen(false)
+    }}>
+      <p className="note">Cloud GPUs you pay for every hour, used or not. They join your pool at the speed of your own.</p>
+      {fields.map(([key, label, unit, min, max, whole]) => {
+        const problem = text[key] && problemWith(text[key], min, max, whole)
+        return (
+          <div className="field" key={key}>
+            <label htmlFor={id + key}>{label}</label>
+            <span className="with-unit"><input id={id + key} type="number" inputMode="decimal" step="any" value={text[key]} aria-invalid={!!problem} onChange={(e) => setText({ ...text, [key]: e.target.value })} /><span className="unit">{unit}</span></span>
+            {problem && <small className="problem">{problem}</small>}
+          </div>
+        )
+      })}
+      <div className="row"><button disabled={!ready || full}>Add</button><button type="button" className="link" onClick={() => setOpen(false)}>Cancel</button></div>
+    </form>
+  )
+}
+
 /** Where a number comes from: as it was at the start, or typed. */
 const origin = (now: unknown, start: unknown, was = 'Assumed') => (JSON.stringify(now) === JSON.stringify(start) ? was : 'You entered')
 
@@ -194,6 +225,11 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
               <div className="fields">
                 {o.kind === 'buy' && <NumberField label="Buy" unit="GPUs" value={o.add_gpus} min={1} max={512} whole onChange={(x) => setOption(i, { add_gpus: x })} />}
                 {o.kind === 'rent' && <NumberField label="Rent cloud after waiting" unit="hours" value={o.max_wait_h} min={0} max={10000} onChange={(x) => setOption(i, { max_wait_h: x })} />}
+                {o.kind === 'commit' && <>
+                  <NumberField label="Commit to renting" unit="GPUs" value={o.gpus} min={1} max={512} whole onChange={(x) => setOption(i, { gpus: x })} from="You entered" />
+                  <NumberField label="Committed price" unit="$ / GPU-hour" value={o.price_per_gpu_hour} min={0} max={1e4} onChange={(x) => setOption(i, { price_per_gpu_hour: x })} from="You entered" />
+                  <NumberField label="Length" unit="months" value={o.months} min={1} max={240} whole onChange={(x) => setOption(i, { months: x })} from="You entered" help="Paid for every hour, used or not." />
+                </>}
                 {o.kind === 'reschedule' && <>
                   <p>Switch to backfill. No new hardware, but it takes staff time. The hours are guesses.</p>
                   {(['Staff time to set it up', 'Staff time to keep it going'] as const).map((label, n) => (
@@ -220,6 +256,7 @@ export function Inputs({ scenario: s, base, measured = [], change, workload }: {
         <div className="row">
           {ADD.map((a) => <button key={a.label} disabled={s.options.length >= 9} onClick={() => change({ ...s, options: [...s.options, a.make] })}>Add {a.label.toLowerCase()}</button>)}
         </div>
+        <AddCommit full={s.options.length >= 9} add={(o) => change({ ...s, options: [...s.options, o] })} />
       </Group>
 
       <Group title="Future demand">

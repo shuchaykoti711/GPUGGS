@@ -453,3 +453,33 @@ def test_the_three_ways_match_the_table(ran):
         able = [r for r in rows.values() if r["kind"] == kind and r["carries"]]
         assert way["gain"] == max(r["by_v"][k]["net"] for r in able) == rows[way["option"]]["by_v"][k]["net"]
         assert (way["cost"], way["wait_h"]) == (rows[way["option"]]["cash"], rows[way["option"]]["wait_h"])
+
+
+# Committed rental
+
+def test_a_committed_rental_beside_buying_and_renting():
+    deal = {"kind": "commit", "gpus": 2, "price_per_gpu_hour": 2, "months": 12}
+    s = small(options=[{"kind": "keep"}, {"kind": "buy", "add_gpus": 2}, {"kind": "rent", "max_wait_h": 4}, deal])
+    study = Study(s).run()
+    view = study.price()
+    buy, commit = (next(r for r in view["scenarios"][0]["options"] if r["kind"] == k) for k in ("buy", "commit"))
+    assert commit["wait_h"] == buy["wait_h"] and commit["cash"] == 2 * 2 * 730
+    words = view["options"][3]["commit"]["words"]
+    assert words == ("Committing is worth it if you use these GPUs more than 69.2% of the time. That is $2.00 against $2.89 an hour. "
+                     "You owe $35,040 over 12 months, used or not.")
+    assert [w["name"] for w in view["ways"][0]] == ["Fix the queue", "Rent cloud GPUs", "Commit to a rental", "Buy GPUs"]
+    dear = Study(small(options=[{"kind": "keep"}, deal | {"price_per_gpu_hour": 2.89}])).run().price()
+    assert dear["options"][1]["commit"]["words"].startswith("Committing is not worth it at this price.")
+    cheap = Study(small(options=[{"kind": "keep"}, deal | {"price_per_gpu_hour": 0}], v_grid=[1])).run().price()
+    assert "Commit to renting 2 GPUs for 12 months. That costs about $0 a month, used or not." in str(cheap["action"])
+
+
+def test_no_committed_rental_leaves_no_trace(ran):
+    view = ran.price()
+    assert not any("commit" in o for o in view["options"]) and all(len(w) == 3 for w in view["ways"])
+
+
+@pytest.mark.parametrize("part", [{"gpus": 0}, {"gpus": 1.5}, {"months": 0}, {"price_per_gpu_hour": -1}, {"price_per_gpu_hour": None}])
+def test_a_broken_committed_rental_is_refused(part):
+    with pytest.raises(ScenarioError):
+        scenario(options=[{"kind": "commit", "gpus": 2, "price_per_gpu_hour": 2, "months": 12} | part])

@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 import example from '../src/generated/example.json'
-import { assignColors, busy, demandName, gridIndex, money, movedTo, readScenario, short, tooBusy } from '../src/format'
+import { assignColors, busy, complete, demandName, gridIndex, money, movedTo, readScenario, short, tooBusy } from '../src/format'
 import type { View } from '../src/types'
+import { EXAMPLE } from '../src/useEngine'
 
 const view = example.view as unknown as View
 
@@ -38,4 +39,12 @@ test('only the address the app has left says it moved', () => {
   expect(movedTo('shuchaykoti711.github.io', site)).toBe(site)
   for (const here of ['gpuggs.pages.dev', 'abc123.gpuggs.pages.dev', 'localhost', '127.0.0.1', '', 'gpu.example.edu']) expect(movedTo(here, site)).toBeNull()
   expect(movedTo('someone.github.io', 'https://someone.github.io/fork/')).toBeNull()
+})
+
+test('a committed rental is optional, checked, and named in short', () => {
+  const deal = { kind: 'commit', gpus: 2, price_per_gpu_hour: 2, months: 12 }
+  expect(EXAMPLE.options.some((o) => o.kind === 'commit')).toBe(false)
+  expect(complete({ ...EXAMPLE, options: [deal] }, EXAMPLE).options).toEqual([deal])
+  expect(() => complete({ ...EXAMPLE, options: [{ ...deal, months: undefined }] }, EXAMPLE)).toThrow('option')
+  expect(short('Commit to 2 GPUs for 12 months', 'commit')).toBe('Commit\u00a02')
 })

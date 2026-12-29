@@ -21,6 +21,12 @@ One-off engineering cost uses the same monthly conversion with NPC = hours x wag
 | K 3,600, resale 0, O 1,200, r 0, T 3 | $200.00 |
 | Engineering 80 h x $100, r 10%, T 3 | $256.52 |
 
+## Rent by the hour or commit
+    monthly cost = GPUs x committed price x 730
+    worth it above = committed price / hourly price
+
+Check: $2.00 against $2.89 is 69.2% of the time. One GPU at $2.00 costs $1,460 a month and $17,520 over 12 months. In the simulation the GPUs join the pool, as bought ones do.
+
 ## Measured speedup
 Only a measured speedup can be the answer. A typed one is a guess, priced and listed after it.
 
@@ -147,6 +153,7 @@ Each period is replayed with the jobs and arrival times as recorded, then again 
 
 - Idle jobs: jobs over 2 hours are cut to 2 hours, in random order, until 3% of the GPU time is won back. With GPU use, exactly the jobs at 0% are cut.
 - Sharing: half of the one-GPU jobs count as half a GPU and run 1.2x as long. With GPU use, only jobs under 20% of compute and memory.
+- Sharing with peak memory in the log (`sharing.py`): jobs A and B fit when peak A + peak B <= 90% of the GPU's memory. This replaces the 20% of memory, and the 20% of compute stays. A job that fits beside no other one never shares. The replay puts jobs on real GPUs: a sharing job joins the fullest GPU it fits on, or takes a free one. On an 80 GB GPU the limit is 72 GB: 30 + 40 fits, 40 + 40 does not, and a 75 GB job cannot share.
 - Time limits: the estimate is the true run time.
 - More GPUs: 5% and 10%, rounded, at least 1.
 - Smallest jobs first: in order of expected run time x GPUs, with backfill. Jobs that have waited over 24 hours go first, oldest first. The order is looked at whenever a job arrives or ends.

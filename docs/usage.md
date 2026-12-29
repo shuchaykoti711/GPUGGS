@@ -25,6 +25,7 @@ Open http://localhost:5173. Open an example report, or choose New pool and enter
 | Never recommend GPUs this busy | Options that leave your GPUs busier than this are not recommended. 95% to start |
 | Lead with a fix that needs no new hardware | It is the main answer when it gets this share of the best gain. 90% to start |
 | A low and high price | Shows the best option at each, without simulating again |
+| Add committed rental | Price per GPU-hour, number of GPUs and months. Paid for every hour, used or not. Empty until you add it |
 | Measured run times | Times before and after a code change. The speedup is worked out from the totals. Without them a speedup is a guess: it is listed last and is never the main answer |
 
 Each input says whether it is assumed, published, entered or measured.
@@ -44,9 +45,9 @@ From Slurm, with your dates. Four weeks is the minimum; 16 are needed for a full
     sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \
       --format=JobIDRaw,User,Account,Partition,QOS,Submit,Eligible,Start,End,ElapsedRaw,Timelimit,State,AllocTRES,AdminComment > jobs.txt
 
-AdminComment is where [Jobstats](https://github.com/PrincetonUniversity/jobstats) keeps each job's GPU use. Leave it out if your site does not run it. Account and QOS are not used yet.
+AdminComment is where [Jobstats](https://github.com/PrincetonUniversity/jobstats) keeps each job's GPU use, with its peak GPU memory. Leave it out if your site does not run it. Account and QOS are not used yet.
 
-Or a CSV with columns `submit`, `runtime_s` and `gpus`. Without `runtime_s`, give both `start` and `end`. Optional columns are `job_id`, `start`, `user`, `estimate_s`, `state`, `gpu_util`, `gpu_mem`. The last two are average percent used. Times are ISO 8601 or Unix seconds. Without `start`, past waits cannot be checked and no dollar advice is given.
+Or a CSV with columns `submit`, `runtime_s` and `gpus`. Without `runtime_s`, give both `start` and `end`. Optional columns are `job_id`, `start`, `user`, `estimate_s`, `state`, `gpu_util`, `gpu_mem`, `gpu_mem_gb`. The first two of these are average percent used. The last is the most GPU memory the job used on one GPU, in GB. Times are ISO 8601 or Unix seconds. Without `start`, past waits cannot be checked and no dollar advice is given.
 
 | Grade | Rule | What you see |
 | --- | --- | --- |
@@ -71,6 +72,8 @@ A pool with a log that has start times opens on **Why we wait**. It splits past 
 | `--won-back 0.03` | GPU time held by idle jobs, when the log has no GPU use |
 | `--share 0.5` | One-GPU jobs that would share a GPU |
 | `--slower 1.2` | How much longer a shared job runs |
+| `--gpu-memory 80` | Memory of one GPU in GB. Taken from Jobstats when it is there |
+| `--memory-fill 0.9` | Part of that memory two jobs may use together, at their peaks |
 | `--patience 24` | With smallest jobs first, hours after which a job goes ahead of all others |
 | `--enough 0.9` | A fix with no new hardware leads when it gets this share of the biggest drop |
 | `--gpu-price 33000` | Price of one GPU. Resale, running costs and years stay at the example values |
@@ -177,7 +180,7 @@ On a Mac with Google Chrome, this records the Traffic jam replay as a 12 second 
 | Jobs that need several GPUs at once | Yes | All start and end together |
 | Buying, renting, faster code | Yes | In dollars a month |
 | Cloud limits, speed and start time | Yes | Unlimited and equally fast unless you set them |
-| GPU sharing | Simply | Only in Which fix, and optimistic. Memory and which halves sit together are ignored |
+| GPU sharing | Simply | Only in Which fix. With peak memory in the log, two jobs share only if both fit. Without it, memory is not checked |
 | Idle jobs | Simply | Stopped after 2 hours. Without GPU use in the log, random long jobs stand in for them |
 | Priorities, fairshare, user limits | No | Can explain waits while GPUs are free |
 | Which machine a job lands on | No | Free GPUs spread over machines may not fit a job |

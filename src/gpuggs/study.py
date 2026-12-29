@@ -19,6 +19,7 @@ from .economics import (
     Option,
     best_by_net_benefit,
     carries,
+    commit_above,
     leading,
     level,
     max_regret,
@@ -372,8 +373,8 @@ class Study:
             scenarios.append({"name": d.name, "multiplier": d.multiplier, "overloaded": overloaded, "level": level(now),
                               "options": rows, "cells": cells})
         each = range(len(s.v_grid))
-        mark = lambda o: {"guess": guess_words(o)} if o.guessed else {}
-        return {"options": [{"id": i, "kind": o.kind, **_measured(o), **mark(o)} for i, o in zip(ids, s.options)],
+        mark = lambda o: _measured(o) | committed(o, s.cloud.price) | ({"guess": guess_words(o)} if o.guessed else {})
+        return {"options": [{"id": i, "kind": o.kind, **mark(o)} for i, o in zip(ids, s.options)],
                 "cutoff": s.margin, "enough": s.enough, "v_grid": list(s.v_grid), "v": s.v,
                 "replicates": ready, "settled": ready > 0 or not self._cells(None),
                 "replicates_planned": s.replicates, "gpu_month": s.gpu_month,
@@ -471,7 +472,8 @@ def share_of_best(d: dict, k: int) -> float:
 def phrase(kind: str, label: str) -> str:
     """An option as the subject of a sentence."""
     rest = label.split(" ", 1)[1]
-    return {"keep": "keeping the current pool", "buy": f"buying {rest}", "rent": f"renting {rest.replace(' h', ' hours')} of waiting",
+    return {"keep": "keeping the current pool", "buy": f"buying {rest}", "commit": f"committing {rest}",
+            "rent": f"renting {rest.replace(' h', ' hours')} of waiting",
             "reschedule": "switching to backfill", "optimize": f"speeding up {rest}"}[kind]
 
 
@@ -526,6 +528,20 @@ def _measured(option: Option) -> dict:
         return {}
     each = [floor(before / after * 100 + 1e-9) / 100 for before, after in option.measured]
     return {"measured": {"speedup": option.speedup, "runs": len(each), "low": min(each), "high": max(each)}}
+
+
+def committed(option: Option, hourly: float) -> dict:
+    """When a committed rental beats paying by the hour, in words, and what is owed in all."""
+    if option.kind != "commit":
+        return {}
+    above = commit_above(option.price, hourly)
+    owed = f"{option.add_gpus * option.price * MONTH_HOURS * option.months:,.0f}"
+    if above is None or above >= 1:
+        words = "Committing is not worth it at this price. Paying by the hour costs no more, even with the GPUs in use all the time."
+    else:
+        words = f"Committing is worth it if you use these GPUs more than {above:.1%} of the time."
+    return {"commit": {"above": above, "words": f"{words} That is ${option.price:,.2f} against ${hourly:,.2f} an hour. You owe "
+                       f"${owed} over {option.months} month{'s' if option.months > 1 else ''}, used or not."}}
 
 
 def guess_words(option: Option) -> str:
@@ -605,6 +621,8 @@ def _do(option: Option, today: dict) -> str:
     return {"keep": "Change nothing. No listed option is worth its cost.",
             "buy": f"Buy {more}. That costs about {cash}.",
             "rent": f"Rent cloud GPUs for jobs that have waited {wait}. That costs about {cash}.",
+            "commit": f"Commit to renting {option.add_gpus} GPU{'s' if option.add_gpus > 1 else ''} for {option.months} "
+                      f"month{'s' if option.months > 1 else ''}. That costs about {cash}, used or not.",
             "reschedule": f"Switch to backfill. It needs no new hardware, and about {cash} of staff time.",
             "optimize": f"Speed up the code{'' if option.share == 1 else f' for {option.share:.0%} of jobs'}. "
                         f"The work costs about {cash}."}[option.kind]
@@ -633,7 +651,7 @@ def _now(scenario: Scenario, what: str) -> float:
     return scenario.raw["ownership"]["price"] if what == "gpu" else scenario.cloud.price
 
 
-WAYS = (("reschedule", "Fix the queue"), ("rent", "Rent cloud GPUs"), ("buy", "Buy GPUs"))
+WAYS = (("reschedule", "Fix the queue"), ("rent", "Rent cloud GPUs"), ("commit", "Commit to a rental"), ("buy", "Buy GPUs"))
 
 
 def ways(scenarios: list[dict], k: int) -> list[dict]:
@@ -641,6 +659,8 @@ def ways(scenarios: list[dict], k: int) -> list[dict]:
     today, out = next((d for d in scenarios if d["multiplier"] == 1), None), []
     for kind, name in WAYS if today else ():
         listed = [r for r in today["options"] if r["kind"] == kind]
+        if kind == "commit" and not listed:
+            continue        # optional, so it is not missed
         able = [r for r in listed if r["carries"] and r["by_v"]]
         best = max(able, key=lambda r: r["by_v"][k]["value"], default=None)
         why = (None if best else "Every listed option leaves the GPUs too busy." if listed

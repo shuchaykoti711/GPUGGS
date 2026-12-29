@@ -41,6 +41,8 @@ def _inputs(s: Scenario, view: dict) -> list[list[str]]:
                  + (f". Speedup from {len(o.measured)} jobs you measured" if o.measured else ""),
                  "Measured" if o.measured else "Assumed"]
                 for o in s.options if o.kind == "optimize"]
+    rented = [["Committed rental", f"{o.add_gpus} GPUs at ${o.price:,.2f} per GPU-hour for {o.months} months, paid for every hour",
+               "Entered"] for o in s.options if o.kind == "commit"]
     origin = lambda *names: "Assumed" if all(raw[n] == DEFAULT[n] for n in names) else "Entered"
     wide = lambda key, unit: f"${s.price_range[key][0]:,g} to ${s.price_range[key][1]:,g}{unit}"
     return [["Workload", jobs, "Measured" if q else origin("workload")],
@@ -60,6 +62,7 @@ def _inputs(s: Scenario, view: dict) -> list[list[str]]:
                       + ("no limit on GPUs" if s.cloud.max_gpus is None else f"at most {s.cloud.max_gpus:,} GPUs at once")
                       + f", {s.cloud.speed:g}x your speed",
              "Entered" if raw["cloud"] != DEFAULT["cloud"] else "Published price, rest assumed"],
+            *rented,
             *([f"{name} price range", wide(key, unit), "Entered"]
               for key, name, unit in (("gpu", "GPU", ""), ("cloud", "Cloud", " an hour")) if key in s.price_range),
             *(["Optimization", *x] for x in optimize),
@@ -151,6 +154,8 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
         out.append(_table(d, k, dollars, s.margin, {o["id"]: o["guess"] for o in view["options"] if "guess" in o}))
     if dollars:
         safe = view["safest"][k]
+        if deals := [f"{o['id']}: {o['commit']['words']}" for o in view["options"] if "commit" in o]:
+            out += [("h3", "Rent by the hour or commit"), ("ul", deals)]
         below = f"below {percent(s.margin)} busy"
         words = f"No listed option stays {below} in every scenario."
         if safe["id"]:

@@ -21,7 +21,7 @@ export interface Saved { id: string; view: View; results: string | null; scenari
 interface Log { id: string; file: File }
 
 /** What the diagnosis assumes, and the sizes the pool had before some dates. */
-export interface Waiting { before: [string, number][]; won_back: number; share: number; slower: number; /** Hours after which a job goes ahead of smaller ones. */ patience?: number }
+export interface Waiting { before: [string, number][]; won_back: number; share: number; slower: number; /** Hours after which a job goes ahead of smaller ones. */ patience?: number; /** Memory of one GPU in GB, when it is not the one in the log. */ gpu_gb?: number; /** Part of it two jobs may use together. */ fill?: number }
 export const WAITING: Waiting = { before: [], won_back: .03, share: .5, slower: 1.2, patience: 24 }
 /** A finished diagnosis. key names the log, the settings and the engine it came from. */
 export interface Diagnosis { id: string; key: string; view: Diagnosed }
@@ -64,6 +64,7 @@ export const fixFirst = ({ lead, summary }: Pick<Pool, 'lead' | 'summary'>) =>
 const HOUR_LINE = 'Value of an hour'
 const describe = (o: Scenario['options'][number]) =>
   o.kind === 'buy' ? `buy ${o.add_gpus}` : o.kind === 'rent' ? `rent after ${o.max_wait_h} h`
+    : o.kind === 'commit' ? `commit to ${o.gpus} GPUs at ${rate(o.price_per_gpu_hour)} for ${o.months} months`
     : o.kind === 'optimize' ? `code ${o.measured?.length ? `from ${o.measured.length} measured job${o.measured.length > 1 ? 's' : ''},` : `${o.speedup}x`} on ${Math.round(o.share * 100)}% of jobs, ${o.hours} h at ${rate(o.wage)}${o.other_cost ? ` plus ${money(o.other_cost)}` : ''}` : o.kind === 'reschedule' ? 'backfill' : 'keep'
 
 /** Every input that differs, in words. */
@@ -150,6 +151,7 @@ export function readBackup(text: string): Backup {
   const waiting = (x: Waiting): Waiting => ({
     before: Array.isArray(x?.before) && x.before.length <= 50 ? x.before.map(([date, n]) => [/^\d{4}-\d\d-\d\d$/.test(word(date)) ? date : damaged(), within(n, 1, 100_000)]) : damaged(),
     won_back: within(x.won_back, 0, .5), share: within(x.share, 0, 1), slower: within(x.slower, 1, 3), ...(x.patience !== undefined && { patience: within(x.patience, 1, 10_000) }),
+    ...(x.gpu_gb !== undefined && { gpu_gb: within(x.gpu_gb, 1, 100_000) }), ...(x.fill !== undefined && { fill: within(x.fill, .1, 1) }),
   })
   const staff = (x: Staff): Staff => ({
     ...(x.wage !== undefined && { wage: within(x.wage, 0, 1e5) }),

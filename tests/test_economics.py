@@ -10,6 +10,7 @@ from gpuggs.economics import (
     best_by_net_benefit,
     busy,
     carries,
+    commit_above,
     engineering_cost,
     level,
     max_regret,
@@ -127,3 +128,18 @@ def test_quick_ownership_rule_agrees_with_simulation():
         cost[gpus] = gpus * owned_hour + cloud_hour * sum(j.runtime for j, c in zip(jobs, r.cloud) if c) / last
     # Loss systems lose a little of what the rule counts, so allow one GPU either way.
     assert abs(min(cost, key=cost.get) - rule) <= 1
+
+
+def test_a_committed_rental_is_paid_for_every_hour():
+    one = Option("commit", add_gpus=1, price=2, months=12)
+    assert one.label == "Commit to 1 GPU for 12 months" and one.physics == Option("buy", add_gpus=1).physics
+    pay = lambda used: one.monthly_cash(gpu_month=1, cloud=Cloud(2.89), cloud_gpu_hours=used, cloud_jobs=9, rate=.1, years=3)
+    assert pay(0) == pay(500) == 1460
+    for bad in ({"add_gpus": 0}, {"months": 0}, {"months": 1.5}, {"price": -1}):
+        with pytest.raises(ValueError):
+            Option("commit", **{"add_gpus": 1, "price": 2, "months": 12} | bad)
+
+
+def test_when_committing_beats_paying_by_the_hour():
+    assert round(100 * commit_above(2.00, 2.89), 1) == 69.2
+    assert commit_above(2, 0) is None

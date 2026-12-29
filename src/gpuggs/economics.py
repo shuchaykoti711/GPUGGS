@@ -93,14 +93,14 @@ class Cloud:
             raise ValueError("cloud price, fee and start-up time cannot be negative")
 
 
-KINDS = ("keep", "buy", "rent", "reschedule", "optimize")
+KINDS = ("keep", "buy", "rent", "commit", "reschedule", "optimize")
 
 
 @dataclass(frozen=True, slots=True)
 class Option:
     """One thing the lab could do. Only the fields for its kind matter."""
     kind: str
-    add_gpus: int = 0
+    add_gpus: int = 0     # bought, or rented for good
     max_wait_h: float = 0
     policy: str = "easy"
     speedup: float = 1
@@ -109,6 +109,8 @@ class Option:
     monthly: float = 0    # staff hours a month after that, for reschedule
     wage: float = 0
     other: float = 0      # one-time costs besides the hours
+    price: float = 0      # dollars per GPU-hour of a committed rental, paid for every hour
+    months: int = 0       # how long that rental lasts
     measured: tuple[tuple[float, float], ...] = ()   # hours before and after, where speedup comes from if given
 
     def __post_init__(self) -> None:
@@ -116,6 +118,9 @@ class Option:
             raise ValueError(f"unknown option {self.kind!r}; choose from {', '.join(KINDS)}")
         if self.kind == "buy" and (self.add_gpus < 1 or int(self.add_gpus) != self.add_gpus):
             raise ValueError("buy needs a positive whole number of GPUs")
+        if self.kind == "commit" and (self.add_gpus < 1 or int(self.add_gpus) != self.add_gpus or self.months < 1
+                                      or int(self.months) != self.months or self.price < 0):
+            raise ValueError("a committed rental needs whole numbers of GPUs and months, and a price of 0 or more")
         if self.kind == "rent" and self.max_wait_h < 0:
             raise ValueError("rent needs a waiting limit of 0 hours or more")
         if self.kind == "reschedule" and self.policy != "easy":
@@ -129,6 +134,9 @@ class Option:
             return f"Buy {self.add_gpus} GPU{'s' if self.add_gpus > 1 else ''}"
         if self.kind == "rent":
             return f"Rent after {self.max_wait_h:g} h"
+        if self.kind == "commit":
+            return (f"Commit to {self.add_gpus} GPU{'s' if self.add_gpus > 1 else ''} "
+                    f"for {self.months} month{'s' if self.months > 1 else ''}")
         if self.kind == "optimize":
             return f"Optimize code {self.speedup:g}x" + (f" ({self.share:.0%} of jobs)" if self.share < 1 else "")
         return "Switch to backfill" if self.kind == "reschedule" else "Keep current pool"
@@ -141,13 +149,16 @@ class Option:
     @property
     def physics(self) -> tuple:
         """What the simulation depends on. Options that differ only in money share results."""
-        return {"keep": ("keep",), "buy": ("buy", self.add_gpus), "rent": ("rent", self.max_wait_h),
+        return {"keep": ("keep",), "buy": ("buy", self.add_gpus),
+                "commit": ("buy", self.add_gpus), "rent": ("rent", self.max_wait_h),
                 "reschedule": ("reschedule",), "optimize": ("optimize", self.speedup, self.share)}[self.kind]
 
     def monthly_cash(self, *, gpu_month: float, cloud: Cloud, cloud_gpu_hours: float, cloud_jobs: float,
                      rate: float, years: int) -> float:
         if self.kind == "buy":
             return self.add_gpus * gpu_month
+        if self.kind == "commit":
+            return self.add_gpus * self.price * MONTH_HOURS
         if self.kind == "rent":
             return cloud.price * cloud_gpu_hours + cloud.fee * cloud_jobs
         if self.kind == "optimize":
@@ -203,6 +214,11 @@ def max_regret(values: Mapping[str, Sequence[float]]) -> dict[str, float]:
     """Largest gap to the best option over the scenarios. The baseline cancels out."""
     top = [max(column) for column in zip(*values.values())]
     return {k: max(t - x for t, x in zip(top, row)) for k, row in values.items()}
+
+
+def commit_above(committed: float, hourly: float) -> float | None:
+    """The share of the time a committed GPU must be used to beat paying by the hour. None when hourly costs nothing."""
+    return committed / hourly if hourly > 0 else None
 
 
 def own_gpu(share_of_time_needed: float, owned_hour: float, cloud_hour: float) -> bool:

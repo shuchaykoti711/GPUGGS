@@ -6,6 +6,7 @@ export type OptionInput =
   | { kind: 'reschedule' }
   | { kind: 'buy'; add_gpus: number }
   | { kind: 'rent'; max_wait_h: number }
+  | { kind: 'commit'; gpus: number; price_per_gpu_hour: number; months: number }
   | { kind: 'optimize'; speedup: number; share: number; hours: number; wage: number; other_cost?: number; measured?: [number, number][] | null }
 
 export type Workload =
@@ -78,7 +79,7 @@ export type LogInfo =
 /** A price at which another option becomes best. */
 export interface Turn { at: number; id: string }
 export interface View {
-  options: { id: string; kind: OptionInput['kind']; measured?: { speedup: number; runs: number; low: number; high: number }; /** Marks a speedup nobody has measured, such as "if you can make jobs 1.2x faster". */ guess?: string }[]
+  options: { id: string; kind: OptionInput['kind']; measured?: { speedup: number; runs: number; low: number; high: number }; /** Marks a speedup nobody has measured, such as "if you can make jobs 1.2x faster". */ guess?: string; /** For a committed rental: when it beats paying by the hour. */ commit?: { above: number | null; words: string } }[]
   /** GPUs this busy or more are never recommended. Missing in results saved by older builds, which used 95%. */
   cutoff?: number
   enough?: number
@@ -137,7 +138,7 @@ export interface Diagnosed {
   }
   fixes: {
     answer: string; rows: Fix[]; costs?: FixCosts; periods?: number; effort?: { name: string; words: string }[]
-    left_out?: { name: string; words: string }[]; assumed?: string[]; caution?: string | null
+    left_out?: { name: string; words: string }[]; assumed?: string[]; memory?: { checked: boolean; ones: number; could: number; gpu_gb: number; fill: number; words: string } | null; caution?: string | null
   } | null
   limits: string[]; warnings: string[]; credit: string
   /** The fixes are ranked. What one job cost may still be running. Missing in results saved by older builds. */

@@ -26,6 +26,7 @@ export const tooBusy = ({ level, kind, load }: Pick<Row, 'level' | 'kind' | 'loa
 export function short(id: string, kind: OptionInput['kind']) {
   if (kind === 'keep') return 'Keep'
   if (kind === 'reschedule') return 'Backfill'
+  if (kind === 'commit') return id.replace(/^Commit to (\d+) .*$/, 'Commit\u00a0$1')
   return id.replace(/ GPUs?$/, '').replace('Rent after', 'Rent').replace('Optimize code', 'Code').replace(/ of jobs\)/, ')').replace(/ (h|\d+)$/, '\u00a0$1')
 }
 
@@ -118,7 +119,7 @@ export function complete(data: unknown, base: Scenario): Scenario {
   const imported = (given.workload as Loose | undefined)?.kind === 'import'
   const s = same(given, imported ? { ...base, workload: { kind: 'import' } } : base, 'scenario') as Scenario
   for (const o of s.options) {
-    const like = { buy: { add_gpus: 1 }, rent: { max_wait_h: 1 }, optimize: { speedup: 1.2, share: 1, hours: 0, wage: 0 }, keep: {}, reschedule: {} }[o?.kind]
+    const like = { buy: { add_gpus: 1 }, rent: { max_wait_h: 1 }, commit: { gpus: 1, price_per_gpu_hour: 1, months: 1 }, optimize: { speedup: 1.2, share: 1, hours: 0, wage: 0 }, keep: {}, reschedule: {} }[o?.kind]
     if (!like || Object.keys(like).some((k) => typeof (o as unknown as Loose)[k] !== 'number')) throw new Error('This scenario has an unusable option.')
   }
   // Optional fields. Missing and null both mean the default.

@@ -261,6 +261,7 @@ function Ways({ view, k, described }: { view: View; k: number; described: boolea
           </tr>
         ))}</tbody>
       </table>
+      {view.options.filter((o) => o.commit).map((o) => <p key={o.id}><b>{o.id}.</b> {o.commit!.words}</p>)}
       <p className="note">
         The best listed option of each kind at today's demand. {steady && `Better off is hours saved at ${rate(view.v_grid[k])} an hour, minus the added cost. `}
         {described && 'This is less certain than using a job log, because the jobs are described and not recorded.'}

@@ -194,3 +194,16 @@ Readings chosen where the spec left room, newest section last.
 ## Run time guesses for smallest jobs first (29 December 2026)
 - Tested five simple guesses on the same Helios periods. The ones that match the GPU count gave 13 to 14% less waiting, and those that ignore it 12% less and 13% more. The app keeps the longest of the last 5 with the same GPU count.
 - The study commands for job order and job cost failed on a clean run, because worker processes could not find a helper by name. Fixed. The results did not change.
+
+## Memory check for sharing (29 December 2026)
+- Jobstats keeps the most GPU memory each job had in use, not the average, so its data can answer whether two jobs fit. It was read as an average before. Only the wording was wrong.
+- `gpu_mem` in a CSV is an average, so it is not used for this check. `gpu_mem_gb` is the peak.
+- The two halves are now placed on real GPUs, checked against a slow second version and against the engine with nobody sharing.
+- The limit of 20% of compute stays with memory data. Two jobs that each keep a GPU busy would slow each other far more than 1.2x.
+- The study in `studies/which_fix` has no memory data, so its results still ignore memory.
+
+## Committed rental (29 December 2026)
+- It is an option of its own kind, simulated like bought GPUs and priced for every hour of the month. Scenarios without one give the same results as before.
+- The rented GPUs are taken to be as fast as the pool's own and to join it. Networking between a cloud and a local cluster is not modeled.
+- The percentage compares two prices only. The table next to it says what the commitment does to waiting. Fees per job are left out of the percentage.
+- The length does not change the monthly cost. It sets the total that is owed.

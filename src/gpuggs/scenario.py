@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from math import isfinite
 
-from .economics import ENOUGH, MARGIN, WAGE, Cloud, Option, measured_speedup, ownership_cost, staff_prices
+from .economics import ENOUGH, KINDS, MARGIN, WAGE, Cloud, Option, measured_speedup, ownership_cost, staff_prices
 from .engine import POLICIES
 from .synthetic import Workload
 
@@ -43,6 +43,7 @@ DEFAULT = {
 #   price_range            {"gpu": [low, high], "cloud": [low, high]}, either may be null
 #   enough                 a fix with no new hardware leads when it gets this share of the best gain (default .9)
 #   staff                  {"wage": dollars an hour, "hours": {"backfill": [to set up, a month], ...}}, for fixes that take staff time
+#   options[] of kind commit   {"gpus", "price_per_gpu_hour", "months"}: cloud GPUs rented for good, paid for every hour
 #   options[].other_cost   one-time cost of an optimize option besides its hours (default 0)
 #   options[].measured     [[hours before, hours after], ...]. Its speedup replaces options[].speedup
 
@@ -196,9 +197,12 @@ def _workload(f: _Fields, gpus: int) -> Workload | None:
 
 
 def _option(f: _Fields, wage: float, staff: dict) -> Option:
-    kind = f.text("kind", ("keep", "buy", "rent", "reschedule", "optimize"))
+    kind = f.text("kind", KINDS)
     if kind == "buy":
         return Option(kind, add_gpus=f.number("add_gpus", 1, 512, whole=True))
+    if kind == "commit":
+        return Option(kind, add_gpus=f.number("gpus", 1, 512, whole=True), price=f.number("price_per_gpu_hour", 0, 1e4),
+                      months=f.number("months", 1, 240, whole=True))
     if kind == "rent":
         return Option(kind, max_wait_h=f.number("max_wait_h", 0, 10_000))
     if kind == "optimize":

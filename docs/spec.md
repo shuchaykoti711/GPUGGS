@@ -24,10 +24,13 @@ simulate(jobs, gpus, policy="easy", overflow=None) -> Result   # Result gains .c
 | keep | none | current pool and policy | 0 |
 | buy | add_gpus | more GPUs | add_gpus x monthly ownership cost |
 | rent | max_wait_h | overflow rule | cloud price x cloud GPU-hours + fee x cloud jobs |
+| commit | gpus, price per GPU-hour, months | the rented GPUs join the pool | gpus x price x 730, used or not |
 | reschedule | policy | fcfs to easy | staff time, the same as backfill in section 12 |
 | optimize | speedup, share of jobs, engineering hours, wage | runtime and estimate divided by speedup for a fixed seeded share of jobs | engineering cost per month |
 
 Optional inputs, left out of a scenario when unused: `pool.cutoff` (the busy level above which nothing is recommended, .5 to .99, default .95), `cloud.max_gpus`, `cloud.speed`, `price_range` (a low and high price for GPUs and cloud, which reprices without simulating), `enough` (section 4, .5 to 1, default .9), `staff` (hourly rate, and hours to set up and hours a month for each fix), `options[].other_cost` and `options[].measured` (run times before and after; the speedup is total before over total after, rounded down).
+
+**A committed rental** is optional and never in the default list, and no price is suggested. It also says: "Committing is worth it if you use these GPUs more than X% of the time", with X the committed price over the hourly cloud price.
 
 **A guessed speedup is never the answer.** An optimize option leads, is best, is safest or appears in what would change only when it has measured run times. Otherwise it is priced and listed last, marked "if you can make jobs 1.2x faster", with what it would be worth under the answer.
 
@@ -71,7 +74,7 @@ For each scenario and option, across replicates: mean wait, mean turnaround, cas
 **Check against reference/demand_map.csv.** Same lab: 8 GPUs, exact load 0.70, median runtime 1.187 h, sigma 1.8, cap 168 h, default GPU mix, policy easy_oracle, ownership $882.27, cloud $2.73, optimize 1.2x on all jobs for $256.52. Counting the guessed speedup, expect the same best option at v = 1 for every scenario from -20% to +25%, and mean waits within about 20% in stable rows. Random streams differ, so exact matches are not expected. Expected order at v = 1: optimize, optimize, rent after 4 h, for -20%, same, +25%. The last is close to other options.
 
 ## 5. Import
-**CSV columns:** job_id, submit, start, end, runtime_s, gpus, user, estimate_s, state, gpu_util, gpu_mem (average percent). Required: submit, gpus, and runtime_s or both start and end. Times are ISO 8601 or Unix seconds.
+**CSV columns:** job_id, submit, start, end, runtime_s, gpus, user, estimate_s, state, gpu_util, gpu_mem (average percent), gpu_mem_gb (peak on one GPU). Required: submit, gpus, and runtime_s or both start and end. Times are ISO 8601 or Unix seconds.
 
 **Slurm,** pipe-separated with header:
 ```text
@@ -191,7 +194,7 @@ Approved on 28 December 2026. Code in `waiting.py`, `fixes.py`, `jobstats.py` an
 
 **Match.** Every result starts with real against replayed waits, for one-GPU and multi-GPU jobs. If the average is off by more than 2x, waits are explained but no savings are shown.
 
-**Always say:** Slurm priorities, fairshare and limits are not modeled. People may submit more once waits fall. Low use is not always waste. Sharing is optimistic. No user is named or ranked.
+**Always say:** Slurm priorities, fairshare and limits are not modeled. People may submit more once waits fall. Low use is not always waste. Without peak memory in the log, "Memory was not checked, so this may be too optimistic." No user is named or ranked.
 
 **Storage.** The settings are kept with the pool and are in backups. The finished diagnosis is kept with the results and is not.
 
