@@ -1,5 +1,16 @@
 [
   {
+    "id": "example-jam",
+    "story": "A team shares 16 GPUs and runs jobs strictly in the order they arrive. One in twenty needs all 16 at once.",
+    "watch": "GPUs sit free while small jobs are stuck behind a big one. On the other side, small jobs slip into the gaps.",
+    "scenario": {
+      "name": "Traffic jam",
+      "workload": {"load": 0.45, "median_runtime_h": 3, "sigma": 1, "max_runtime_h": 24, "users": 12, "gpu_mix": [[1, 0.75], [4, 0.2], [16, 0.05]]},
+      "pool": {"gpus": 16, "policy": "fcfs"},
+      "options": [{"kind": "keep"}, {"kind": "reschedule"}, {"kind": "buy", "add_gpus": 2}, {"kind": "buy", "add_gpus": 4}, {"kind": "rent", "max_wait_h": 24}]
+    }
+  },
+  {
     "id": "example-quiet",
     "story": "Five researchers share 8 GPUs that sit idle most of the week. Somebody wants to buy more.",
     "watch": "Most blocks stay dark and almost nobody lines up, so another GPU would sit idle too.",
@@ -18,17 +29,6 @@
       "workload": {"load": 0.9, "median_runtime_h": 0.75, "sigma": 0.8, "max_runtime_h": 8, "users": 40, "gpu_mix": [[1, 1]]},
       "pool": {"gpus": 4, "policy": "easy"},
       "options": [{"kind": "keep"}, {"kind": "buy", "add_gpus": 1}, {"kind": "buy", "add_gpus": 2}, {"kind": "rent", "max_wait_h": 4}]
-    }
-  },
-  {
-    "id": "example-jam",
-    "story": "A team shares 16 GPUs and runs jobs strictly in the order they arrive. One in twenty needs all 16 at once.",
-    "watch": "GPUs sit free while small jobs are stuck behind a big one. On the other side, small jobs slip into the gaps.",
-    "scenario": {
-      "name": "Traffic jam",
-      "workload": {"load": 0.45, "median_runtime_h": 3, "sigma": 1, "max_runtime_h": 24, "users": 12, "gpu_mix": [[1, 0.75], [4, 0.2], [16, 0.05]]},
-      "pool": {"gpus": 16, "policy": "fcfs"},
-      "options": [{"kind": "keep"}, {"kind": "reschedule"}, {"kind": "buy", "add_gpus": 2}, {"kind": "buy", "add_gpus": 4}, {"kind": "rent", "max_wait_h": 24}]
     }
   },
   {

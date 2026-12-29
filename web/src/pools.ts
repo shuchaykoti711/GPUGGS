@@ -4,7 +4,7 @@ import { checked, save, saved, type ChoiceInputs } from './choice'
 import * as db from './db'
 import { complete, CUTOFF, cutoffOf, exact, gridIndex, hours, money, move, rate } from './format'
 import type { Scenario, View } from './types'
-import { exampleUrl } from './examples'
+import { exampleUrl, FIRST } from './examples'
 import { ENGINE, EXAMPLE, EXAMPLE_VIEW } from './useEngine'
 
 /** What a result said, small enough to list. */
@@ -136,6 +136,12 @@ export const baseOf = (pool: Pick<Pool, 'id' | 'base'>): Scenario => {
 }
 
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, '0')).join('')
+interface Shipped { scenario: Scenario; view: View; results: unknown }
+async function shippedExample(id: string): Promise<Shipped> {
+  const got = await fetch(exampleUrl(id))
+  if (!got.ok) throw new Error(`The example did not load (${got.status}).`)
+  return await got.json() as Shipped
+}
 const seed = (): Pool => ({ id: 'example', scenario: EXAMPLE, created: 0, updated: 0, summary: summarize(EXAMPLE_VIEW, EXAMPLE.v), logName: null })
 
 /** All pools and their history. Changes show at once and are written to the browser's database behind the scenes. */
@@ -145,6 +151,7 @@ export function usePools() {
   const [ready, setReady] = useState(false)
   const [trouble, setTrouble] = useState('')
   const [writing, setWriting] = useState(0)
+  const [empty, setEmpty] = useState(false)      // a first visit, which starts with one example
   const now = useRef({ pools, runs })
 
   const write = useCallback(async (...jobs: (() => Promise<unknown>)[]) => {
@@ -168,14 +175,14 @@ export function usePools() {
         found = { pools: p, runs: r.sort((a, b) => b.at - a.at) }
       } catch (e) { setTrouble(`Nothing will be kept after you close this tab. This browser blocks storage (${(e as Error)?.message || 'no reason given'}).`) }
       if (!live) return
-      show(found.pools.length ? { ...found, pools: found.pools.sort((a, b) => a.created - b.created) } : { pools: [seed()], runs: [] })
-      if (!found.pools.length) void db.put('pools', seed()).catch(() => {})
+      show({ ...found, pools: found.pools.sort((a, b) => a.created - b.created) })
       setReady(true)
+      setEmpty(!found.pools.length)
     })()
     return () => { live = false }
   }, [show])
 
-  return useMemo(() => {
+  const store = useMemo(() => {
     const find = (id: string) => now.current.pools.find((p) => p.id === id)
     const set = (id: string, patch: Partial<Pool>) => {
       const old = find(id)
@@ -186,7 +193,7 @@ export function usePools() {
     }
     const insert = (pool: Pool, ...more: (() => Promise<unknown>)[]) => {
       show({ pools: [...now.current.pools, pool] })
-      void navigator.storage?.persist?.().catch(() => false)   // ask the browser not to clear it when space runs low
+      if (!pool.id.startsWith('example')) void navigator.storage?.persist?.().catch(() => false)   // ask the browser not to clear it when space runs low
       return write(() => db.put('pools', pool), ...more)
     }
     return {
@@ -206,9 +213,7 @@ export function usePools() {
       async addExample(id: string) {
         if (find(id)) return
         if (id === 'example') return void await insert(seed())
-        const got = await fetch(exampleUrl(id))
-        if (!got.ok) throw new Error(`The example did not load (${got.status}).`)
-        const { scenario, view, results } = await got.json() as { scenario: Scenario; view: View; results: unknown }
+        const { scenario, view, results } = await shippedExample(id)
         if (find(id)) return
         await insert({ id, scenario, created: Date.now(), updated: 0, summary: summarize(view, scenario.v), logName: null },
           () => db.put('results', { id, view, results: JSON.stringify(results), scenario, engine: ENGINE } satisfies Saved))
@@ -273,5 +278,8 @@ export function usePools() {
       pools, runs, ready, trouble, saving: writing > 0,
     }
   }, [pools, runs, ready, trouble, writing, show, write])
+
+  useEffect(() => { if (empty) { setEmpty(false); void store.addExample(FIRST).catch(() => store.addExample('example')) } }, [empty, store])
+  return store
 }
 export type Pools = ReturnType<typeof usePools>

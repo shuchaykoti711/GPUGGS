@@ -6,9 +6,13 @@ import { EXAMPLE } from './useEngine'
 const FILES = import.meta.glob<string>('./generated/examples/*.json', { eager: true, query: '?url', import: 'default' })
 export const exampleUrl = (id: string) => new URL(FILES[`./generated/examples/${id}.json`], document.baseURI).href
 
+/** The first example everywhere: in the list, on the opening page and in the sidebar of a new visitor. */
+export const FIRST = 'example-jam'
+const others = list.map((x) => ({ id: x.id, name: x.scenario.name, gpus: x.scenario.pool?.gpus ?? EXAMPLE.pool.gpus, story: x.story, watch: x.watch }))
 const ALL = [
+  ...others.filter((x) => x.id === FIRST),
   { id: 'example', name: EXAMPLE.name, gpus: EXAMPLE.pool.gpus, story: 'Six people share 8 GPUs that are busy 70% of the time. A few jobs run for days, and those cause most of the waiting.', watch: 'A single long job can hold up the line for hours.' },
-  ...list.map((x) => ({ id: x.id, name: x.scenario.name, gpus: x.scenario.pool?.gpus ?? EXAMPLE.pool.gpus, story: x.story, watch: x.watch })),
+  ...others.filter((x) => x.id !== FIRST),
 ]
 export const storyOf = (id: string) => ALL.find((x) => x.id === id) ?? null
 

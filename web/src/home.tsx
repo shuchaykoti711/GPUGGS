@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { download, hours, money, percent, smallEnough, when } from './format'
-import { ExampleList } from './examples'
+import { ExampleList, FIRST } from './examples'
 import { HowShort, Star } from './how'
 import { NOT_MODELED } from './importer'
 import { HOUR_HELP, NumberField } from './inputs'
@@ -16,10 +16,9 @@ export function Home({ store }: { store: Pools }) {
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null)
   const { pools, runs } = store
   const first = pools.every((p) => p.id.startsWith('example'))
-  const mine = pools.filter((p) => p.id !== 'example')
   const latest = runs.slice(0, 6)
   const watch = async () => {
-    try { await store.addExample('example-jam'); location.hash = '#pool/example-jam/watch' } catch { location.hash = '#examples' }
+    try { await store.addExample(FIRST); location.hash = `#pool/${FIRST}/watch` } catch { location.hash = '#examples' }
   }
   const name = (id: string) => pools.find((p) => p.id === id)?.scenario.name
   const restore = async (file?: File) => {
@@ -70,7 +69,7 @@ export function Home({ store }: { store: Pools }) {
         {paths}
         <section aria-labelledby="examples-title">
           <h2 id="examples-title">Start with an example</h2>
-          <ExampleList store={store} only="example-jam" />
+          <ExampleList store={store} only={FIRST} />
           <p className="no-data"><a href="#examples">All examples</a></p>
         </section>
         <section aria-labelledby="do-title">
@@ -83,7 +82,7 @@ export function Home({ store }: { store: Pools }) {
           <TryExamples />
         </section>
       </>}
-      {(!first || mine.length > 0) && <section aria-labelledby="pools-title">
+      {(!first || pools.length > 1) && <section aria-labelledby="pools-title">
         <div className="bar">
           {first ? <h2 id="pools-title">Pools</h2> : <h1 id="pools-title">Pools</h1>}
           {!first && <a className="button main small" href="#new">New pool</a>}
