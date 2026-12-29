@@ -14,7 +14,6 @@
     "id": "example-lab",
     "question": "Should our startup buy more GPUs or rent?",
     "tab": "overview",
-    "next": "Before you pay for cloud, try backfill. It needs no new hardware and gives most of the same gain. Then see how much waiting is left.",
     "story": "A startup has 12 people and 16 GPUs. Nobody has exported a job log yet, so these are four rough numbers: GPUs, people, how busy, and a typical job length.",
     "watch": "Jobs run strictly in order. When a job needs 8 GPUs, everyone behind it waits.",
     "scenario": {
@@ -99,7 +98,6 @@
     "tab": "fix",
     "story": "A research lab has 24 GPUs, and its 4-GPU jobs wait more than two days. Most jobs use one GPU. The log records how much each job used its GPUs, and some never touched them.",
     "watch": "One-GPU jobs fill the pool. Some of them hold a GPU and do nothing with it.",
-    "next": "Stop idle jobs before you buy. This page only compares buying, renting, scheduling and faster code. Which fix ranks the rest.",
     "log": {"load": 1.05, "median_runtime_h": 20, "sigma": 1, "max_runtime_h": 168, "users": 14, "gpu_mix": [[1, 0.9], [4, 0.1]], "padding": [1, 2], "days": 112, "seed": 1, "idle": 0.18, "light": 0.25},
     "scenario": {
       "name": "Idle GPUs",
