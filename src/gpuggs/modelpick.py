@@ -241,7 +241,7 @@ def _gap(job: Job) -> dict | None:
         words = (f"{verdict} The two differed on {_count(won + lost, 'prompt')}. {a.name} got {won} of those right "
                  f"and {b.name} got {lost}.")
     elif clear:
-        words = f"{a.name} is clearly better. It scored {points:.1f} points higher. The real gap is likely {least} to {high * 100:.1f} points."
+        words = f"{a.name} is clearly better. It {scored[len(a.name) + 1:]}. The gap is likely {least} to {high * 100:.1f} points."
     else:
         words = (f"Too close to call. {scored}, but the real gap could be anywhere from {-low * 100:.1f} points lower "
                  f"to {high * 100:.1f} higher.")
