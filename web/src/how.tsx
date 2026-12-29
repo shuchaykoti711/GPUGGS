@@ -82,6 +82,11 @@ export const HowShort = () => (
         Pricing comes last. Hours saved are multiplied by the dollar value you set, then the monthly cost of the option is
         subtracted.
       </p>
+      <h3>Which model should you run?</h3>
+      <p>
+        Each model gets a likely range from its test score. The best plan is worked out at the low, measured and high end of every
+        range. If it never changes, you have tested enough.
+      </p>
       <h3>AI Model Economics</h3>
       <p>
         Each model has a value per task: what the finished work is worth, times how often it succeeds, minus running, review and
