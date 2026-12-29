@@ -8,6 +8,8 @@ import json
 from typing import NamedTuple
 
 from .demand import MIN_WEEKS
+from .diagnose import Diagnosis, start
+from .diagnose import report as waiting_report
 from .economics import MARGIN, percent
 from .importer import ImportProblem, RawLog, prepare, read_log
 from .ipw import read_summaries
@@ -38,6 +40,8 @@ class Session:
         self._ready: dict = {}
         self._shipped: tuple = (None, {})
         self._steps = iter(())
+        self._diagnosis: Diagnosis | None = None
+        self._replays = iter(())
 
     def set_scenario(self, text: str) -> str:
         """Replace the scenario. Simulations are kept when only money changed."""
@@ -126,6 +130,23 @@ class Session:
 
     def view(self) -> str:
         return json.dumps(view(self.study, self.checked), allow_nan=False)
+
+    # Why jobs waited in the log, and which fix would help most. It runs beside the simulation above.
+
+    def diagnose(self, ask: str) -> str:
+        """The waiting at once. The fixes follow with diagnose_step."""
+        self._diagnosis, shown = start(self.raw_log, ask)
+        self._replays = self._diagnosis.steps() if self._diagnosis else iter(())
+        return shown
+
+    def diagnose_step(self) -> list[int] | None:
+        return list(next(self._replays, None) or ()) or None
+
+    def diagnosed(self) -> str:
+        return json.dumps(self._diagnosis.view(), allow_nan=False)
+
+    def diagnosis_report(self, name: str, form: str) -> str:
+        return waiting_report(self._diagnosis.view(), name, form)
 
     def replay(self, ids: str) -> str:
         """One week of jobs under each named option."""
