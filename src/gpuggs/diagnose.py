@@ -27,7 +27,7 @@ DAY = 86400
 SPAN, SHORTEST = 28 * DAY, 7 * DAY  # length of a replayed period, and the shortest one between two pool sizes
 MATCH = 2.0  # a replay further off than this gives no savings
 BARELY = 5  # percent of compute. Below it, GPUs count as held and barely used
-LITTLE = 0.02  # a smaller drop in waiting is not worth naming
+LITTLE = 0.05  # a smaller drop in waiting is not worth naming
 # From studies/which_fix: 75% of one-GPU jobs share, 1.2x slower. Upper end of the one-GPU jobs' share of GPU time,
 # periods, typical drop in waiting, periods made worse. A test compares it with the study's results.
 SHARING = ((0.02, 44, 0, 29), (0.10, 32, 15, 7), (0.30, 18, 44, 2), (1, 6, 83, 0))
@@ -365,7 +365,7 @@ class Diagnosis:
             "periods": len(self.windows),
             "rows": rows,
             "effort": [
-                {"name": NAMES.get(k, "More GPUs"), "words": EFFORT[k]} for k in EFFORT if any(r["id"].startswith(k) for r in rows)
+                {"name": NAMES.get(k, "More GPUs"), "words": EFFORT[k]} for k in dict.fromkeys("grow" if r["gpus"] else r["id"] for r in rows)
             ],
             "left_out": [{"name": NAMES[k], "words": x} for k, x in self.fixes.left_out.items()],
             "assumed": self._assumed(totals),
