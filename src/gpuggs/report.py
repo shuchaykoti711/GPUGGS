@@ -75,14 +75,14 @@ def too_busy(row: dict, margin: float) -> str:
     return "Little headroom" if row["kind"] == "rent" else "Very long waits, little headroom"
 
 
-def _table(d: dict, k: int, dollars: bool, margin: float) -> tuple:
+def _table(d: dict, k: int, dollars: bool, margin: float, guesses: dict) -> tuple:
     over = d["overloaded"]
     head = ["Option", *([] if not dollars else ["Total cost / month"] if over else ["Net benefit / month"]),
             *(["Cash / month"] if dollars else []), "Mean wait", "Mean turnaround", "Cloud GPU-hours / month",
             *(["Pays off", "10th percentile", "Mean of worst tenth"] if dollars and not over else []), "Load"]
     rows = []
-    for r in d["options"]:
-        name = r["id"] + (" (highest gain)" if dollars and not over and r["id"] == d["cells"][k]["best"] else
+    for r in sorted(d["options"], key=lambda r: r["guess"]):        # guessed speedups last
+        name = r["id"] + (f" ({guesses[r['id']]})" if r["guess"] else "") + (" (highest gain)" if dollars and not over and r["id"] == d["cells"][k]["best"] else
                           " (lowest cost)" if dollars and r["id"] == d["cells"][k]["best"] else "")
         if not (r["carries"] and r["by_v"]):
             rows.append([name, too_busy(r, margin), *[""] * (len(head) - 3), busy(r["load"], margin)])
@@ -118,7 +118,8 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
               "results": "The engine reproduces this pool only roughly, so there is no headline recommendation.",
               "none": "This log does not support dollar advice."}[view["advice"]]
     note = view["speedup"][k] if view["advice"] == "full" else None
-    assumed = [("p", act["if"]), *([("p", act["second"])] if "second" in act else []), ("p", view["answer"][k])] if act else []
+    assumed = [("p", act["if"]), *([("p", act["second"])] if "second" in act else []), ("p", view["answer"][k]),
+               *([("p", view["faster"][k])] if view["faster"][k] else [])] if act else []
     if q and grade.get("by_size"):
         assumed.append(("p", "This compares only the options listed here. Which fix would help most also tests stopping idle jobs, "
                              "sharing GPUs and job order."))
@@ -146,7 +147,7 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
                    f"The current pool would be {busy(load, s.margin)} busy. It has very long waits and little headroom.")
             out.append(("p", why
                         + (" Options are ranked by total cost: cash plus the value of all turnaround hours." if dollars else "")))
-        out.append(_table(d, k, dollars, s.margin))
+        out.append(_table(d, k, dollars, s.margin, {o["id"]: o["guess"] for o in view["options"] if "guess" in o}))
     if dollars:
         safe = view["safest"][k]
         below = f"below {percent(s.margin)} busy"

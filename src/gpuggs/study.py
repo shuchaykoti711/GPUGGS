@@ -359,20 +359,20 @@ class Study:
                 rows.append(self._row(option, d, keep, got, overloaded, response, capped))
             cells = []
             for k, v in enumerate(s.v_grid):
-                value = {r["id"]: (r["by_v"][k]["value"], r["load"]) for r in rows if r["by_v"]}
+                value = {r["id"]: (r["by_v"][k]["value"], r["load"]) for r in rows if r["by_v"] and not r["guess"]}
                 best = best_by_net_benefit(value, s.margin)
                 rest = {i: x for i, x in value.items() if i != best}
                 second = best_by_net_benefit(rest, s.margin) if best else None
                 lead = best
                 if best and not overloaded:
-                    gains = {r["id"]: (r["by_v"][k]["net"], r["cash"]) for r in rows if r["by_v"] and r["carries"]}
+                    gains = {r["id"]: (r["by_v"][k]["net"], r["cash"]) for r in rows if r["id"] in value and r["carries"]}
                     lead = leading(gains, [r["id"] for r in rows if r["kind"] in IN_HOUSE], s.enough)
                 cells.append({"v": v, "best": best, "lead": lead, "runner_up": second,
                               "margin": value[best][0] - value[second][0] if second else None})
             scenarios.append({"name": d.name, "multiplier": d.multiplier, "overloaded": overloaded, "level": level(now),
                               "options": rows, "cells": cells})
         each = range(len(s.v_grid))
-        return {"options": [{"id": i, "kind": o.kind, **_measured(o)} for i, o in zip(ids, s.options)],
+        return {"options": [{"id": i, "kind": o.kind, **_measured(o), **({"guess": guess_words(o)} if o.guessed else {})} for i, o in zip(ids, s.options)],
                 "cutoff": s.margin, "enough": s.enough, "v_grid": list(s.v_grid), "v": s.v,
                 "replicates": ready, "settled": ready > 0 or not self._cells(None),
                 "replicates_planned": s.replicates, "gpu_month": s.gpu_month,
@@ -381,6 +381,7 @@ class Study:
                 "action": [action(s.options, scenarios, k, s.v_grid, s.margin) for k in each],
                 "ways": [ways(scenarios, k) for k in each],
                 "speedup": [speedup_note(s.options, scenarios, k, s.margin) for k in each],
+                "faster": [if_faster(s.options, scenarios, k) for k in each],
                 "changes": [what_would_change(s, scenarios, k) for k in each],
                 "prices": [price_check(s, scenarios, k) for k in each],
                 "break_even": [break_even(s, scenarios, k) for k in each],
@@ -394,7 +395,7 @@ class Study:
         s = self.scenario
         load = self._load(option.physics, d.multiplier * response, got)
         row = {"id": option.label, "kind": option.kind, "load": load, "carries": carries(load, s.margin),
-               "level": level(load, s.margin), "response": response, "response_capped": capped, "by_v": []}
+               "level": level(load, s.margin), "guess": option.guessed, "response": response, "response_capped": capped, "by_v": []}
         n = len(got)
         if not n:
             return {**row, "jobs": None, "wait_h": None, "turnaround_h": None, "cash": None, "cloud_gpu_hours": None,
@@ -421,14 +422,15 @@ class Study:
     def _safest(self, scenarios: list[dict], ids: list[str]) -> list[dict]:
         """Per v: the option with the smallest largest-regret among those that carry every scenario."""
         rows = {i: [r for s in scenarios for r in s["options"] if r["id"] == i] for i in ids}
-        able = [i for i in ids if all(r["carries"] and r["by_v"] for r in rows[i])]
+        able = [i for i in ids if all(r["carries"] and r["by_v"] and not r["guess"] for r in rows[i])]
         out = []
         for k, v in enumerate(self.scenario.v_grid):
             # Regret is measured against the best option in each scenario, even one that fails elsewhere.
             table = {i: [r["by_v"][k]["value"] for r in rows[i]] for i in able}
             regret = {}
             if table:
-                top = [max(r["by_v"][k]["value"] for r in s["options"] if r["carries"] and r["by_v"]) for s in scenarios]
+                top = [max(r["by_v"][k]["value"] for r in s["options"] if r["carries"] and r["by_v"] and not r["guess"])
+                       for s in scenarios]
                 regret = max_regret({**table, "": top})
                 del regret[""]
             best = min(regret, key=regret.get) if regret else None
@@ -525,8 +527,29 @@ def _measured(option: Option) -> dict:
     return {"measured": {"speedup": option.speedup, "runs": len(each), "low": min(each), "high": max(each)}}
 
 
+def guess_words(option: Option) -> str:
+    """How a speedup nobody has measured is marked wherever it is listed."""
+    return f"if you can make {'jobs' if option.share == 1 else f'{option.share:.0%} of jobs'} {option.speedup:g}x faster"
+
+
+def if_faster(options: Sequence[Option], scenarios: list[dict], k: int) -> str | None:
+    """What the best guessed speedup would be worth today. It comes after the answer, never in its place."""
+    today = next((s for s in scenarios if s["multiplier"] == 1), None)
+    able = {r["id"]: r for r in today["options"] if r["guess"] and r["carries"] and r["by_v"]} if today else {}
+    if not able:
+        return None
+    top = max(able.values(), key=lambda r: r["by_v"][k]["value"])
+    option = next(o for o in options if o.label == top["id"])
+    worth = (f"hold the average wait at {top['wait_h']:.2f} hours" if today["overloaded"] else
+             f"leave you ${top['by_v'][k]['net']:,.0f} a month better off" if top["by_v"][k]["net"] > 0 else "not pay for itself")
+    words = guess_words(option)
+    return (f"{words[0].upper()}{words[1:]}, that would {worth}, for about ${top['cash']:,.0f} a month of work. "
+            "Nobody has measured this speedup, so it is not the answer. Time a job before and after a change, enter both, "
+            "and it can be.")
+
+
 def speedup_note(options: Sequence[Option], scenarios: list[dict], k: int, margin: float = MARGIN) -> dict | None:
-    """When faster code is today's best option: what that takes for granted, and the best option without it."""
+    """When measured faster code is today's answer: what that takes for granted, and the best option without it."""
     today = next((s for s in scenarios if s["multiplier"] == 1), None)
     best = today and next((o for o in options if o.label == today["cells"][k]["lead"]), None)
     if not best or best.kind != "optimize":
@@ -543,14 +566,11 @@ def speedup_note(options: Sequence[Option], scenarios: list[dict], k: int, margi
     else:
         words = f"{phrase(rows[other]['kind'], other)} is best, ${rows[other]['by_v'][k]['net']:,.0f} a month better off"
     work = f"{best.hours:g} hours of work" + (f" and ${best.other:,.0f}" if best.other else "")
-    premise = f"Only if {work} makes {jobs} {best.speedup:g}x faster."
-    if best.measured:
-        m = _measured(best)["measured"]
-        one = m["runs"] == 1
-        spread = "" if one else f" in total, {m['low']:.2f}x to {m['high']:.2f}x each"
-        premise = (f"Only if {jobs} gain{'s' if best.share == 1 else ''} what the {'one' if one else m['runs']} you measured did: "
-                   f"{best.speedup:g}x{spread}. It takes {work}.")
-    return {"if": premise,
+    m = _measured(best)["measured"]
+    one = m["runs"] == 1
+    spread = "" if one else f" in total, {m['low']:.2f}x to {m['high']:.2f}x each"
+    return {"if": (f"Only if {jobs} gain{'s' if best.share == 1 else ''} what the {'one' if one else m['runs']} you measured did: "
+                   f"{best.speedup:g}x{spread}. It takes {work}."),
             "without": f"Without a speedup, {words}."}
 
 
@@ -568,8 +588,7 @@ def action(options: Sequence[Option], scenarios: list[dict], k: int, grid: Seque
         out["second"] = (f"Highest gain: {_do(top, today)} That is ${gain:,.0f} a month better off. "
                          f"The answer above gets {share_of_best(today, k):.0%} of that with no new hardware.")
     if best.kind == "optimize":
-        note = speedup_note(options, scenarios, k, margin)["if"]
-        return out | {"if": note if best.measured else f"{note} The {best.speedup:g}x is a guess, not a measurement."}
+        return out | {"if": speedup_note(options, scenarios, k, margin)["if"]}
     if len({c["lead"] for c in today["cells"]}) == 1 and len(grid) > 1:
         return out | {"if": "Assumes today's demand. The answer is the same at every value of an hour tried, "
                             f"${min(grid):,g} to ${max(grid):,g}."}
@@ -602,7 +621,7 @@ def _priced(scenario: Scenario, d: dict, k: int, what: str, price: float) -> dic
     else:
         cloud = replace(s.cloud, price=price)
     for option, r in zip(s.options, d["options"]):
-        if r["by_v"]:
+        if r["by_v"] and not option.guessed:
             cash = option.monthly_cash(gpu_month=month, cloud=cloud, cloud_gpu_hours=r["cloud_gpu_hours"], cloud_jobs=r["cloud_jobs"],
                                        rate=s.rate, years=s.years)
             value[r["id"]] = r["by_v"][k]["value"] + r["cash"] - cash, r["load"]
@@ -696,7 +715,7 @@ def what_would_change(scenario: Scenario, scenarios: list[dict], k: int) -> list
         best, v = s["cells"][k]["best"], scenario.v_grid[k]
         if best is None:
             continue
-        rows = {r["id"]: r for r in s["options"] if r["carries"] and r["by_v"]}
+        rows = {r["id"]: r for r in s["options"] if r["carries"] and r["by_v"] and not r["guess"]}
         hours = lambda r: (r["by_v"][k]["value"] + r["cash"]) / v if v else 0
         low, high, below, above = 0.0, None, None, None
         for other, r in rows.items():

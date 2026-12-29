@@ -36,7 +36,9 @@ def test_agrees_with_the_separate_implementation(name, multiplier, best):
     assert s.gpu_month == pytest.approx(882.27, abs=.005)
     rows = {r["option"]: r for r in csv.DictReader((REFERENCE / "demand_map.csv").open()) if r["demand"] == name}
     got = Study(s).run().price()["scenarios"][0]
-    assert got["cells"][0]["best"] == best
+    # The other implementation ranks the guessed speedup too, so compare the values, not the answer.
+    assert max((r for r in got["options"] if r["carries"]), key=lambda r: r["by_v"][0]["value"])["id"] == best
+    assert got["cells"][0]["best"] != "Optimize code 1.2x"
     names = {"Keep current pool": "keep", "Buy 1 GPU": "buy 1", "Buy 2 GPUs": "buy 2", "Buy 4 GPUs": "buy 4",
              "Rent after 4 h": "rent after 4 h",
              "Rent after 24 h": "rent after 24 h", "Optimize code 1.2x": "tune code 1.2x"}
@@ -117,9 +119,9 @@ def test_the_action_says_what_to_do_and_what_it_assumes():
     same = [{"name": "same", "multiplier": 1}]
     at = lambda one, v=2: Study(small(options=[{"kind": "keep"}, one], demand=same, v=v)).run().price()["action"]
     code = {"kind": "optimize", "speedup": 1.2, "share": 1, "hours": 1, "wage": 1}
-    assert at(code)[-1]["do"].startswith("Speed up the code. The work costs about $")
-    assert at(code)[-1]["if"].endswith("makes every job 1.2x faster. The 1.2x is a guess, not a measurement.")
-    assert "guess" not in at(code | {"measured": [[1.2, 1]]})[-1]["if"]
+    assert at(code)[-1]["do"] == "Change nothing. No listed option is worth its cost."       # nobody measured it
+    code |= {"measured": [[1.2, 1]]}
+    assert at(code)[-1]["do"].startswith("Speed up the code. The work costs about $") and "guess" not in at(code)[-1]["if"]
     rent = at({"kind": "rent", "max_wait_h": 4}, v=10_000)
     assert rent[-1]["do"].startswith("Rent cloud GPUs for jobs that have waited 4 hours. That costs about $")
     assert rent[-1]["if"] == ("Assumes today's demand, and that a result one hour sooner is worth $10,000. "
@@ -153,7 +155,7 @@ def test_safest_option_carries_every_scenario_and_has_the_smallest_regret():
 
 def test_the_best_option_without_a_speedup():
     options = [{"kind": "keep"}, {"kind": "buy", "add_gpus": 1}, {"kind": "rent", "max_wait_h": 4},
-               {"kind": "optimize", "speedup": 1.2, "share": .5, "hours": 1, "wage": 1}]
+               {"kind": "optimize", "speedup": 1.2, "share": .5, "hours": 1, "wage": 1, "measured": [[12, 10]]}]
     got = Study(small(options=options, demand=[{"name": "same", "multiplier": 1}])).run().price()
     rows, cells = got["scenarios"][0]["options"], got["scenarios"][0]["cells"]
     for k, note in enumerate(got["speedup"]):
@@ -161,7 +163,7 @@ def test_the_best_option_without_a_speedup():
             assert note is None
             continue
         top = max(rows[:3], key=lambda r: r["by_v"][k]["net"])
-        assert "makes 50% of jobs 1.2x faster" in note["if"]
+        assert "Only if 50% of jobs gain what the one you measured did: 1.2x." in note["if"]
         assert ("keeping" if top["kind"] == "keep" else top["id"].split(" ", 1)[1].split(" h")[0]) in note["without"]
     assert any(got["speedup"])
 
@@ -375,6 +377,23 @@ def test_the_note_says_where_a_measured_speedup_comes_from():
 def test_runs_that_show_no_speedup_or_are_broken_are_refused(runs):
     with pytest.raises(ScenarioError):
         scenario(options=tuned(measured=runs))
+
+
+def test_a_guessed_speedup_is_listed_and_never_the_answer():
+    """The same numbers, measured and not. Only the measured one may lead, be safest or appear in what would change."""
+    options = lambda **x: [{"kind": "keep"}, {"kind": "buy", "add_gpus": 1}, *tuned(hours=1, **x)]
+    guess, real = (Study(small(options=options(**x))).run().price() for x in ({}, {"measured": [[12, 10]]}))
+    name = "Optimize code 1.2x"
+    assert [r["by_v"] for d in guess["scenarios"] for r in d["options"]] == [r["by_v"] for d in real["scenarios"] for r in d["options"]]
+    leads = lambda p: {c[x] for d in p["scenarios"] for c in d["cells"] for x in ("best", "lead", "runner_up")}
+    assert name in leads(real) and name not in leads(guess)
+    assert guess["options"][2]["guess"] == "if you can make jobs 1.2x faster" and "guess" not in real["options"][2]
+    for part in ("safest", "action", "answer", "changes", "prices", "break_even", "turns", "speedup"):
+        assert "1.2x" not in str(guess[part]) and "Speed up" not in str(guess[part]), part
+    k = guess["v_grid"].index(1)
+    net = next(d for d in guess["scenarios"] if d["multiplier"] == 1)["options"][2]["by_v"][k]["net"]
+    assert guess["faster"][k].startswith(f"If you can make jobs 1.2x faster, that would leave you ${net:,.0f} a month better off")
+    assert not any(real["faster"])
 
 
 # Price ranges and break-even points

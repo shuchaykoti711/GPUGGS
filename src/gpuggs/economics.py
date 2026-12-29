@@ -134,6 +134,11 @@ class Option:
         return "Switch to backfill" if self.kind == "reschedule" else "Keep current pool"
 
     @property
+    def guessed(self) -> bool:
+        """A speedup nobody has measured. It is priced and listed, and never the answer."""
+        return self.kind == "optimize" and not self.measured
+
+    @property
     def physics(self) -> tuple:
         """What the simulation depends on. Options that differ only in money share results."""
         return {"keep": ("keep",), "buy": ("buy", self.add_gpus), "rent": ("rent", self.max_wait_h),
