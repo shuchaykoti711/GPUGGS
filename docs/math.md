@@ -116,6 +116,29 @@ Hand-checked, with Big 21/24 at 40 s, Small 18/24 at 12 s and 8 hours:
 
 These are ranges, not probabilities. Two models at opposite ends of their ranges at once is unlikely, so the check is cautious.
 
+## Why jobs waited
+Only recorded times are used. At time t the free GPUs are the pool size at t less the GPUs of every job then running. For a job that asked for g GPUs and waited more than 60 seconds, its wait is split at every moment the free count changes:
+
+    short = time with free < g
+    free  = time with free >= g
+    share with enough free = sum of free / sum of all waits
+
+Example: 4 GPUs. A runs from hour 1 to 10 on 3. B wants 2 at hour 1 and starts at hour 11. Only 1 is free until hour 10, then 4. So 9 hours short, 1 hour free, and 10% was not a shortage.
+
+Two waiting jobs can count the same free GPUs, so this is a share of waiting, not of GPU time. When at least 20 jobs needed a quarter of the pool, the page compares how often that much was free with how many of them started within a minute. If they start at once far more often than there was room, people may be waiting before they submit.
+
+## Which fix
+Each period is replayed with the jobs and arrival times as recorded, then again with one thing changed. The first 28 days only fill the queue and train the time estimates when there is enough log.
+
+    cut = 1 - waiting with the fix / waiting without it
+
+- Idle jobs: jobs over 2 hours are cut to 2 hours, in random order, until 3% of the GPU time is won back. With GPU use, exactly the jobs at 0% are cut.
+- Sharing: half of the one-GPU jobs count as half a GPU and run 1.2x as long. With GPU use, only jobs under 20% of compute and memory.
+- Time limits: the estimate is the true run time.
+- More GPUs: 5% and 10%, rounded, at least 1.
+
+Savings are shown only when the replayed average wait is within 2x of the recorded one.
+
 ## Error factor
     exp(|ln((1 + simulated minutes) / (1 + recorded minutes))|)
 
