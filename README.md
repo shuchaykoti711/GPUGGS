@@ -117,7 +117,7 @@ For the app:
 
 Then open http://localhost:5173.
 
-The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 826 automated tests run on every update.
+The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 827 automated tests run on every update.
 
 ## More tools
 
@@ -145,7 +145,7 @@ G-PUGGs is not connected to any of these authors. None of them made, reviewed or
 - [Slurm simulators](https://ubccr-slurm-simulator.github.io/) run Slurm's own code on past jobs, so they can test priorities and limits that G-PUGGs leaves out.
 - [ComputeScope](https://github.com/deionchaudhary1/compute-scope) is the most similar tool. It also runs in the browser, replays Slurm and Helios jobs, and compares queue rules, buying and cloud. It covers mixed GPU types and which machine each job lands on, which G-PUGGs does not. G-PUGGs adds why jobs waited, the ranked fixes, and hiding savings when a replay is far off.
 
-**Interface:** tables, buttons, notices and checkboxes from [OpenUI](https://github.com/thesysdev/openui), MIT.
+**Interface:** tables, buttons, tabs, fields, menus and other controls from [OpenUI](https://github.com/thesysdev/openui), MIT.
 
 To cite it, see [CITATION.cff](CITATION.cff).
 
