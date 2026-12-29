@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { blank, EXAMPLES, fromFile, fromLink, isPublished, MOST, PAPER, PAPER_RESULT, save, saved, sourceOf, toFile, toLink, type Change, type ChoiceInputs, type ChoiceResult, type Imported, type Limit, type ModelInput } from './choice'
+import { API, apiModel, blank, EXAMPLES, fromFile, fromLink, isPublished, MOST, PAPER, save, saved, sourceOf, START, toFile, toLink, type Change, type ChoiceInputs, type ChoiceResult, type Imported, type Limit, type ModelInput } from './choice'
 import { count, download, percent, smallEnough } from './format'
 import { NumberField } from './inputs'
 import type { Engine } from './useEngine'
@@ -7,38 +7,41 @@ import type { Engine } from './useEngine'
 const PAPER_URL = 'https://arxiv.org/abs/2610.30858v2'
 const KWH = 3.6      // MJ
 const LIMITS: { key: Limit; label: string; unit: string }[] = [
-  { key: 'tasks', label: 'Tasks a day', unit: 'tasks' }, { key: 'energy', label: 'Energy a day', unit: 'MJ' },
+  { key: 'tasks', label: 'Tasks a day', unit: 'tasks' }, { key: 'energy', label: 'Energy a day', unit: 'kWh' },
   { key: 'budget', label: 'Budget a day', unit: '$' }, { key: 'hours', label: 'Machine-hours a day', unit: 'hours' },
 ]
 const color = (j: number) => `var(--series-${j + 1})`
 const plain = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: x >= 100 ? 0 : x >= 1 ? 2 : 4 })
 const exactly = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 3 })
 const dollars = (x: number) => `${x < 0 ? '-' : ''}$${Math.abs(x).toLocaleString('en-US', Math.abs(x) < 1000 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`
+const energy = (mj: number) => `${plain(mj / KWH)} kWh (${plain(mj)} MJ)`
 const amount = (x: number, unit: string) =>
-  unit === '$' ? dollars(x) : unit === '$/kWh' ? `${dollars(x)} / kWh` : unit === 'x' ? `${plain(x)}x` : unit === 'share' ? `${(x * 100).toFixed(1)}%` : `${plain(x)} ${unit}`
+  unit === 'MJ' ? energy(x) : unit === '$' ? dollars(x) : unit === '$/kWh' ? `${dollars(x)} / kWh` : unit === 'x' ? `${plain(x)}x` : unit === 'share' ? `${(x * 100).toFixed(1)}%` : `${plain(x)} ${unit}`
 
 interface Shown { of: ChoiceInputs; result: ChoiceResult | null; problem: string }
 /** Results already worked out, by their inputs. */
 const answers = new Map<string, Omit<Shown, 'of'>>(EXAMPLES.map((x) => [JSON.stringify(x.inputs), { result: x.result, problem: '' }]))
 
-/** The comparison in the address, else the saved one, else the paper's. visiting: it is not the saved one, so saving waits for a yes. */
+/** The comparison in the address, else the saved one, else the first example. visiting: it is not the saved one, so saving waits for a yes. */
 function read(): { inputs: ChoiceInputs; damaged: boolean; visiting: boolean } {
   const text = location.hash.slice(1).split('/')[1], mine = saved()
-  if (!text) return { inputs: mine ?? PAPER, damaged: false, visiting: false }
+  if (!text) return { inputs: mine ?? START, damaged: false, visiting: false }
   try {
     const inputs = EXAMPLES.find((x) => x.id === text)?.inputs ?? fromLink(text)
     return { inputs, damaged: false, visiting: !!mine && JSON.stringify(mine) !== JSON.stringify(inputs) }
-  } catch { return { inputs: mine ?? PAPER, damaged: true, visiting: false } }
+  } catch { return { inputs: mine ?? START, damaged: true, visiting: false } }
 }
 
 /** A number that may be left out. */
-function Optional({ label, unit, value, max = 1e9, scale = 1, help, onChange }: {
-  label: string; unit?: string; value: number | null | undefined; max?: number; scale?: number; help?: string; onChange: (x: number | null) => void
+function Optional({ label, unit, value, max = 1e9, scale = 1, round, help, onChange }: {
+  label: string; unit?: string; value: number | null | undefined; max?: number; scale?: number; round?: boolean; help?: string; onChange: (x: number | null) => void
 }) {
   const id = useId()
-  const shown = value === null || value === undefined ? '' : String(Number((value * scale).toPrecision(10)))
+  // Energy is kept in MJ and typed in kWh, so what is shown is rounded and what is kept is not.
+  const times = (x: number) => Number((scale === 1 ? x : x * scale).toPrecision(10)), back = (t: string) => Number((Number(t) / scale).toPrecision(12))
+  const shown = value === null || value === undefined ? '' : String(round ? Number(times(value) < 1 ? times(value).toPrecision(4) : times(value).toFixed(2)) : times(value))
   const [text, setText] = useState(shown)
-  useEffect(() => { setText((t) => (t.trim() && shown && Number(t) === Number(shown) ? t : shown)) }, [shown])
+  useEffect(() => { setText((t) => (t.trim() && shown && (Number(t) === Number(shown) || back(t) === value) ? t : shown)) }, [shown])
   const bad = (t: string) => t.trim() !== '' && !(Number(t) >= 0 && Number(t) <= max)
   return (
     <div className="field">
@@ -48,7 +51,7 @@ function Optional({ label, unit, value, max = 1e9, scale = 1, help, onChange }: 
           onChange={(e) => {
             const t = e.target.value
             setText(t)
-            if (!e.target.validity.badInput && !bad(t)) onChange(t.trim() ? Number(t) / scale : null)
+            if (!e.target.validity.badInput && !bad(t)) onChange(t.trim() ? back(t) : null)
           }} />
         {unit && <span className="unit">{unit}</span>}
       </span>
@@ -86,7 +89,7 @@ function DecisionMap({ result, inputs }: { result: ChoiceResult; inputs: ChoiceI
   const { cells, wide, high, most_tasks, most_energy, why } = result.map
   if (!cells) return <p className="note">{why}</p>
   const W = 30, H = 22, width = wide * W, height = high * H
-  const { tasks, energy } = inputs.limits
+  const { tasks, energy: cap } = inputs.limits
   const words = (cell: [number, number][]) => {
     const undone = 1 - cell.reduce((a, [, p]) => a + p, 0)
     return [...cell.map(([j, p]) => `${percent(p)} ${result.models[j].label}`), ...(undone > 0.005 ? [`${percent(undone)} undone`] : [])].join(', ')
@@ -114,52 +117,72 @@ function DecisionMap({ result, inputs }: { result: ChoiceResult; inputs: ChoiceI
           })}
         </g>
         {ticks.map((t) => <text key={`x${t}`} x={t * width} y={height + 24} textAnchor="middle">{plain(t * most_tasks)}</text>)}
-        {ticks.map((t) => <text key={`y${t}`} x={-8} y={t * height + 6} textAnchor="end">{plain(t * most_energy)}</text>)}
+        {ticks.map((t) => <text key={`y${t}`} x={-8} y={t * height + 6} textAnchor="end">{plain(t * most_energy / KWH)}</text>)}
         <text x={width / 2} y={height + 52} textAnchor="middle">Tasks a day</text>
-        <text transform={`translate(-72 ${height / 2}) rotate(-90)`} textAnchor="middle">Energy limit, MJ a day</text>
-        {tasks !== null && energy !== null && <circle cx={tasks / most_tasks * width} cy={energy / most_energy * height} r="7" fill="var(--ink)" stroke="var(--page)" strokeWidth="3" pointerEvents="none" />}
+        <text transform={`translate(-72 ${height / 2}) rotate(-90)`} textAnchor="middle">Energy limit, kWh a day</text>
+        {tasks !== null && cap !== null && <circle cx={tasks / most_tasks * width} cy={cap / most_energy * height} r="7" fill="var(--ink)" stroke="var(--page)" strokeWidth="3" pointerEvents="none" />}
       </svg>
       <figcaption aria-live="polite">
-        {spot ? <>{plain(spot.tasks)} tasks, {plain(spot.energy)} MJ ({plain(spot.energy / KWH)} kWh): {words(cells[at!])}.</>
-          : <>Blended colors are mixes. Point at the map for the split.{tasks !== null && energy !== null && ' The dot is your limits.'}</>}
+        {spot ? <>{plain(spot.tasks)} tasks, {energy(spot.energy)}: {words(cells[at!])}.</>
+          : <>Blended colors are mixes. Point at the map for the split.{tasks !== null && cap !== null && ' The dot is your limits.'}</>}
         {' '}The map is the theoretical best, for tasks that can be split. The recommendation above is in whole tasks.
       </figcaption>
     </figure>
   )
 }
 
+/** On a narrow screen the split tasks and the published range move under each row. */
 function Measures({ result, inputs }: { result: ChoiceResult; inputs: ChoiceInputs | null }) {
   const { models, best } = result
+  const hours = models.some((m) => m.per.hour !== null), ranges = models.some((m) => m.range)
   const cell = (key: 'task' | 'hour' | 'mj', j: number) => {
     const x = models[j].per[key]
-    return <td key={key}>{x === null ? <span className="tag">not known</span> : <>{best[key] === j && <span className="most">Most</span>}{best[key] === j ? <b>{dollars(x)}</b> : dollars(x)}</>}</td>
+    return <td>{x === null ? <span className="tag">not known</span> : <>{best[key] === j && <span className="most">Most</span>}{best[key] === j ? <b>{dollars(x)}</b> : dollars(x)}</>}</td>
   }
-  const ranges = models.some((m) => m.range)
+  const range = (r: number[]) => `$${r[0].toFixed(1)} to $${r[1].toFixed(1)}`
   return (
     <div className="scroll">
-      <table className="data">
+      <table className="data measures">
         <thead><tr>
-          <th scope="col">Model and machine</th><th scope="col">Tasks a day</th><th scope="col">If tasks could be split</th><th scope="col">Per task</th><th scope="col">Per machine-hour</th><th scope="col">Per MJ</th>
-          {ranges && <th scope="col">Published range per MJ</th>}
+          <th scope="col">Model and machine</th><th scope="col">Tasks a day</th><th scope="col">Per task</th><th scope="col">Per MJ</th>{hours && <th scope="col">Per machine-hour</th>}
+          <th scope="col" className="extra">If tasks could be split</th>{ranges && <th scope="col" className="extra">Published range per MJ</th>}
         </tr></thead>
-        <tbody>
-          {models.map((m, j) => (
-            <tr key={m.label}>
+        {models.map((m, j) => (
+          <tbody key={m.label}>
+            <tr>
               <th scope="row"><span className="swatch" style={{ background: color(j) }} />{m.label}{inputs && <small className="never">{sourceOf(inputs.models[j])}</small>}{m.never && <small className="never">Never the best pick</small>}</th>
               <td>{m.whole ? <b>{count(m.whole)}</b> : 0}</td>
-              <td className="theory">{exactly(m.tasks)}</td>
-              {cell('task', j)}{cell('hour', j)}{cell('mj', j)}
-              {ranges && <td>{m.range ? `$${m.range[0].toFixed(1)} to $${m.range[1].toFixed(1)}` : ''}</td>}
+              {cell('task', j)}{cell('mj', j)}{hours && cell('hour', j)}
+              <td className="extra theory">{exactly(m.tasks)}</td>{ranges && <td className="extra">{m.range ? range(m.range) : ''}</td>}
             </tr>
-          ))}
-        </tbody>
+            <tr className="below"><td colSpan={hours ? 5 : 4}>If tasks could be split: {exactly(m.tasks)}.{m.range && ` Published range per MJ: ${range(m.range)}.`}</td></tr>
+          </tbody>
+        ))}
       </table>
     </div>
   )
 }
 
+/** Where the dollar values come from. Each fact is in arXiv 2610.30858v2: section 2 and appendix D.1. */
+function Source({ published, typed }: { published: boolean; typed: boolean }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return <>
+    <button className="link" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>Where does this come from?</button>
+    <span id={id} className="source-of" hidden={!open}>
+      {published && <>
+        Expert time x the median hourly wage for that job, minus the cost of running the model. A task counts only when an AI judge says the work
+        wins or ties with an expert's. The judge agreed with human reviewers on 23 of 32 comparisons, all of GLM 5.2's work.{' '}
+      </>}
+      {typed && <>For models you entered: success rate x the expert time and pay you entered, minus the cost of running the model. </>}
+      This is not income.
+    </span>
+  </>
+}
+
 function Limits({ result, inputs, set }: { result: ChoiceResult; inputs: ChoiceInputs; set: (part: Partial<ChoiceInputs>) => void }) {
   const { limits, total, whole } = result
+  const short = (x: number) => String(Number(x.toPrecision(4)))
   return (
     <>
       <div className="scroll">
@@ -168,15 +191,17 @@ function Limits({ result, inputs, set }: { result: ChoiceResult; inputs: ChoiceI
           <tbody>
             {limits.map((x) => {
               const { label, unit } = LIMITS.find((l) => l.key === x.limit)!
-              const one = { tasks: 'task', energy: 'MJ', budget: '$1', hours: 'hour' }[x.limit]
+              const power = x.limit === 'energy', size = power ? KWH : 1      // MJ in one of the units shown
+              const one = { tasks: 'task', energy: 'kWh', budget: '$1', hours: 'hour' }[x.limit]
+              const step = power ? short(x.step / size) : String(x.step)
               return (
                 <tr key={x.limit}>
                   <th scope="row">{label}{x.full && <small className="never">Used up</small>}</th>
-                  <td>{unit === '$' ? dollars(x.whole_used) : exactly(x.whole_used)} of {amount(x.cap, unit)}</td>
-                  <td>{dollars(x.worth)} per {one}{x.full && !x.worth && limits.length > 1 && <small className="never">More of this alone adds nothing</small>}</td>
-                  <td><input type="number" aria-label={`Raise ${label.toLowerCase()} by`} min={0} step="any" defaultValue={x.step} key={inputs.raise[x.limit]}
-                    onBlur={(e) => { const n = Number(e.target.value); if (e.target.value && n >= 0 && n <= 1e9) set({ raise: { ...inputs.raise, [x.limit]: n } }); else e.target.value = String(x.step) }}
-                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /> <span className="unit">{unit}</span></td>
+                  <td>{unit === '$' ? dollars(x.whole_used) : exactly(x.whole_used / size)} of {power ? `${exactly(x.cap / size)} kWh` : amount(x.cap, unit)}{power && <small className="never">{exactly(x.whole_used)} of {exactly(x.cap)} MJ</small>}</td>
+                  <td>{dollars(x.worth * size)} per {one}{power && <small className="never">{dollars(x.worth)} per MJ</small>}{x.full && !x.worth && limits.length > 1 && <small className="never">More of this alone adds nothing</small>}</td>
+                  <td><input type="number" aria-label={`Raise ${label.toLowerCase()} by`} min={0} step="any" defaultValue={step} key={inputs.raise[x.limit]}
+                    onBlur={(e) => { const t = e.target.value, n = Number(t); if (t === step) return; if (t && n >= 0 && n <= 1e9) set({ raise: { ...inputs.raise, [x.limit]: Number((n * size).toPrecision(12)) } }); else e.target.value = step }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /> <span className="unit">{unit}</span>{power && <small className="never">{plain(x.step)} MJ</small>}</td>
                   <td>{x.gain_exact ? dollars(x.gain) : <>{dollars(x.gain_low)} to {dollars(x.gain_high)}<small className="never">Not proved closer</small></>}</td>
                 </tr>
               )
@@ -210,25 +235,33 @@ function Changes({ rows, wide }: { rows: Change[]; wide: number }) {
   )
 }
 
-function ModelForm({ m, n, change, remove }: { m: ModelInput; n: number; change: (part: Partial<ModelInput>) => void; remove?: () => void }) {
+function ModelForm({ m, n, focus, change, remove }: { m: ModelInput; n: number; focus?: boolean; change: (part: Partial<ModelInput>) => void; remove?: () => void }) {
   const published = isPublished(m)
+  // Behind an API only the price and the results are visible.
+  const api = m.machine === API && m.energy_kj == null && m.seconds == null
   const text = (key: 'name' | 'machine', label: string, example: string) => (
-    <label className="field"><span>{label}</span><input type="text" value={m[key]} maxLength={80} placeholder={example} autoComplete="off" onChange={(e) => change({ [key]: e.target.value })} /></label>
+    <label className="field"><span>{label}</span><input type="text" value={m[key]} maxLength={80} placeholder={example} autoComplete="off" autoFocus={focus && key === 'name'} onChange={(e) => change({ [key]: e.target.value })} /></label>
   )
+  const rest = <>
+    <Optional label="Energy per task" unit="kWh" value={m.energy_kj} scale={1 / KWH / 1000} round help={m.energy_kj == null ? 'Blank means unknown.' : `${plain(m.energy_kj / 1000)} MJ`} onChange={(energy_kj) => change({ energy_kj, range: null })} />
+    {!published && <>
+      <Optional label="Machine time per task" unit="seconds" value={m.seconds} onChange={(seconds) => change({ seconds })} />
+      {m.cost === null && !api && <Optional label="Machine price" unit="$ / hour" value={m.machine_price} help="Used with the time when cost is blank." onChange={(machine_price) => change({ machine_price })} />}
+      <Optional label="Tasks tested" value={m.tested} onChange={(tested) => change({ tested })} />
+    </>}
+  </>
   return (
     <fieldset className="model">
       <legend><span className="swatch" style={{ background: color(n) }} />Model {n + 1}<span className="from">{sourceOf(m)}</span></legend>
-      {text('name', 'Model', 'Name')}{text('machine', 'Machine', '8x H100')}
+      {text('name', 'Model', 'Name')}{!api && text('machine', 'Machine', '8x H100')}
       {published
         ? <Optional label="Value per task" unit="$" value={m.value} onChange={(value) => change({ value, range: null })} />
         : <Optional label="Success rate" unit="%" value={m.success} scale={100} max={100} onChange={(success) => change({ success })} />}
-      <Optional label="Cost per task" unit="$" value={m.cost} onChange={(cost) => change({ cost, range: null })} />
-      <Optional label="Energy per task" unit="kJ" value={m.energy_kj} onChange={(energy_kj) => change({ energy_kj, range: null })} />
-      {!published && <>
-        <Optional label="Machine time per task" unit="seconds" value={m.seconds} onChange={(seconds) => change({ seconds })} />
-        {m.cost === null && <Optional label="Machine price" unit="$ / hour" value={m.machine_price} help="Used with the time when cost is blank." onChange={(machine_price) => change({ machine_price })} />}
-        <Optional label="Tasks tested" value={m.tested} onChange={(tested) => change({ tested })} />
-      </>}
+      <Optional label={api ? 'Price per task' : 'Cost per task'} unit="$" value={m.cost} onChange={(cost) => change({ cost, range: null })} />
+      {api ? <>
+        <p className="note">Energy is blank because the API does not report it. Blank means unknown, not zero, so the energy limit is off for this comparison.</p>
+        <details><summary>I know more about it</summary><div className="knobs">{text('machine', 'Machine', '8x H100')}{rest}</div></details>
+      </> : rest}
       {remove && <button type="button" className="quiet" onClick={remove}>Remove</button>}
     </fieldset>
   )
@@ -249,13 +282,14 @@ export function ModelsPage({ engine }: { engine: Engine }) {
   const [note, setNote] = useState<{ text: string; bad?: boolean; undo?: ChoiceInputs } | null>(null)
   const [shown, setShown] = useState<Shown>({ of: start.inputs, result: null, problem: '' })
   const [imported, setImported] = useState<Imported | null>(null)
+  const [added, setAdded] = useState(-1)      // the form to start typing in
   const [copied, setCopied] = useState('')
   const file = useRef<HTMLInputElement>(null)
   const own = useRef<HTMLDivElement>(null)
   const { ask, status, failure } = engine
   const example = inputs.models === PAPER.models
   // Which inputs a result belongs to is kept with it, so an old one can never pass for the current one.
-  const known = inputs === PAPER ? { result: PAPER_RESULT, problem: '' } : answers.get(JSON.stringify(inputs))
+  const known = answers.get(JSON.stringify(inputs))
   const { of, result, problem } = known ? { of: inputs, ...known } : shown
   const working = of !== inputs && status !== 'failed'
 
@@ -273,16 +307,15 @@ export function ModelsPage({ engine }: { engine: Engine }) {
   // The address always holds every input, so reloading or sharing it gives the same page.
   useEffect(() => {
     setCopied('')
-    const text = inputs === PAPER ? '' : toLink(inputs)
+    const text = EXAMPLES.find((x) => x.inputs === inputs)?.id ?? toLink(inputs)
     if (touched.current && !visiting && !save(inputs)) setNote({ text: 'Not saved. This browser blocks storage. Use Export to keep these numbers.', bad: true })
     const timer = setTimeout(() => {
-      if (/^#models(\/|$)/.test(location.hash)) history.replaceState(null, '', text ? `#models/${text}` : '#models')
+      if (/^#models(\/|$)/.test(location.hash)) history.replaceState(null, '', `#models/${text}`)
     }, 150)
     return () => clearTimeout(timer)
   }, [inputs, visiting])
 
   useEffect(() => {
-    if (inputs === PAPER) return setShown({ of: PAPER, result: PAPER_RESULT, problem: '' })
     const text = JSON.stringify(inputs), before = answers.get(text)
     if (before) return setShown({ of: inputs, ...before })
     if (status !== 'ready') return
@@ -340,12 +373,18 @@ export function ModelsPage({ engine }: { engine: Engine }) {
       <div className={`choice${working ? ' working' : ''}`} aria-live="polite">
         {working && result && <p className="calculating">Calculating. Below is your earlier result.</p>}
         {result && <>
-          <p className="pick">{result.answer[0]}</p>
-          {result.answer[1] && <p className="sum">{result.answer[1]}</p>}
+          <p className="pick">{result.action}</p>
+          <p className="assumes">{result.assumes}</p>
+          {(result.why || result.turn) && <p className="sum">{result.why} {result.turn}</p>}
           <p className="note">
-            {dollars(result.whole.worth)} a day, estimated from benchmark tasks. {result.whole.words}{result.whole.proved ? ' in whole tasks' : ''}.{' '}
+            {dollars(result.whole.worth)} a day, estimated from benchmark tasks. <Source published={result.models.some((m) => m.success === null)} typed={result.models.some((m) => m.success !== null)} />
+          </p>
+          <p className="note">
+            {result.whole.words}{result.whole.proved ? ' in whole tasks' : ''}.{' '}
             {example && <>Built on published results from <a href={PAPER_URL} target="_blank" rel="noreferrer">Joules to GDP</a>, Table 23, arXiv 2610.30858v2, 2 November 2026.</>}
           </p>
+          {(inputs === START || inputs === PAPER) && <p className="line">{inputs === START
+            ? <a href="#models/paper">See it with {energy(PAPER.limits.energy!)}</a> : <a href="#models/energy">See it with {energy(START.limits.energy!)}</a>}</p>}
         </>}
         {problem && <p className="notice bad" role="alert">{problem}</p>}
         {status === 'failed' && <p className="notice bad" role="alert">The engine did not load, so only the example works.{of !== inputs && ' The results shown are not for your numbers.'} {failure}</p>}
@@ -354,11 +393,11 @@ export function ModelsPage({ engine }: { engine: Engine }) {
       </div>
 
       <Section id="limits-in" title="Your limits">
-        <p className="note">Leave a limit blank if you never reach it.</p>
+        <p className="note">Leave a limit blank if you never reach it.{inputs.models.some(isPublished) && ' The published energy covers GPU, CPU and memory. Building overhead, such as cooling, is not counted.'}</p>
         <div className="knobs">
           {LIMITS.map(({ key, label, unit }) => result?.off[key]
             ? <div className="field" key={key}><span>{label}</span><small>{result.off[key]}</small></div>
-            : <Optional key={key} label={label} unit={unit} value={inputs.limits[key]} help={key === 'energy' && inputs.limits.energy !== null ? `${plain(inputs.limits.energy / KWH)} kWh` : undefined}
+            : <Optional key={key} label={label} unit={unit} value={inputs.limits[key]} {...(key === 'energy' && { scale: 1 / KWH, round: true, help: inputs.limits.energy === null ? undefined : `${plain(inputs.limits.energy)} MJ` })}
                 onChange={(x) => set({ limits: { ...inputs.limits, [key]: x } })} />)}
         </div>
         <details className="advanced">
@@ -383,7 +422,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
         <Section id="map-title" title="Best model at each limit">
           <DecisionMap result={result} inputs={inputs} />
         </Section>
-        <Section id="measures-title" title="Three ways to rank them">
+        <Section id="measures-title" title={result.models.some((m) => m.per.hour !== null) ? 'Three ways to rank them' : 'Two ways to rank them'}>
           <p className="note">Net value, estimated from benchmark tasks: value minus the cost of running, reviewing and failing.</p>
           <Measures result={result} inputs={of.models.length === result.models.length ? of : null} />
           {result.models.some((m) => m.range) && <p className="note">The published ranges describe value per MJ as one ratio. They are not used in the answer.</p>}
@@ -411,10 +450,11 @@ export function ModelsPage({ engine }: { engine: Engine }) {
         <p className="note">Up to {MOST} models. Type them in, or load summary.json from ipw run or ipw bench, one file per model. Files stay on this computer.</p>
         <div className="row">
           <button onClick={() => { setImported(null); setNote({ text: 'Started empty.', undo: inputs }); set({ models: [blank(), blank()] }) }}>Start empty</button>
-          <button disabled={inputs.models.length >= MOST} onClick={() => set({ models: [...inputs.models, blank()] })}>Add a model</button>
+          <button disabled={inputs.models.length >= MOST} onClick={() => { setAdded(inputs.models.length); set({ models: [...inputs.models, blank()] }) }}>Add a model</button>
+          <button disabled={inputs.models.length >= MOST} onClick={() => { setAdded(inputs.models.length); set({ models: [...inputs.models, apiModel()] }) }}>Add an API model</button>
           <button disabled={status !== 'ready'} onClick={() => file.current?.click()}>Load summary.json</button>
           <input ref={file} hidden type="file" multiple accept=".json,application/json" onChange={(e) => { void bring([...e.target.files ?? []]); e.target.value = '' }} />
-          {inputs !== PAPER && <button onClick={() => { setImported(null); touched.current = false; setVisiting(!!saved()); setInputs(PAPER) }}>Back to the example</button>}
+          {inputs !== START && <button onClick={() => { setImported(null); touched.current = false; setVisiting(!!saved()); setInputs(START) }}>Back to the example</button>}
           <button onClick={() => void copy()}>Copy link</button>
           <button onClick={() => download('gpuggs-models.json', 'application/json', toFile(inputs))}>Export</button>
           <label className="button">Import<input type="file" accept=".json,application/json" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = '' }} /></label>
@@ -436,7 +476,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
               help={`One success is worth ${dollars(inputs.expert_hours * inputs.wage * inputs.scale)}. Both start as placeholders, so enter your own.`} />
           </div>}
           {problem && <p className="problem">{problem}</p>}
-          {inputs.models.map((m, i) => <ModelForm key={i} m={m} n={i} change={(part) => setModel(i, part)}
+          {inputs.models.map((m, i) => <ModelForm key={i} m={m} n={i} focus={i === added} change={(part) => setModel(i, part)}
             remove={inputs.models.length > 1 ? () => set({ models: inputs.models.filter((_, j) => j !== i) }) : undefined} />)}
         </>}
       </Section></div>

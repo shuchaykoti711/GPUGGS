@@ -25,7 +25,8 @@ export interface ModelRow {
 }
 export interface ChoiceMap { cells: [number, number][][] | null; wide: number; high: number; most_tasks: number; most_energy: number; why: string | null }
 export interface ChoiceResult {
-  answer: string[]; models: ModelRow[]; best: Record<'task' | 'hour' | 'mj', number | null>; total: number; tasks: number; undone: number | null; spent: Limit[]
+  /** Running text. The page shows its parts: what to do, what that assumes, what runs out, and what would change it. */
+  answer: string[]; action: string; assumes: string; why: string; turn: string; models: ModelRow[]; best: Record<'task' | 'hour' | 'mj', number | null>; total: number; tasks: number; undone: number | null; spent: Limit[]
   /** The recommendation. total and tasks above are for tasks that can be split, so nothing in whole tasks is worth more. */
   whole: { counts: number[]; worth: number; bound: number; gap: number; proved: boolean; words: string }
   limits: { limit: Limit; cap: number; used: number; whole_used: number; full: boolean; worth: number; step: number; gain: number; gain_exact: boolean; gain_low: number; gain_high: number }[]
@@ -39,14 +40,19 @@ export interface Imported {
 export const PAPER = shipped.inputs as unknown as ChoiceInputs
 export const PAPER_RESULT = shipped.result as unknown as ChoiceResult
 /** Ready-made comparisons with their results. They use the paper's rows, so they keep their source. */
-export const EXAMPLES = (shipped.examples as unknown as { id: string; inputs: ChoiceInputs; result: ChoiceResult }[])
-  .map((x) => ({ ...x, inputs: { ...x.inputs, models: PAPER.models } }))
+export const EXAMPLES = [...(shipped.examples as unknown as { id: string; inputs: ChoiceInputs; result: ChoiceResult }[])
+  .map((x) => ({ ...x, inputs: { ...x.inputs, models: PAPER.models } })), { id: 'paper', inputs: PAPER, result: PAPER_RESULT }]
+/** What the page opens on when nothing is saved. */
+export const START = EXAMPLES.find((x) => x.id === 'energy')!.inputs
 export const MOST = 6
 export const isPublished = (m: ModelInput) => m.success === undefined
 /** Where a row's numbers come from. */
 export const sourceOf = (m: ModelInput) => PAPER.models.some((p) => JSON.stringify(p) === JSON.stringify(m)) ? 'Published'
   : m.from === 'measured' ? 'Measured' : m.from === 'edited' ? 'Measured, with your edits' : 'You entered'
 export const blank = (): ModelInput => ({ name: '', machine: '', success: null, cost: null, energy_kj: null, seconds: null, machine_price: null, tested: null })
+/** A model behind an API. Its energy and machine time are unknown, so they stay blank. */
+export const API = 'API'
+export const apiModel = (): ModelInput => ({ ...blank(), machine: API })
 
 /** Every input, as text that is safe in an address. */
 export function toLink(inputs: ChoiceInputs) {
