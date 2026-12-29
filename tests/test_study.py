@@ -6,7 +6,7 @@ import pytest
 
 from gpuggs import Job, Workload, generate, simulate
 from gpuggs.demand import WEEK
-from gpuggs.scenario import DEFAULT, ScenarioError, parse
+from gpuggs.scenario import DEFAULT, SOURCES, ScenarioError, parse
 from gpuggs.study import Log, Study, user_queue_hours, what_would_change
 
 REFERENCE = Path(__file__).parents[1] / "reference"
@@ -56,6 +56,27 @@ def test_pricing_never_simulates():
     again.run()
     assert again.simulations == 0 and study.simulations == before
     assert 3.3 in again.price()["v_grid"]
+
+
+@pytest.mark.parametrize("what, path, factor", [
+    ("GPU", "ownership__price", .5), ("GPU", "ownership__price", 2),
+    ("Cloud", "cloud__price_per_gpu_hour", .75), ("Cloud", "cloud__price_per_gpu_hour", 2)])
+def test_the_price_table_matches_a_run_with_that_price(what, path, factor):
+    study = Study(small(v_grid=[1, 5])).run()
+    part, key = path.split("__")
+    moved = study.update(small(v_grid=[1, 5], **{path: DEFAULT[part][key] * factor})).price()
+    for k, rows in enumerate(study.price()["prices"]):
+        row = [x for x in rows if x["what"] == what][[.5, .75, 1, 1.25, 2].index(factor)]
+        assert row["best"] == [d["cells"][k]["best"] for d in moved["scenarios"]]
+        assert [x["best"] for x in rows if x["now"]] == [[d["cells"][k]["best"] for d in study.price()["scenarios"]]] * 2
+
+
+def test_default_prices_say_what_they_are():
+    gpu, cloud = SOURCES["gpu"], SOURCES["cloud"]
+    assert gpu["text"].startswith("Rough estimate, not a quote.") and "card only" in gpu["text"]
+    assert f"${DEFAULT['ownership']['price']:,}" in gpu["text"] and f"${DEFAULT['cloud']['price_per_gpu_hour']}" in cloud["text"]
+    for x in gpu["listings"] + cloud["listings"]:
+        assert "80GB" in x["item"] and x["status"] and x["seen"] == DEFAULT["prices_as_of"] and x["url"].startswith("https://")
 
 
 @pytest.mark.parametrize("change", [dict(pool__gpus=9), dict(workload__load=.6), dict(seed=2), dict(cloud__provision_min=11),

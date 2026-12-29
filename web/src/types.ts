@@ -73,6 +73,8 @@ export interface View {
   scenarios: DemandView[]
   safest: { v: number; id: string | null; max_regret: number | null; regrets: Record<string, number> }[]
   answer: string[]; changes: string[][]
+  /** The best option for each demand if one price were different. Missing in results saved by older builds. */
+  prices?: { what: string; price: string; now: boolean; best: (string | null)[] }[][]
   /** What the best option today takes for granted, when it is faster code. */
   speedup: ({ if: string; without: string } | null)[]
   marginal: Record<string, Marginal[]>

@@ -38,7 +38,10 @@ def _inputs(s: Scenario, view: dict) -> list[list[str]]:
     return [["Workload", jobs], ["Pool", f"{s.gpus} GPUs, policy {s.policy}"],
             ["Value of an hour", f"${s.v:,g} per job-hour of earlier results"],
             ["Prices", f"{kind}, as of {raw['prices_as_of']}"],
-            *(["Price source", f"{x['text']} {x['url']}"] for name, x in SOURCES.items() if default_price(raw, name)),
+            *(row for name, x in SOURCES.items() if default_price(raw, name) for row in (
+                ["Price source", x["text"]],
+                *(["Listing", f"{i['seller']}: {i['item']}, {i['price']}. {i['status']}, seen {i['seen']}. {i['url']}"]
+                  for i in x["listings"]))),
             ["Owned GPU", f"${own['price']:,g} with {own['resale_share']:.0%} resale, ${own['yearly_cost']:,g} a year to run, "
                           f"{own['discount_rate']:.1%} discount rate, {own['years']} years: ${s.gpu_month:,.2f} a month"],
             ["Cloud", f"${cloud['price_per_gpu_hour']:,.2f} per GPU-hour, ${cloud['fee_per_job']:,.2f} per job, "
@@ -109,7 +112,10 @@ def blocks(s: Scenario, view: dict) -> list[tuple]:
         if safe["id"]:
             words = (f"{safe['id']}. It stays below 95% busy in every scenario and is never more than "
                      f"{money(safe['max_regret'])} a month behind the best option.")
-        out += [("h2", "Safest option"), ("p", words), ("h2", "What would change the answer"), ("ul", view["changes"][k])]
+        out += [("h2", "Safest option"), ("p", words), ("h2", "What would change the answer"), ("ul", view["changes"][k]),
+                ("h3", "If prices change"),
+                ("table", ["Price", *(d["name"] if d["multiplier"] != 1 else "Today" for d in view["scenarios"])],
+                 [[f"{x['what']} {x['price']}", *(b or "None below 95% busy" for b in x["best"])] for x in view["prices"][k]])]
     out += [("h2", "Limits"), ("ul", view["limits"]), ("h2", "Reproduce"),
             ("table", ["Item", "Value"], [["G-PUGGs version", __version__], ["Seed", str(s.seed)], ["Input hash", s.input_hash],
                                           *([["Log hash", q["hash"]]] if q else [])])]

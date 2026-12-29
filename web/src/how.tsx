@@ -112,8 +112,8 @@ export const How = () => (
     <p className="formula">net benefit = v × (turnaround today − turnaround x) × jobs − added cost</p>
     <p>
       All of it is per month, and v is your dollar value for one hour. A purchase is costed as price, minus discounted resale,
-      plus yearly running costs, spread into equal monthly payments. At the example prices, a $35,989 GPU kept for three years
-      costs $1,198.04 a month.
+      plus yearly running costs, spread into equal monthly payments. At the example prices, a $33,000 GPU kept for three years
+      costs $1,116.60 a month.
     </p>
 
     <h2>Picking a winner</h2>

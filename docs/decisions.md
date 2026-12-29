@@ -81,7 +81,9 @@ Readings chosen where the spec left room, newest section last.
 - The link "Don't have any data?" is the one question in the interface, at the owner's request.
 
 ## Launch fixes
-- The default prices are now for one exact card, the NVIDIA H100 PCIe 80GB. The $35,989 purchase price is a Newegg listing as reported by Thunder Compute on 18 December 2026. Newegg showed the card out of stock on 28 December, so the price could not be seen there. Smaller sellers asked $29,755 to $38,995 the same day. The $2.89 rental price is from Runpod's own pricing page. The purchase price leaves out the server, and the field says so. Running cost, resale and discount rate are still assumptions.
+- The default purchase price is an estimate and says so. On 28 December 2026 Supermicro's own store listed the H100 PCIe 80GB at $27,295.40, out of stock. Optdex asked $38,995 with low stock, and SPW Industrial $73,335.87 in stock. NVIDIA publishes no price. $33,000 is about midway between the first two. The earlier $35,989 was a Newegg listing seen only through a third party, and Newegg's search that day showed no H100 listing to check it against. One seller found in search now forwards to another site, so it was left out. No current price for a complete PCIe server could be confirmed either, so the default is for the card only.
+- The $2.89 rental price is on Runpod's pricing page. Hyperstack's page says $2.70. Neither was checked for live stock. Running cost, resale and discount rate are assumptions.
+- The table of other prices redoes the money only, for half to double the price, and matches a full run with that price.
 - The comparison with `reference/` keeps the prices that study used, now written in the test.
 - A new pool of 16 GPUs took 7.2 s to show a result on a 10-core laptop, because the first batch was 10 replicates. The app now shows 2 replicates first, labeled as rough, and does not save them.
 - The tab called Receipts is now Accuracy.

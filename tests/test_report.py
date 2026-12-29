@@ -51,6 +51,7 @@ def test_both_formats_have_everything(example):
         for part in (view["answer"][k].replace("'", "&#x27;") if text is html else view["answer"][k],
                      "becomes worthwhile, by future demand",
                      "2026-12-28", "Runpod on-demand price", "exploration only", "Safest option", "What would change the answer",
+                     "If prices change", "Rough estimate, not a quote", "Out of stock",
                      "Limits", __version__, "Seed", s.study.scenario.input_hash, "Rent after 24 h",
                      "Demand exceeds capacity, the queue keeps growing"):
             assert part in text, part

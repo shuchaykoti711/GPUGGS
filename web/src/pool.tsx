@@ -171,6 +171,21 @@ function Results({ tab, pool, view, engine, explore, setExplore, demand, setDema
             <h2 id="change-title">What would change the answer</h2>
             <ul className="plain-list">{view.changes[k].map((x) => <li key={x}>{x}</li>)}</ul>
           </section>
+          {view.prices && <section aria-labelledby="prices-title">
+            <h2 id="prices-title">If prices change</h2>
+            <p className="note">The best option at each demand if one price were different. Bold is a change from now.</p>
+            <div className="scroll">
+              <table className="data">
+                <thead><tr><th scope="col">Price</th>{view.scenarios.map((x) => <th scope="col" key={x.name}>{x.multiplier === 1 ? 'Today' : x.name}</th>)}</tr></thead>
+                <tbody>{view.prices[k].map((x) => (
+                  <tr key={x.what + x.price}>
+                    <th scope="row">{x.what} {x.price}{x.now && <small className="never">Now</small>}</th>
+                    {x.best.map((b, i) => <td key={i}>{b === view.scenarios[i].cells[k].best ? b ?? 'None' : <b>{b ?? 'None'}</b>}</td>)}
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </section>}
         </>}
       </>}
       {tab === 'watch' && <Watch engine={engine} view={view} best={today?.cells[k].best ?? null} />}

@@ -13,7 +13,7 @@ from random import Random
 from typing import NamedTuple
 
 from .demand import HOUR, WEEK, bootstrap_weeks, layered, scale, speed_up
-from .economics import MONTH_HOURS, Option, best_by_net_benefit, carries, level, max_regret, net_benefit
+from .economics import MONTH_HOURS, Option, best_by_net_benefit, carries, level, max_regret, net_benefit, ownership_cost
 from .engine import Overflow, Result, simulate
 from .job import Job
 from .metrics import percentile
@@ -354,6 +354,7 @@ class Study:
                 "answer": [answer_line(scenarios, k) for k in range(len(s.v_grid))],
                 "speedup": [speedup_note(s.options, scenarios, k) for k in range(len(s.v_grid))],
                 "changes": [what_would_change(s, scenarios, k) for k in range(len(s.v_grid))],
+                "prices": [price_check(s, scenarios, k) for k in range(len(s.v_grid))],
                 "policy_information": self._information()}
 
     def _information(self) -> str:
@@ -491,6 +492,30 @@ def speedup_note(options: Sequence[Option], scenarios: list[dict], k: int) -> di
         words = f"{phrase(rows[other]['kind'], other)} is best, ${rows[other]['by_v'][k]['net']:,.0f} a month better off"
     return {"if": f"Only if {best.hours:g} hours of work makes {jobs} {best.speedup:g}x faster.",
             "without": f"Without a speedup, {words}."}
+
+
+PRICE_STEPS = (.5, .75, 1, 1.25, 2)
+
+
+def price_check(scenario: Scenario, scenarios: list[dict], k: int) -> list[dict]:
+    """The best option for each demand if one price were lower or higher. Money only, from the stored averages."""
+    s, own, out = scenario, scenario.raw["ownership"], []
+    gpu = lambda f: ownership_cost(own["price"] * f, own["price"] * f * own["resale_share"], own["yearly_cost"], s.rate, s.years)
+    for what, f in ((w, f) for w in ("GPU", "Cloud") for f in PRICE_STEPS):
+        month = gpu(f) if what == "GPU" else s.gpu_month
+        cloud = replace(s.cloud, price=s.cloud.price * f) if what == "Cloud" else s.cloud
+        best = []
+        for d in scenarios:
+            value = {}
+            for option, r in zip(s.options, d["options"]):
+                if r["by_v"]:
+                    cash = option.monthly_cash(gpu_month=month, cloud=cloud, cloud_gpu_hours=r["cloud_gpu_hours"],
+                                               cloud_jobs=r["cloud_jobs"], rate=s.rate, years=s.years)
+                    value[r["id"]] = r["by_v"][k]["value"] + r["cash"] - cash, r["load"]
+            best.append(d["cells"][k]["best"] if f == 1 else best_by_net_benefit(value))
+        price = f"${own['price'] * f:,.0f}" if what == "GPU" else f"${s.cloud.price * f:,.2f} an hour"
+        out.append({"what": what, "price": price, "now": f == 1, "best": best})
+    return out
 
 
 def what_would_change(scenario: Scenario, scenarios: list[dict], k: int) -> list[str]:

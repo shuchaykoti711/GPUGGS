@@ -4,7 +4,16 @@ import type { OptionInput, Scenario, Workload } from './types'
 import { EXAMPLE, SOURCES } from './useEngine'
 
 export const HOUR_HELP = 'People often keep working while a job waits, so this is usually well below hourly pay. If unsure, see which answers hold across the whole map.'
-const Source = ({ of: x }: { of: { text: string; url: string } }) => <small>{x.text} <a href={x.url} target="_blank" rel="noreferrer">Source</a></small>
+const Source = ({ of: x }: { of: (typeof SOURCES)['gpu'] }) => (
+  <div className="source">
+    <small>{x.text}</small>
+    <details><summary>Prices seen</summary>
+      <ul className="plain-list">{x.listings.map((i) => (
+        <li key={i.url}><a href={i.url} target="_blank" rel="noreferrer">{i.seller}</a>: {i.price}. {i.item}. {i.status}. Seen {i.seen}.</li>
+      ))}</ul>
+    </details>
+  </div>
+)
 
 const problemWith = (text: string, min: number, max: number, whole?: boolean) => {
   const x = Number(text)
@@ -156,7 +165,7 @@ export function Inputs({ scenario: s, change, workload }: { scenario: Scenario; 
 
       <Group title="Cost of owning">
         <p className="note">{dated}</p>
-        <NumberField label="Price per GPU" unit="$" value={s.ownership.price} min={0} max={1e7} onChange={(x) => priced('ownership', { price: x })} help="Add its share of the server if you need one." />
+        <NumberField label="Price per GPU, card only" unit="$" value={s.ownership.price} min={0} max={1e7} onChange={(x) => priced('ownership', { price: x })} help="Add a share of the server's price if you have to buy one." />
         {s.ownership.price === EXAMPLE.ownership.price && <Source of={SOURCES.gpu} />}
         <NumberField label="Resale value at the end" unit="% of price" value={s.ownership.resale_share * 100} min={0} max={100} onChange={(x) => priced('ownership', { resale_share: x / 100 })} />
         <NumberField label="Power, space and support" unit="$ / GPU / year" value={s.ownership.yearly_cost} min={0} max={1e7} onChange={(x) => priced('ownership', { yearly_cost: x })} help={s.ownership.yearly_cost === EXAMPLE.ownership.yearly_cost ? 'An assumption, like the resale value and discount rate. Not a quote.' : undefined} />

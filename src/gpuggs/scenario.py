@@ -23,7 +23,7 @@ DEFAULT = {
     "workload": {"kind": "synthetic", "load": .7, "median_runtime_h": 1.187, "sigma": 1.8, "max_runtime_h": 168,
                  "gpu_mix": [[1, .7], [2, .2], [4, .1]], "users": 6, "padding": [1, 3]},
     "pool": {"gpus": 8, "policy": "easy"},
-    "ownership": {"price": 35989, "resale_share": .2, "yearly_cost": 2600, "discount_rate": .1, "years": 3},
+    "ownership": {"price": 33000, "resale_share": .2, "yearly_cost": 2600, "discount_rate": .1, "years": 3},
     "cloud": {"price_per_gpu_hour": 2.89, "fee_per_job": 0, "provision_min": 10},
     "prices_as_of": "2026-12-28",
     "prices_are_example": True,
@@ -38,18 +38,33 @@ DEFAULT = {
 }
 
 
-# Where the two looked-up defaults come from. Both are for one card: NVIDIA H100 PCIe 80GB.
+# Where the two default prices come from. Both are for one card, the NVIDIA H100 PCIe 80GB. listings is what sellers showed.
 SOURCES = {
-    "gpu": {"text": "NVIDIA H100 PCIe 80GB, card only: $35,989, Newegg listing as reported by Thunder Compute on 2026-12-18. "
-                    "Newegg showed it out of stock on 2026-12-28.",
-            "url": "https://www.thundercompute.com/blog/nvidia-h100-pricing"},
-    "cloud": {"text": "NVIDIA H100 PCIe 80GB: $2.89 an hour, Runpod on-demand price seen on 2026-12-28.",
-              "url": "https://www.runpod.io/pricing"},
+    "gpu": {
+        "text": "Rough estimate, not a quote. NVIDIA publishes no price for the H100 PCIe 80GB, and sellers disagree. $33,000 is "
+                "about midway between the first two listings below. It is for the card only. The server is extra.",
+        "listings": [
+            {"seller": "Supermicro store", "item": "H100 PCIe 80GB, GPU-NVH100-80", "price": "$27,295.40", "status": "Out of stock",
+             "seen": "2026-12-28", "url": "https://store.supermicro.com/us_en/supermicro-nvidia-h100-pcie-gen-5-0-x16-graphics-card-"
+                                          "gpu-nvh100-80.html"},
+            {"seller": "Optdex", "item": "H100 PCIe 80GB, 900-21010-0000-000", "price": "$38,995",
+             "status": "Low stock, says the seller", "seen": "2026-12-28",
+             "url": "https://www.optdex.com/products/nvidia-h100-tensor-core-gpu"},
+            {"seller": "SPW Industrial", "item": "H100 PCIe 80GB, 900-21010-0000-000", "price": "$73,335.87",
+             "status": "In stock, says the seller", "seen": "2026-12-28",
+             "url": "https://spwindustrial.com/nvidia-900-21010-0000-000-graphics-processing-unit-gpu-h100-80gb-hbm2e-memory/"}]},
+    "cloud": {
+        "text": "NVIDIA H100 PCIe 80GB: $2.89 an hour, Runpod on-demand price seen on 2026-12-28.",
+        "listings": [
+            {"seller": "Runpod", "item": "H100 PCIe 80GB, on demand", "price": "$2.89 an hour",
+             "status": "Offered, live stock not checked", "seen": "2026-12-28", "url": "https://www.runpod.io/pricing"},
+            {"seller": "Hyperstack", "item": "H100 80GB, on demand", "price": "$2.70 an hour",
+             "status": "Offered, live stock not checked", "seen": "2026-12-28", "url": "https://www.hyperstack.cloud/gpu-pricing"}]},
 }
 
 
 def default_price(raw: dict, kind: str) -> bool:
-    """Whether a price is still the looked-up default, so its source applies."""
+    """Whether a price is still the default, so its source applies."""
     part, key = {"gpu": ("ownership", "price"), "cloud": ("cloud", "price_per_gpu_hour")}[kind]
     return raw[part][key] == DEFAULT[part][key]
 
