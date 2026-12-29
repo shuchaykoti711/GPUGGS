@@ -2,7 +2,7 @@
 
 G-PUGGs answers: **under what future demand does buying, renting, rescheduling or optimizing GPUs become worthwhile?** For one shared pool of identical GPUs, roughly 8 to 64.
 
-Out of scope: MFU, runtime prediction, networking models, spot, MIG, mixed GPU types, priorities, multi-cloud, LLM inference planning beyond section 10, accounts, any backend, live price scraping.
+Out of scope: MFU, runtime prediction, networking models, spot, MIG, mixed GPU types, priorities, multi-cloud, LLM inference planning beyond sections 10 and 11, accounts, any backend, live price scraping.
 
 ## 1. Engine: cloud overflow
 Extend `simulate` with an optional overflow rule. Everything else in the engine stays as it is.
@@ -99,7 +99,7 @@ Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the 
 
 The app is a workspace of saved GPU pools. A sidebar lists them on every page (phones use the list on the opening page). Interface text is short. The page is in the address, so Back and reload work.
 
-**Pools (opening page).** Every pool with its best option, monthly gain and date, then recent results, and the data section with backup and restore. It offers two equal choices, GPU Planning and AI Model Economics. Until the person adds a pool of their own it also shows the pug, the headline, one GPU example and two model examples, what to do in three steps, and a short How it works with its sources that links to the full method.
+**Pools (opening page).** Every pool with its best option, monthly gain and date, then recent results, and the data section with backup and restore. It offers Which model should you run first, then GPU Planning and AI Model Economics side by side. Until the person adds a pool of their own it also shows the pug, the headline, one GPU example and two model examples, what to do in three steps, and a short How it works with its sources that links to the full method.
 
 **New pool.** An ordinary form: name, GPUs, jobs (described, or a log file), value of an hour. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load. It also says what the tool fits and does not fit.
 
@@ -113,7 +113,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 
 **History.** Each finished result with the inputs that changed, a note, and a button to go back to those inputs. Trying several values of an hour in a row makes one entry.
 
-**Storage.** Pools, results, history and job logs are saved in the browser's own database (IndexedDB) as they change. Nothing is sent anywhere, and a content security policy stops the page from connecting to other sites. A saved pool opens with its results and does not simulate again. Deleting a pool deletes everything stored for it. A backup file has a version, holds pools, history and the model comparison, and never job logs. Restoring checks every field, refuses newer versions, and never replaces a model comparison silently. Saved work belongs to one web address, and the app says so. An address the app has left shows where it moved.
+**Storage.** Pools, results, history and job logs are saved in the browser's own database (IndexedDB) as they change. Nothing is sent anywhere, and a content security policy stops the page from connecting to other sites. A saved pool opens with its results and does not simulate again. Deleting a pool deletes everything stored for it. A backup file has a version, holds pools, history, the model comparison and the model test, and never job logs. Restoring checks every field, refuses newer versions, and never replaces a model comparison or test silently. Saved work belongs to one web address, and the app says so. An address the app has left shows where it moved.
 
 1. **Answer.** First one action, such as "Switch to backfill. It costs nothing." Directly under it, what that assumes, and whether it rests on a guess. Then one line across demand levels, such as "At today's demand, speeding up code pays best. At +25%, renting after a 4 hour wait takes over." Built from results, with the reliability badge beside it. When faster code is best today, the headline states the hours and speedup it assumes, links to the input, and names the best option that needs no speedup. The report does the same. Save image makes a 1200x675 picture of the action, the assumption and the map, in the browser.
 2. **Decision map.** Demand on one axis, v on the other, cells labeled and colored by best option. Neighboring cells with the same answer join into one region, named once. Demand the current pool cannot carry is marked "little headroom" or "over capacity". Clicking a cell selects it for the views below. The safest option is stated under the map.
@@ -152,6 +152,19 @@ Use argparse. File access lives only in cli.py. The scenario JSON is the same ob
 
 ## 10. AI model comparison
 A second mode, approved on 28 December 2026: which AI model to use when tasks, energy, money or machine time run out. The full specification is [bigger-model.md](bigger-model.md). It shares the app shell and the browser engine with the pools. It does not touch the queue simulation.
+
+## 11. Which model should you run
+A third mode, approved on 28 December 2026: which of 2 to 4 models to run on a batch of tasks, and whether the test scores are enough to choose. Code in `modelpick.py`, formulas in [math.md](math.md). It reuses `whole_tasks`, the Wilson range and the Intelligence Per Watt importer.
+
+**For** running the same kind of task many times. Not for casual chat. The score is correct answers, never dollars.
+
+**Inputs.** For each model: name, number right, number tested, average seconds per prompt. For the job: tasks and hours. Under More options: price per prompt, watts, a money limit, an energy limit, and two boxes, for different prompts and for an AI judge. A number is needed only when its limit is set. Missing is never zero. Results can be typed, or loaded from a CSV with `prompt, model, right, seconds` or from one summary.json for each model.
+
+**Answer, in this order.** The plan and what is left undone. Whether to test more. The risk, in correct answers. One next action. For two models, whether one is clearly better. When one model is at least as good on everything entered, and faster, cheaper or lower power, it just says to use it. No statistics words above How this works.
+
+**Warnings.** Fewer than 20 prompts, different prompts, an AI judge. A line always says the test prompts must look like the real tasks.
+
+**Page.** `#pick`, first on the opening page. Opens on the 3,000 task example, which is made up and says so. The other two worked cases are one click away. Saved numbers are never replaced without a yes. Copy link and Save image. Links hold names and numbers, never prompts or answers. No benchmark runner.
 
 ## Claims the product must not make
 That it predicts purchase returns, finds the optimal purchase, or is validated for capacity changes. Public data had only 9 clean capacity changes, too few to test that.
