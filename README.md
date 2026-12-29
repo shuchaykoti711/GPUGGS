@@ -1,14 +1,32 @@
 # G-PUGGs
 
-Two calculators for people who pay for compute. One works out whether a team that shares GPUs should buy more. The other works out which AI model to use when energy, money or time is limited.
+Three calculators for people who pay for compute. One tells you which AI model to run on a big batch of tasks, and whether you have tested enough to choose. One works out whether a team that shares GPUs should buy more. One works out which AI model is worth the most when energy, money or time is limited.
 
 **Live app: [gpuggs.pages.dev](https://gpuggs.pages.dev/)**
 
-You can go straight to the [examples](https://gpuggs.pages.dev/#examples), the [AI model comparison](https://gpuggs.pages.dev/#models) or [how it works, with sources](https://gpuggs.pages.dev/#how).
+You can go straight to [which model should you run](https://gpuggs.pages.dev/#pick), the [examples](https://gpuggs.pages.dev/#examples), the [AI model comparison](https://gpuggs.pages.dev/#models) or [how it works, with sources](https://gpuggs.pages.dev/#how).
 
-[![The opening page with both calculators](docs/home.jpg)](https://gpuggs.pages.dev/)
+[![The opening page with the calculators](docs/home.jpg)](https://gpuggs.pages.dev/)
 
 It runs in your browser. There is no server and no account, and job logs stay on your computer.
+
+## Which model should you run?
+
+For running the same kind of task many times, like labeling 3,000 documents overnight. Enter how each model did on a small test, how many tasks you have and how many hours. You get a plan, whether to test more first, and how many right answers you could miss if the scores are off.
+
+### How this is different
+
+Other tools ask whether one model is really better. This one asks whether you know enough to choose. The answers can differ.
+
+Here is a made-up test. A big model got 21 of 24 right at 40 seconds each. A small one got 18 of 24 at 12 seconds. That gap is too close to call. With 8 hours on one machine:
+
+| Tasks to do | Best plan | Need more testing? |
+| --- | --- | --- |
+| 3,000 | 2,400 small, 600 left undone | **No.** Small wins anywhere in the likely range |
+| 1,000 | 600 big, 400 small | **Yes.** The best plan could become all small |
+| 500 | All big | **Yes.** It could become all small, but being wrong costs at most about 70 correct answers |
+
+[evalsize](https://pypi.org/project/evalsize/) plans how many prompts a test needs and checks whether a difference is real. [evalstats](https://github.com/ianarawjo/evalstats) compares models and prompts with confidence ranges and significance tests, and corrects for mistakes by AI judges. [eval-diff](https://github.com/Gamttae/eval-diff) compares two test runs, lists the prompts that broke, and can stop a release. They test whether one model is really better. G-PUGGs checks whether the choice could change, given your time, money and energy. To run the test itself, try [local_bench](https://github.com/SupermodularAI/local_bench).
 
 ## GPU Planning
 
@@ -64,7 +82,7 @@ The [usage guide](docs/usage.md) covers log formats, every setting and hosting y
 
 ## How this was checked
 
-464 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and check that the browser gives the same numbers as Python.
+612 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and check that the browser gives the same numbers as Python.
 
 I replayed the public Helios GPU trace: 251 four-week windows from 73 pools. The table shows how far the simulated average wait was from the recorded one, over the same jobs.
 
@@ -97,6 +115,7 @@ The same inputs and seed always give the same output, in Python and in the brows
 - The default 1.2x code speedup is a guess. Enter your own, or run times from before and after a change.
 - It does not predict demand. You choose the levels to compare, and they have no odds attached.
 - Options that leave the GPUs 95% busy or more are not recommended. You can change that cutoff.
+- Which model should you run uses a cautious range check, not a probability. It assumes one prompt at a time on one machine, and test prompts that look like the real work.
 - The model comparison is only as good as its inputs. The paper covers 220 tasks, one AI judge and one agent setup.
 
 ## Credits
