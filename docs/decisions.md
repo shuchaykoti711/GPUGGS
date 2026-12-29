@@ -108,5 +108,19 @@ Readings chosen where the spec left room, newest section last.
 - The page keeps its numbers for as long as the browser tab is open, so visiting a pool and coming back does not lose them. A new tab starts on the example.
 - The page title is a question, as bigger-model.md asks. It is the second exception to having none.
 
+## Cloud limits, cutoff and measured speedup
+- The backtest compared an average over replayed jobs with one over all recorded jobs. When a job was larger than the pool the two covered different jobs. Both now cover the replayed ones and the rest are counted. Helios has none, so its results are the same to the byte.
+- A changed cutoff only changes what is recommended. Overload stays at 95%, because that is about whether today's wait is a steady baseline, not about taste.
+- The new inputs are optional and left out when unused, so `schema_version` stays 1, old files work and old results are unchanged.
+- The app names the two demand levels the answer changes between, and no exact point. Waits grow faster and faster near full load, so a guess in between would be wrong.
+- The app shows whole tasks first for models. Split tasks give the map and switching points only.
+
+## New address and saved comparisons
+- The app moved to gpuggs.pages.dev so the address does not carry a personal account name. GitHub Pages keeps running, because old links and saved pools live there. It shows a notice with the new address.
+- Browsers keep storage per address, so nothing can be moved for people. Back up and Restore is the way across.
+- **Changed:** the model comparison is now kept in the browser, not only the tab. Only what someone edited is saved. A link or example never replaces it without a yes.
+- The opening page asks two questions, one for each tool, at the owner's request.
+- Sources were checked against each paper and repository on 28 December 2026.
+
 ## Repository
 - The README was left out at first and added before launch, at the owner's request. Details are in docs/usage.md.

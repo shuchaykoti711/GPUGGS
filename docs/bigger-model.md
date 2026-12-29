@@ -92,6 +92,7 @@ This example cannot use the machine-hours limit, because GLM ran on H200s and th
 - **What would change the answer:** the nearest switching point for each input. In the example, Gemma's net value per task would have to be 1.78 times higher to match GLM's.
 - **How sure:** the paper gives ranges for net value per MJ: GLM 126.0 to 222.4, Gemma 239.5 to 642.9. Show them next to the numbers. They describe the ratio, not value or energy separately, so do not turn them into probabilities or feed them to the solver. Let people move any input by a chosen percentage and see whether the answer holds.
 - Share link with every input in the URL after `#`. No servers.
+- Export and import as JSON with a version. The comparison is saved in the browser once edited.
 
 ## Your own numbers
 **1. Type them in:** success rate, cost per task, energy per task, seconds per task, up to 6 models.

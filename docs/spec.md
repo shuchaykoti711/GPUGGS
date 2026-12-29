@@ -8,13 +8,14 @@ Out of scope: MFU, runtime prediction, networking models, spot, MIG, mixed GPU t
 Extend `simulate` with an optional overflow rule. Everything else in the engine stays as it is.
 
 ```python
-Overflow(max_wait, provision=600)       # seconds
+Overflow(max_wait, provision=600, capacity=None, speed=1)   # seconds, cloud GPUs, times as fast as an owned GPU
 simulate(jobs, gpus, policy="easy", overflow=None) -> Result   # Result gains .cloud: tuple[bool, ...]
 ```
 - A job that has not started locally `max_wait` seconds after submission leaves the queue for cloud. It starts at submit + max_wait + provision. That time is its wait.
 - At the same instant, finish jobs, add arrivals, start or backfill locally, and only then overflow what is still overdue. If the head leaves, run the policy again for the new head at the same instant.
 - A job larger than the pool goes to cloud at once, with wait = provision. Without overflow it stays an error.
-- Cloud capacity is unlimited and runtime is unchanged. Say so in the UI.
+- Cloud capacity is unlimited and runtime is unchanged unless the user sets a limit or a speed. Say so in the UI.
+- With a limit, a job holds its cloud GPUs from when it leaves the queue until it ends, start-up included. Overdue jobs that do not fit stay in line, oldest first, and may still start locally. A job too large for both the pool and the limit is an error.
 - Tests: extend the reference simulator and compare on random workloads; max_wait = 0 sends every job that cannot start at once; a huge max_wait equals no overflow. `reference/overflow.c` is a separate implementation to compare against if a case is unclear.
 
 ## 2. Options
@@ -25,6 +26,8 @@ simulate(jobs, gpus, policy="easy", overflow=None) -> Result   # Result gains .c
 | rent | max_wait_h | overflow rule | cloud price x cloud GPU-hours + fee x cloud jobs |
 | reschedule | policy | fcfs to easy | 0 |
 | optimize | speedup, share of jobs, engineering hours, wage | runtime and estimate divided by speedup for a fixed seeded share of jobs | engineering cost per month |
+
+Optional inputs, left out of a scenario when unused: `pool.cutoff` (the busy level above which nothing is recommended, .5 to .99, default .95), `cloud.max_gpus`, `cloud.speed`, `price_range` (a low and high price for GPUs and cloud, which reprices without simulating), `options[].other_cost` and `options[].measured` (run times before and after; the speedup is total before over total after, rounded down).
 
 Offer reschedule only when the current policy is fcfs. Show sjf_oracle, if at all, as a hindsight bound and never as an option. The user can edit the list: default is keep, buy 1, buy 2, buy 4, rent after 4 h, rent after 24 h, optimize 1.2x.
 
@@ -52,12 +55,14 @@ For each scenario and option, across replicates: mean wait, mean turnaround, cas
 
 **Overload rule.** Load on owned GPUs = GPU-hours not sent to cloud / GPU-hours available.
 - Below 95% is normal. From 95% to under 100% means very long waits and little headroom. At 100% or more demand exceeds capacity and the queue keeps growing. Never say the queue keeps growing below 100%.
-- Never pick an option at 95% or more as best. The cutoff is a chosen safety margin, not a limit of the queue.
+- Never pick an option at the cutoff or more as best. The cutoff is a chosen safety margin, 95% unless the user changes it, not a limit of the queue. The levels above and the overload warning do not move with it.
 - If the current pool is at 95% or more, hide net benefit in that scenario and rank the remaining options by total cost: cash + v x turnaround hours. Say which of the two levels it is.
 
 **Best option** per scenario: highest expected net benefit among options that can carry it. **Safest option:** smallest largest-regret among options that carry every scenario. Baseline cancels in regret, so it still works when the current pool is overloaded.
 
 **Value of an hour (v)** is dollars per job-hour of earlier results. Also show unique-user queue hours, where each hour counts once per user with a job waiting, so users see that 50 queued jobs may be one person. Do not call it lost working time.
+
+**What would change the answer.** For each demand level: the GPU price, cloud price and value of an hour at which the best option changes, and the two demand levels it changes between. Prices are found by arithmetic. The exact demand in between is not worked out, because it was not simulated. Demand levels are not probabilities.
 
 **Check against reference/demand_map.csv.** Same lab: 8 GPUs, exact load 0.70, median runtime 1.187 h, sigma 1.8, cap 168 h, default GPU mix, policy easy_oracle, ownership $882.27, cloud $2.73, optimize 1.2x on all jobs for $256.52. Expect the same best option at v = 1 for every scenario from -20% to +25%, and mean waits within about 20% in stable rows. Random streams differ, so exact matches are not expected. Expected order at v = 1: optimize, optimize, rent after 4 h, for -20%, same, +25%. The last is close to other options.
 
@@ -79,7 +84,7 @@ sacct -a -X -P -S 2026-01-01 -E 2026-07-01 \
 - Hash user names on import. Parse with the standard csv module, handle bad rows without crashing, and set a clear size limit.
 
 ## 6. Backtest and reliability grade
-Replay each consecutive 28 day window with `replay_window`, skipping the first 28 days when estimates come from history. Compare mean wait with `error_factor`.
+Replay each consecutive 28 day window with `replay_window`, skipping the first 28 days when estimates come from history. Compare mean wait with `error_factor`, both over the same jobs. Jobs larger than the pool cannot be replayed, so leave them out of both and report how many.
 
 | Grade | Rule | Effect |
 | --- | --- | --- |
@@ -94,7 +99,7 @@ Vite, React, TypeScript, Observable Plot. Pyodide runs in a web worker with the 
 
 The app is a workspace of saved GPU pools. A sidebar lists them on every page (phones use the list on the opening page). Interface text is short. The page is in the address, so Back and reload work.
 
-**Pools (opening page).** Every pool with its best option, monthly gain and date, then recent results, and the data section with backup and restore. Until the person adds a pool of their own it also shows the pug, what the app is for, what to do in three steps, the examples, and a short How it works that links to the full method.
+**Pools (opening page).** Every pool with its best option, monthly gain and date, then recent results, and the data section with backup and restore. It offers two equal choices, GPU Planning and AI Model Economics. Until the person adds a pool of their own it also shows the pug, the headline, one GPU example and two model examples, what to do in three steps, and a short How it works with its sources that links to the full method.
 
 **New pool.** An ordinary form: name, GPUs, jobs (described, or a log file), value of an hour. Everything else starts from the example. The pug sits on a rack with one bay per GPU, filled to the load.
 
@@ -106,7 +111,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 
 **History.** Each finished result with the inputs that changed, a note, and a button to go back to those inputs. Trying several values of an hour in a row makes one entry.
 
-**Storage.** Pools, results, history and job logs are saved in the browser's own database (IndexedDB) as they change. Nothing is sent anywhere, and a content security policy stops the page from connecting to other sites. A saved pool opens with its results and does not simulate again. Deleting a pool deletes everything stored for it. A backup file holds pools and history, never job logs.
+**Storage.** Pools, results, history and job logs are saved in the browser's own database (IndexedDB) as they change. Nothing is sent anywhere, and a content security policy stops the page from connecting to other sites. A saved pool opens with its results and does not simulate again. Deleting a pool deletes everything stored for it. A backup file has a version, holds pools, history and the model comparison, and never job logs. Restoring checks every field, refuses newer versions, and never replaces a model comparison silently. Saved work belongs to one web address, and the app says so. An address the app has left shows where it moved.
 
 1. **Answer line.** One sentence, such as "At today's demand, speeding up code pays best. At +25%, renting after a 4 hour wait takes over." Built from results, with the reliability badge beside it. When faster code is best today, the headline states the hours and speedup it assumes, links to the input, and names the best option that needs no speedup. The report does the same.
 2. **Decision map.** Demand on one axis, v on the other, cells labeled and colored by best option. Neighboring cells with the same answer join into one region, named once. Demand the current pool cannot carry is marked "little headroom" or "over capacity". Clicking a cell selects it for the views below. The safest option is stated under the map.
@@ -114,7 +119,7 @@ The app is a workspace of saved GPU pools. A sidebar lists them on every page (p
 4. **Marginal GPUs.** Net benefit of each added GPU over the previous one, 1 to 8.
 5. **Backtest.** Recorded against simulated wait per window. For synthetic data, explain how to import a log.
 
-**Inputs:** workload (example, synthetic controls, or import), pool (GPUs, policy), ownership, cloud, options, scenarios, experimental induced demand. Every field has a unit and a sensible default. Default prices show a date and "example" label.
+**Inputs:** workload (example, synthetic controls, or import), pool (GPUs, policy), ownership, cloud, options, scenarios, experimental induced demand. Rarely needed ones sit under Advanced settings. Every field has a unit, a sensible default and a label for where its value came from: assumed, published, entered or measured. Results are labeled simulated. Default prices show a date and "example" label.
 
 **Speed**
 - First paint must not wait for Pyodide, and the engine loads while the first page is read. Ship precomputed results for the example lab as JSON, generated by a script from the Python engine, and show them at once.
