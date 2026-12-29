@@ -212,3 +212,8 @@ Readings chosen where the spec left room, newest section last.
 - Full house said "Buy 8 more GPUs" on the overview and "3 more GPUs" on Which fix. Both meant more GPUs, but Which fix only tries 5% and 10%. Now the home page, a pool's first page, the overview and Which fix all state the same answer, and Which fix gives what the replay found on the line below.
 - A fix with no new hardware from the log still comes first. If there is none, the dollar comparison decides.
 - A test goes through every example and compares them.
+
+## Interface parts from OpenUI (29 December 2026)
+- Tables, buttons, notices and checkboxes use OpenUI's React components, at the owner's request. Only these were copied, with the license, because the full package adds more than 300 others.
+- The components are unchanged. `web/src/theme.css` gives them this app's colors, and turns their shadows off.
+- The decision map, charts, tabs, number fields, menus and text links are still the app's own.
