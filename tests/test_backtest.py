@@ -12,7 +12,17 @@ def test_replay_starts_from_recorded_state():
 
 def test_replay_reports_jobs_that_cannot_fit():
     r = replay_window([Record(Job(0, 5, 4), 0), Record(Job(1, 5, 1), 5)], 0, 10, 2, "fcfs")
-    assert (len(r.recorded), len(r.simulated), r.too_large) == (2, 1, 1)
+    assert (r.recorded, r.simulated, r.too_large) == ([4], [0], 1)
+
+
+def test_recorded_and_simulated_waits_are_of_the_same_jobs():
+    # The 9-GPU job waited 1,000 s for real. It cannot run here, so its wait must not count against the engine.
+    fits = [Record(Job(i * 10, 5, 1), i * 10 + i) for i in range(6)]
+    with_large = replay_window([*fits, Record(Job(12, 5, 9), 1012)], 0, 100, 4, "fcfs")
+    without = replay_window(fits, 0, 100, 4, "fcfs")
+    assert with_large.recorded == without.recorded == [0, 1, 2, 3, 4, 5]
+    assert with_large.simulated == without.simulated
+    assert (with_large.too_large, without.too_large) == (1, 0)
 
 
 def test_history_uses_only_jobs_already_finished():

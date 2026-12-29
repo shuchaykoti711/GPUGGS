@@ -80,7 +80,7 @@ def analyse(z) -> list[dict]:
             for day in window_starts(sizes):
                 lo, mid, hi = (day - SPAN) * DAY, day * DAY, (day + SPAN) * DAY
                 before = sum(lo <= r.job.submit < mid for r in log)
-                scored = [r for r in log if mid <= r.job.submit < hi]
+                scored = [r for r in log if mid <= r.job.submit < hi and r.job.gpus <= sizes[day]]   # as in replay_window
                 if min(before, len(scored)) < MIN_JOBS:
                     continue
                 ratios = [r.job.estimate / r.job.runtime for r in scored]

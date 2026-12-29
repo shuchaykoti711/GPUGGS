@@ -27,9 +27,10 @@ class Record:
 
 @dataclass(frozen=True, slots=True)
 class Backtest:
-    recorded: list[float]   # waits of jobs submitted in the window
-    simulated: list[float]  # same jobs, minus any too large for the pool
-    too_large: int
+    """Waits of the same jobs, in the same order. Jobs that cannot fit the pool are in neither list."""
+    recorded: list[float]
+    simulated: list[float]
+    too_large: int          # jobs submitted in the window and left out
 
 
 def replay_window(records: Sequence[Record], begin: float, end: float, gpus: int, policy: str) -> Backtest:
@@ -57,9 +58,9 @@ def replay_window(records: Sequence[Record], begin: float, end: float, gpus: int
     jobs += [replace(r.job, submit=begin) for r in sorted(queued, key=lambda r: r.job.submit)]
     jobs = [j for j in jobs if j.gpus <= gpus]
     warm = len(jobs)
-    jobs += [r.job for r in new if r.job.gpus <= gpus]
-    waits = simulate(jobs, gpus, policy).waits[warm:]
-    return Backtest([r.wait for r in new], waits, len(new) - len(waits))
+    scored = [r for r in new if r.job.gpus <= gpus]
+    waits = simulate(jobs + [r.job for r in scored], gpus, policy).waits[warm:]
+    return Backtest([r.wait for r in scored], waits, len(new) - len(scored))
 
 
 def with_history_estimates(records: Sequence[Record], *, recent: int = 5, default: float = 86400.0) -> list[Record]:
