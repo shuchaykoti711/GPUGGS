@@ -114,6 +114,14 @@ def match_table(rows: list[dict]) -> tuple:
             [[r["who"], f"{r['jobs']:,}", span(r["real_h"]), span(r["replayed_h"]), f"{r['factor']:.2f}x"] for r in rows])
 
 
+def scope(s: Scenario) -> str:
+    """Why the dollar answer and Which fix can name different numbers of GPUs. For a log that Which fix can replay."""
+    sizes = sorted({o.add_gpus for o in s.options if o.kind == "buy"})
+    tried = f" and tried buying {', '.join(map(str, sizes[:-1]))}{' and ' if sizes[:-1] else ''}{sizes[-1]} more" if sizes else ""
+    return (f"This weighs dollars{tried}. Which fix, or gpuggs diagnose, compares time instead and tries only up to about 10% more "
+            "GPUs, so it can name a different number. It also tests stopping idle jobs, sharing GPUs and job order.")
+
+
 def blocks(s: Scenario, view: dict, first: dict | None = None) -> list[tuple]:
     """first is the fix that comes before the dollar answer, with do and gain, from a diagnosis of the log."""
     k = min(range(len(s.v_grid)), key=lambda i: abs(s.v_grid[i] - s.v))
@@ -125,9 +133,8 @@ def blocks(s: Scenario, view: dict, first: dict | None = None) -> list[tuple]:
     note = view["speedup"][k] if view["advice"] == "full" else None
     assumed = [("p", act["if"]), *([("p", act["second"])] if "second" in act else []), ("p", view["answer"][k]),
                *([("p", view["faster"][k])] if view["faster"][k] else [])] if act else []
-    if q and grade.get("by_size"):
-        assumed.append(("p", "This compares only the options listed here. Which fix would help most also tests stopping idle jobs, "
-                             "sharing GPUs and job order."))
+    if act and view["scope"]:
+        assumed.append(("p", view["scope"]))
     if note:
         assumed.append(("p", f"G-PUGGs did not measure this speedup itself. {note['without']}"))
     # The same main answer as the app: a fix with no new hardware first, unless both say the same.

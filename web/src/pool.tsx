@@ -188,6 +188,7 @@ function Results({ warn, tab, pool, view, engine, explore, setExplore, demand, s
             {view.advice === 'full' ? view.answer[k]
               : view.advice === 'results' ? 'The engine reproduces this pool only roughly, so there is no headline recommendation. Read the results below with care.' : view.reliability.reason}
           </p>
+          {view.advice === 'full' && view.scope && <p className="line">{view.scope}</p>}
           {view.advice === 'results' && <p className="line">{view.reliability.reason}</p>}
           {view.quality && view.quality.full_weeks < 4 && <p className="line">The log has {view.quality.full_weeks} full weeks and needs 4.</p>}
           {view.advice === 'none' && !explore && <Button onClick={() => setExplore(true)}>Explore anyway</Button>}

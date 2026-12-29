@@ -73,12 +73,22 @@ def _answer(rows: list[dict], lead: dict | None, big: dict | None, guessed: bool
     ratio = gain(free) / bought["cut"]
     part = next((words for top, words in PARTS if ratio < top), None)
     if part and not lead and big and big["gpus"]:
-        return (f"{big['name']} would help most here. Waiting falls by about {big['cut']:.0%}. Of the fixes that need no new GPUs, "
+        return (f"{big['name']} would help most of the fixes tried here, and no larger number was tried. Waiting falls by about "
+                f"{big['cut']:.0%}. Of the fixes that need no new GPUs, "
                 f"{doing} would help most, {few} less.{_runs(free)}{pays(free)}{late}")
     if part:
         return (f"Of the fixes that need no new GPUs, {doing} would help most. Waiting falls by {few}, "
                 f"{part} what {name} would do.{after}")
     return f"{most} here. Waiting falls by {few}, {'about what' if ratio < 1.15 else 'more than'} {name} would do.{after}"
+
+
+def _scope(added: list[int]) -> str:
+    """What the headline does not say about buying. Shown beside it."""
+    if not added:
+        return ""
+    return (f"This replay does not say how many GPUs to buy. It compares time, not dollars, and tried at most {max(added)} more "
+            f"GPU{'s' if max(added) > 1 else ''} (it stops near 10% of the pool, or at 1). Overview, or gpuggs report, weighs "
+            "dollars and can try larger numbers, so it can name a different one.")
 
 
 def cost(rows: list[dict], prices: dict | None = None) -> dict:
@@ -129,7 +139,8 @@ def cost(rows: list[dict], prices: dict | None = None) -> dict:
             cheap = next(r for r in helps if r["id"] == top)
         line = (f"Cheapest fix that helps: {cheap['name']}, about ${cheap['month']:,.0f} a month for "
                 f"{cheap['drop']} waiting. Biggest drop: "
-                + ("the same one." if big is cheap else f"{big['name']}, {big['drop']}, about ${big['month']:,.0f} a month."))
+                + ("the same one." if big is cheap else f"{big['name']}, {big['drop']}, about ${big['month']:,.0f} a month"
+                   + (", the most GPUs tried." if big["id"] not in HOURS else ".")))
         step = (f"Compare buying with renting on Overview before you decide. {cheap['name']} costs the least, but does less."
                 if best and best["gpus"] and cheap["id"] in HOURS and cheap["id"] not in harm else
                 f"Try this one first: {cheap['name'][0].lower()}{cheap['name'][1:]}. After a month, load a new log and see "
@@ -142,6 +153,7 @@ def cost(rows: list[dict], prices: dict | None = None) -> dict:
         note += f" One GPU costs as much as {gpu / wage:.0f} staff hours a month, so compare that with your own guess."
     return {
         "answer": _answer(rows, lead, max(real, key=gain, default=None), bool(guesses)), "enough": enough,
+        "scope": _scope([r["add"] for r in rows if r.get("add")]),
         # What the list of pools and the overview say first, so they agree with this page.
         "lead": lead and {"id": lead["id"], "name": lead["name"], "words": lead["words"], "month": lead["month"],
                           "do": f"{lead['name']}. It needs no new hardware, and about ${lead['month']:,.0f} a month of staff time.",

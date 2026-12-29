@@ -21,6 +21,7 @@ It prints this, and more:
 
     For 37% of the waiting, too few GPUs were free. For the other 63%, enough were free in total, but the order, priorities, limits or free GPUs spread across machines may have held jobs back.
     Backfill gets most of the benefit here. Waiting falls by about 74%, more than 1 more GPU would do. Smallest jobs first would do more, 80% less, for about $528 a month.
+    This replay does not say how many GPUs to buy. It compares time, not dollars, and tried at most 2 more GPUs (it stops near 10% of the pool, or at 1). Overview, or gpuggs report, weighs dollars and can try larger numbers, so it can name a different one.
 
     Which fix would help most, over 3 periods
       Smallest first, if run times were known 3,177 h sooner   at most 80% less          a ceiling   worse in 0
@@ -130,7 +131,7 @@ For the app:
 
 Then open http://localhost:5173.
 
-The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 875 automated tests run on every update.
+The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 878 automated tests run on every update.
 
 ## More tools
 

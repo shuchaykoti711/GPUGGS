@@ -22,7 +22,7 @@ from .modelchoice import ChoiceError, analyze
 from .modelpick import pick, results
 from .reliability import EXAMPLE, grade
 from .replay import replay
-from .report import render
+from .report import render, scope
 from .scenario import DEFAULT, Scenario, ScenarioError, parse
 from .study import FIRST_BATCH, Log, Outcome, Study
 
@@ -300,6 +300,7 @@ def view(study: Study, checked: Checked) -> dict:
     out["reliability"], out["quality"] = checked.reliability, checked.quality
     out["advice"] = advice(checked.reliability, checked.log and checked.log.weeks)
     out["limits"] = limits(study.scenario)
+    out["scope"] = scope(study.scenario) if checked.quality and checked.reliability.get("by_size") else ""
     out["simulations"] = study.simulations
     return rounded(out)
 

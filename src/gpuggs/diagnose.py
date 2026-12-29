@@ -631,6 +631,7 @@ def blocks(v: dict, name: str) -> list[tuple]:
     out = [("h1", f"Why jobs wait: {name}"), ("answer", why["answer"])]
     if fixes:
         out.append(("answer", fixes["answer"]))
+        out += [("p", x) for x in [(fixes.get("costs") or {}).get("scope")] if x]
     out += [("p", x) for x in caveats(v)]
     out += [("h2", "How well this matches your cluster"), ("p", match["words"] if match else "No period was long enough to replay.")]
     if match:

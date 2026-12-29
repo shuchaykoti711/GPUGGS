@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -163,3 +165,25 @@ def test_a_report_leads_with_the_same_fix_as_the_diagnosis(tmp_path, capsys):
     line = json.loads((shipped / "example-line.json").read_text())
     s = session(line["scenario"], (shipped / "example-line.csv").read_text())
     assert s.report("md", json.dumps(line["diagnosis"]["fixes"]["costs"]["lead"])) == s.report("md")     # both say backfill
+
+
+def test_both_answers_say_why_they_name_different_numbers_of_gpus(capsys):
+    shipped = Path(__file__).parents[1] / "web/src/generated/examples"
+    page = json.loads((shipped / "example-full.json").read_text())
+    s = session(page["scenario"], (shipped / "example-full.csv").read_text())
+    md = s.report("md")
+    assert "Buy 8 more GPUs" in md and "This weighs dollars and tried buying 2, 4 and 8 more." in md
+    assert main(["diagnose", str(shipped / "example-full.csv"), "--gpus", "32"]) == 0
+    top = capsys.readouterr().out.split("\n\n")[0]
+    assert "3 more GPUs would help most of the fixes tried here, and no larger number was tried." in top
+    assert "This replay does not say how many GPUs to buy." in top and "not dollars, and tried at most 3 more GPUs" in top
+
+
+@pytest.mark.parametrize("args", [["diagnose", "{log}", "--gpus", "32"], ["diagnose", "--help"]])
+def test_a_reader_that_leaves_early_is_no_error(args):
+    log = Path(__file__).parent / "logs/clean.txt"
+    run = subprocess.Popen([sys.executable, "-m", "gpuggs.cli", *(a.format(log=log) for a in args)],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    run.stdout.close()          # what head does, but always before the first line
+    assert run.stderr.read() == "" and run.wait() == 141
+    run.stderr.close()

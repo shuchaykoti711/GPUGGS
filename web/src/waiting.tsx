@@ -216,6 +216,7 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
           {!working && rows.length > 0 && main && <p className="line">What the replay found: {answer}</p>}
           <Caveats view={view} />
           {costs && !working && <>
+            {costs.scope && <p className="line">{costs.scope}</p>}
             <p className="line">{costs.line}</p>
             {costs.note && <p className="note">{costs.note} <button className="link" onClick={() => document.getElementById('staff-title')?.scrollIntoView()}>Edit the hours</button></p>}
             <p className="next">Next: {costs.next}</p>

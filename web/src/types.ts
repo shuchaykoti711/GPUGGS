@@ -105,6 +105,8 @@ export interface View {
   speedup: ({ if: string; without: string } | null)[]
   /** What a guessed speedup would be worth today. It never leads. Missing in results saved by older builds. */
   faster?: (string | null)[]
+  /** Why Which fix can name another number of GPUs. Empty without a log it can replay. */
+  scope: string
   marginal: Record<string, Marginal[]>
   reliability: Reliability; quality: Quality | null
   /** full: headline. results: dollars, no headline. none: no dollars unless the person asks to explore. */
@@ -138,6 +140,8 @@ export interface FixCosts {
   rows: { id: string; name: string; cut: number; drop: string; month: number; covers: string }[]
   /** Missing in results saved by older builds. */
   answer?: string; enough?: number; lead?: Lead | null
+  /** Why this is not the number of GPUs to buy. */
+  scope: string
   line: string; next: string; note: string; wage: number; hours: Record<string, [number, number]>; ownership: Scenario['ownership']
 }
 export interface Diagnosed {

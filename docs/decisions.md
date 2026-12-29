@@ -240,3 +240,5 @@ Readings chosen where the spec left room, newest section last.
 - **Saved results keep the engine they came from.** An unchanged example takes the result that ships with the app. Others are worked out again, and the old answer is not shown meanwhile.
 - **Reports wait for the open pool.** A quick click on the Report tab saved the report of the default example, because the engine did not hold the pool yet.
 - **The report leads with the same fix as the page.** For Idle GPUs the page said to stop idle jobs and the report said to buy 4 GPUs.
+- **Two answers may name different numbers of GPUs, and both now say why.** For Full house the page says buy 8 and `gpuggs diagnose` said 3 more would help most. Both sums are right. `diagnose` replays the log with 5% and 10% more GPUs, 2 and 3 here, and compares time. The page compares buying 2, 4 and 8 in dollars.
+- **A closed pipe is not an error.** `gpuggs diagnose ... | head -3` stops quietly, with exit code 141 like other tools.
