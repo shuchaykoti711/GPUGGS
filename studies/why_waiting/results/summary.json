@@ -1,0 +1,32 @@
+{
+ "windows": 251,
+ "with_waits": 245,
+ "pools": 73,
+ "waited_h": 196392.04027777768,
+ "free_share": 0.1794478842485904,
+ "free_share_range": [
+  0.121319897973472,
+  0.25371728520601877
+ ],
+ "by_cluster": {
+  "Venus": 0.17496690441492643,
+  "Earth": 0.26847986714157585,
+  "Saturn": 0.21468488143147305,
+  "Uranus": 0.12604728575744656
+ },
+ "busy": 168,
+ "busy_median": 0.09892558803306321,
+ "busy_median_range": [
+  0.057063332008804084,
+  0.17708403883472268
+ ],
+ "busy_mostly_free": 17,
+ "busy_mostly_free_share": 0.10119047619047619,
+ "busy_mostly_free_range": [
+  0.049079754601226995,
+  0.15950920245398773
+ ],
+ "enough_big_jobs": 153,
+ "may_wait_before": 49,
+ "over_pool_size": 1
+}
