@@ -73,6 +73,8 @@ class Result:
     @property
     def runtimes(self) -> list[float]:
         """How long each job really ran, where it ran."""
+        if self.cloud_speed == 1:
+            return [j.runtime for j in self.jobs]
         return [j.runtime / self.cloud_speed if c else j.runtime for j, c in zip(self.jobs, self.cloud)]
 
     @property
@@ -226,10 +228,11 @@ def _run_in_order(jobs, order, capacity, believed, limit, cloud, room=None):
                 expected.remove((starts[i] + believed[i], i))
         first_new = len(queue)
         while nxt < total and jobs[order[nxt]].submit <= now:
+            i = order[nxt]
             if room:
-                room.arrive(order[nxt])
-            if jobs[order[nxt]].gpus <= capacity:
-                queue.append(order[nxt])
+                room.arrive(i)
+            if room is None or jobs[i].gpus <= capacity:
+                queue.append(i)
             nxt += 1
 
         run_policy(now, first_new, released)
