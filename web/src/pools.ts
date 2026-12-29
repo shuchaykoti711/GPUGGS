@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import shipped from '../examples.json'
 import { checked, save, saved, type ChoiceInputs } from './choice'
+import { checkedPick, savedPick, savePick, type PickInputs } from './pick'
 import * as db from './db'
 import { complete, CUTOFF, cutoffOf, exact, gridIndex, hours, money, move, rate } from './format'
 import type { Scenario, View } from './types'
@@ -96,7 +97,7 @@ export function record(before: Run[], run: Omit<Run, 'changes' | 'note'>): Run |
 }
 
 /** Version 1 had no model comparison. Job logs and simulations are never in a backup. */
-interface Backup { format: 'gpuggs-backup'; version: 1 | 2; pools: Pool[]; runs: Run[]; models?: ChoiceInputs | null }
+interface Backup { format: 'gpuggs-backup'; version: 1 | 2; pools: Pool[]; runs: Run[]; models?: ChoiceInputs | null; pick?: PickInputs | null }
 /** Checks every field that the pages draw, and drops the ones it does not know. */
 export function readBackup(text: string): Backup {
   let data: Backup
@@ -126,7 +127,9 @@ export function readBackup(text: string): Backup {
   if (new Set(pools.map((p) => p.id)).size < pools.length || new Set(runs.map((r) => r.id)).size < runs.length) damaged()
   let models = null
   if (data.models) try { models = checked(data.models) } catch { damaged() }
-  return { format: 'gpuggs-backup', version: 2, pools, runs, models }
+  let pick = null
+  if (data.pick) try { pick = checkedPick(data.pick) } catch { damaged() }
+  return { format: 'gpuggs-backup', version: 2, pools, runs, models, pick }
 }
 
 /** The scenario a pool started from, to tell the numbers someone typed from the ones that came with it. */
@@ -257,8 +260,8 @@ export function usePools() {
         show({ runs: now.current.runs.map((r) => (r.id === id ? { ...r, note } : r)) })
         void write(() => db.put('runs', { ...run, note }))
       },
-      backup: () => JSON.stringify({ format: 'gpuggs-backup', version: 2, pools: now.current.pools, runs: now.current.runs, models: saved() } satisfies Backup),
-      /** Adds what is missing. A pool that exists here is replaced only by a newer copy. Says what happened to the model comparison. */
+      backup: () => JSON.stringify({ format: 'gpuggs-backup', version: 2, pools: now.current.pools, runs: now.current.runs, models: saved(), pick: savedPick() } satisfies Backup),
+      /** Adds what is missing. A pool that exists here is replaced only by a newer copy. Says what happened to the model comparison and the model test. */
       restore(text: string) {
         const data = readBackup(text)
         const newer = data.pools.filter((p) => !(find(p.id) && find(p.id)!.updated >= p.updated))
@@ -266,14 +269,15 @@ export function usePools() {
         const known = new Set(now.current.runs.map((r) => r.id))
         const ids = new Set(newer.map((p) => p.id))
         const added = data.runs.filter((r) => !known.has(r.id) && (ids.has(r.pool) || find(r.pool)))
-        const mine = saved(), same = JSON.stringify(mine) === JSON.stringify(data.models)
-        const models = !data.models || same ? null : mine ? 'kept' as const : save(data.models) ? 'restored' as const : 'blocked' as const
+        const put = <T,>(mine: T | null, theirs: T | null | undefined, keep: (x: T) => boolean) =>
+          !theirs || JSON.stringify(mine) === JSON.stringify(theirs) ? null : mine ? 'kept' as const : keep(theirs) ? 'restored' as const : 'blocked' as const
+        const models = put(saved(), data.models, save), pick = put(savedPick(), data.pick, savePick)
         show({
           pools: [...now.current.pools.filter((p) => !ids.has(p.id)), ...newer].sort((a, b) => a.created - b.created),
           runs: [...now.current.runs, ...added].sort((a, b) => b.at - a.at),
         })
         void write(...newer.map((p) => () => db.put('pools', p)), ...added.map((r) => () => db.put('runs', r)))
-        return { pools: newer.length, models }
+        return { pools: newer.length, models, pick }
       },
       pools, runs, ready, trouble, saving: writing > 0,
     }

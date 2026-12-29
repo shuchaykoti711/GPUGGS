@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { FIRST_PICK } from '../src/pick'
 import { complete, when } from '../src/format'
 import { PAPER } from '../src/choice'
 import { baseOf, changes, headline, readBackup, record, summarize, type Run } from '../src/pools'
@@ -91,4 +92,7 @@ test('a backup carries the model comparison, and nothing it does not know', () =
     expect(() => readBackup(file(bad))).toThrow('damaged')
   }
   expect(readBackup(file({ runs: [run] })).runs).toEqual([run])
+  expect(got.pick).toBeNull()      // backups made before the model test still open
+  expect(readBackup(file({ pick: FIRST_PICK })).pick).toEqual(FIRST_PICK)
+  expect(() => readBackup(file({ pick: { ...FIRST_PICK, tasks: 'x' } }))).toThrow('damaged')
 })
