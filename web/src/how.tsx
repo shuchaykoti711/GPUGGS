@@ -190,11 +190,6 @@ export const How = () => (
     <p>
       Both averages cover the same jobs. A job bigger than the pool cannot be replayed, so it is left out of both and counted.
     </p>
-    <p>
-      The same replay was run on 251 windows from Helios, a public trace of GPU clusters. With estimates built from each user's
-      history, the typical miss was 1.29x, and 68% of windows were within 2x. The worst window was off by 328x.
-    </p>
-
     <h2>Comparing AI models</h2>
     <p>
       The <a href="#models">AI models page</a> does not simulate a queue. Each model has a net value per task:
@@ -208,6 +203,36 @@ export const How = () => (
     <p>
       Dollar values are expert hours times a wage on benchmark tasks. They are not income or profit.
     </p>
+
+    <h2 id="checked">How this was checked</h2>
+    <p>
+      464 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
+      check that your browser gives the same numbers as Python.
+    </p>
+    <p>
+      The queue model was replayed on Helios, a public record of real GPU clusters: 251 four-week windows from 73 pools. This is
+      how far the simulated average wait was from the recorded one.
+    </p>
+    <div className="scroll">
+      <table className="data">
+        <thead><tr><th scope="col">Method</th><th scope="col">Typical miss</th><th scope="col">Within 2x</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Backfill, true run times (hindsight)</th><td>1.17x</td><td>82%</td></tr>
+          <tr><th scope="row">Backfill, run times estimated from past jobs</th><td>1.29x</td><td>68%</td></tr>
+          <tr><th scope="row">First come, first served</th><td>1.97x</td><td>51%</td></tr>
+          <tr><th scope="row">Assume nobody waits</th><td>8.73x</td><td>16%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The worst window with estimated run times was off by 328x. This checks past queues. It does not check a forecast or a purchase.
+    </p>
+    <p>
+      The engine was also compared with separate code. A slower simulator that shares no code with it must give every job the same start time on
+      random workloads. An earlier implementation, kept in the reference folder, must pick the same best option for the example lab at -20%, today's and +25% demand,
+      with average waits within about 20%.
+    </p>
+    <p>G-PUGGs was built with Claude Code.</p>
 
     <h2>Left out</h2>
     <p>
