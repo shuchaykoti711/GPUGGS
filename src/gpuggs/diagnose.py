@@ -365,7 +365,8 @@ class Diagnosis:
             "periods": len(self.windows),
             "rows": rows,
             "effort": [
-                {"name": NAMES.get(k, "More GPUs"), "words": EFFORT[k]} for k in dict.fromkeys("grow" if r["gpus"] else r["id"] for r in rows)
+                {"name": NAMES.get(k, "More GPUs"), "words": EFFORT[k]}
+                for k in dict.fromkeys("grow" if r["gpus"] else r["id"] for r in rows)
             ],
             "left_out": [{"name": NAMES[k], "words": x} for k, x in self.fixes.left_out.items()],
             "assumed": self._assumed(totals),
