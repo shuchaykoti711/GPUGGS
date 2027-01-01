@@ -58,7 +58,7 @@ def test_the_main_answer_comes_first():
         if v["ranked"] and not v["finished"]:
             early = early or v
     done = json.loads(s.diagnosed())
-    later = ("slowed", "range")         # how much sharing slows jobs is replayed after the ranking
+    later = ("slowed", "range", "tried", "holds")       # the other slowdowns are replayed after the ranking
     ranked = lambda x: ({k: ranked(y) for k, y in x.items() if k not in later} if isinstance(x, dict) else
                         [ranked(y) for y in x] if isinstance(x, list) else x)
     assert ranked(early["fixes"]) == ranked(done["fixes"]) and not early["one_job"]["line"]

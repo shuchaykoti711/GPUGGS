@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__
 from .bridge import Session
-from .diagnose import COULD, Diagnosis, caveats, hurt_table, left, read_ask, sooner
+from .diagnose import COULD, Diagnosis, caveats, holds, hurt_table, left, read_ask, sooner
 from .diagnose import report as waiting_report
 from .economics import ENOUGH
 from .engine import POLICIES
@@ -153,13 +153,14 @@ def diagnose(args) -> None:
     view, name = d.view(), Path(args.log).stem
     costs = None
     if view["fixes"] and view["fixes"]["rows"]:
-        costs = view["fixes"]["costs"] = cost(view["fixes"]["rows"] + view["fixes"]["could"], prices)
+        costs = view["fixes"]["costs"] = cost(view["fixes"]["rows"] + view["fixes"]["could"], prices, view["fixes"]["tried"])
         view["fixes"]["answer"] = costs["answer"]
     if out:
         _write(out, waiting_report(view, name, _form(out)))
         return
     why, match, fixes = view["why"], view["match"], view["fixes"]
-    print("\n".join(x for x in (why["answer"], fixes and fixes["answer"], costs and costs["scope"], *caveats(view)) if x))
+    first = (why["answer"], fixes and fixes["answer"], holds(costs), costs and costs["scope"], *caveats(view))
+    print("\n".join(x for x in first if x))
     print(f"\nHow well this matches your cluster\n  {match['words'] if match else 'No period was long enough to replay.'}")
     print(f"  {view['limits'][0]}")
     print(f"\nWhy jobs waited, {why['first']} to {why['last']}")

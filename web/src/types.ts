@@ -142,6 +142,8 @@ export interface FixCosts {
   rows: { id: string; name: string; cut: number; drop: string; month: number; covers: string }[]
   /** Missing in results saved by older builds. */
   answer?: string; enough?: number; lead?: Lead | null
+  /** Whether the answer holds up at every guess replayed. Null when it names no fix, or the guesses are still running. */
+  holds?: { line: string; note: string } | null
   /** Why this is not the number of GPUs to buy. */
   scope: string
   line: string; next: string; note: string; wage: number; hours: Record<string, [number, number]>; ownership: Scenario['ownership']
@@ -158,7 +160,7 @@ export interface Diagnosed {
     held: { known: boolean; words: string }; cannot: string[]; next: string; left_out: Left[]; gave_up: GaveUp | null
   }
   fixes: {
-    answer: string; now_h: number; rows: Fix[]; could: Could[]; measure: string; hurt: Hurt; costs?: FixCosts; periods?: number; effort?: { name: string; words: string }[]
+    answer: string; now_h: number; rows: Fix[]; could: Could[]; measure: string; hurt: Hurt; costs?: FixCosts; /** Every guess has been replayed. */ tried?: boolean; periods?: number; effort?: { name: string; words: string }[]
     left_out?: { name: string; words: string }[]; assumed?: string[]; memory?: { checked: boolean; ones: number; could: number; gpu_gb: number; fill: number; words: string } | null; caution?: string | null
   } | null
   limits: string[]; warnings: string[]; credit: string

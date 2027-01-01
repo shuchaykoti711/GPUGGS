@@ -439,7 +439,8 @@ class Diagnosis:
                 rows.append(row)
         rows.sort(key=lambda r: -r["gain"])
         could = [between(x) for x in ends.values()]
-        costs = cost(rows + could)
+        tried = self.ranked and self.fixes.all_slowed
+        costs = cost(rows + could, tried=tried)
         return {
             "answer": costs["answer"],
             "now_h": before,
@@ -449,6 +450,7 @@ class Diagnosis:
             "hurt": self._hurt(now, failed) | {"jobs": sum(len(w.real) for w in self.windows), "big": self.fixes.big},
             "measure": MEASURE if could else "",
             "costs": costs,
+            "tried": tried,
             "effort": [
                 {"name": NAMES.get(k, "More GPUs"), "words": EFFORT[k]}
                 for k in dict.fromkeys("grow" if r["gpus"] else r["id"] for r in rows + could)
@@ -622,6 +624,12 @@ TOTAL = ("Change in total time from submit to finish, waiting plus running, over
          "not counted as a gain.")
 
 
+def holds(costs: dict | None) -> str:
+    """The line under the answer. Empty when there is none, or in a result saved before it existed."""
+    x = (costs or {}).get("holds")
+    return f"{x['line']} {x['note']}".strip() if x else ""
+
+
 def caveats(v: dict) -> list[str]:
     """What belongs directly under the main answer."""
     return [x for x in (v.get("mixed"), (v["match"] or {}).get("warning")) if x]
@@ -667,7 +675,7 @@ def blocks(v: dict, name: str) -> list[tuple]:
     if fixes:
         costs = fixes.get("costs") or {}
         out.append(("answer", costs.get("answer") or fixes["answer"]))       # costs may be at someone's own prices
-        out += [("p", x) for x in [costs.get("scope")] if x]
+        out += [("p", x) for x in (holds(costs), costs.get("scope")) if x]
     out += [("p", x) for x in caveats(v)]
     out += [("h2", "How well this matches your cluster"), ("p", match["words"] if match else "No period was long enough to replay.")]
     if match:
@@ -784,7 +792,7 @@ def costs(text: str) -> str:
     """For the app: what the ranked fixes cost at someone's own prices. No replay is needed."""
     try:
         ask = json.loads(text)
-        return json.dumps({"error": None, "costs": rounded(cost(ask["rows"], ask["prices"]))})
+        return json.dumps({"error": None, "costs": rounded(cost(ask["rows"], ask["prices"], ask.get("tried") is True))})
     except (ImportProblem, ValueError) as problem:
         return json.dumps({"error": str(problem)})
 

@@ -45,10 +45,14 @@ def _capital(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _answer(rows: list[dict], lead: dict | None, big: dict | None, guessed: bool = False) -> str:
-    """The headline: the leading fix next to what 5% more GPUs would do, then the biggest drop if that is another one."""
+def _answer(rows: list[dict], lead: dict | None, big: dict | None, guessed: bool = False) -> tuple[str, dict | None, bool]:
+    """The headline: the leading fix next to what 5% more GPUs would do, then the biggest drop if that is another one.
+
+    Also the fix it names, if any, and whether it speaks only of fixes that need no new GPUs.
+    """
     if rows and all(r.get("weak") for r in rows if gain(r) >= HELPS) and any(gain(r) >= HELPS for r in rows):
-        return "No fix can be the main answer here. Most of what each one saves comes from jobs that the replay gets wrong."
+        return ("No fix can be the main answer here. Most of what each one saves comes from jobs that the replay gets wrong.",
+                None, False)
     rows = [r for r in rows if not r.get("weak")]
     free = lead or next((r for r in rows if r["id"] in DOING), None)
     bought = min((r for r in rows if r["gpus"]), key=lambda r: r["id"], default=None)
@@ -57,7 +61,10 @@ def _answer(rows: list[dict], lead: dict | None, big: dict | None, guessed: bool
     late = f" {late['name']}: waiting falls by {late['cut']:.0%}, but jobs finish later overall." if late else ""
     if not free or gain(free) < HELPS:
         words = f"No fix {'that your log can measure' if guessed else 'here'} would shorten the queue much without new GPUs."
-        return words + (f" {name} would cut waiting by about {bought['cut']:.0%}." if bought and bought["cut"] >= HELPS else "") + late
+        if bought and bought["cut"] >= HELPS:
+            # The answer is more GPUs. big is the most tried, which is what another fix has to come near to be named.
+            return f"{words} {name} would cut waiting by about {bought['cut']:.0%}.{late}", big or bought, False
+        return words + late, None, False
     doing, few = DOING[free["id"]], f"{'at most ' if free.get('ceiling') else ''}about {free['cut']:.0%}"
     first = lead and big and big["id"] != lead["id"]
     pays = lambda r: f" But big jobs would wait {_longer(r['big'])}." if r.get("harm") else ""
@@ -66,20 +73,100 @@ def _answer(rows: list[dict], lead: dict | None, big: dict | None, guessed: bool
     if first:
         after = _runs(free) + f" {big['name']} would do more, {big['words']}, for about ${big['month']:,.0f} a month.{pays(big)}"
     after += late
+    # A fix that is named without leading, such as a ceiling, is only the first of those without new GPUs.
+    named = free, free is not lead
     if not bought:
-        return f"{most} here. Waiting falls by {few}.{after}"
+        return f"{most} here. Waiting falls by {few}.{after}", *named
     if bought["cut"] < HELPS:
-        return f"{most} here. Waiting falls by {few}. {name} would hardly change it.{after}"
+        return f"{most} here. Waiting falls by {few}. {name} would hardly change it.{after}", *named
     ratio = gain(free) / bought["cut"]
     part = next((words for top, words in PARTS if ratio < top), None)
     if part and not lead and big and big["gpus"]:
         return (f"{big['name']} would help most of the fixes tried here, and no larger number was tried. Waiting falls by about "
                 f"{big['cut']:.0%}. Of the fixes that need no new GPUs, "
-                f"{doing} would help most, {few} less.{_runs(free)}{pays(free)}{late}")
+                f"{doing} would help most, {few} less.{_runs(free)}{pays(free)}{late}"), big, False
     if part:
         return (f"Of the fixes that need no new GPUs, {doing} would help most. Waiting falls by {few}, "
-                f"{part} what {name} would do.{after}")
-    return f"{most} here. Waiting falls by {few}, {'about what' if ratio < 1.15 else 'more than'} {name} would do.{after}"
+                f"{part} what {name} would do.{after}"), free, True
+    return f"{most} here. Waiting falls by {few}, {'about what' if ratio < 1.15 else 'more than'} {name} would do.{after}", *named
+
+
+def _either(words: list[str]) -> str:
+    return " or ".join(filter(None, [", ".join(words[:-1]), words[-1]]))
+
+
+_times = lambda xs: _either([f"{x:g}x" for x in xs])
+_parts = lambda xs: _either([f"{round(100 * x, 2):g}%" for x in xs])
+
+
+def _guesses(rows: list[dict]) -> list[dict]:
+    """Each replay that rests on a guess: the fix, its gain, and the guesses by name. Every one is a fix replayed alone."""
+    out = []
+    for r in rows:
+        for end in r["ends"] if r.get("guess") else [r]:
+            at = {} if end is r else {r["id"]: end["at"]}
+            if r["id"] == "share":
+                out += [x | {"id": "share", "at": at | {"slower": x["slower"]}} for x in end["slowed"]]
+            elif at:
+                out.append(end | {"at": at})
+    return out
+
+
+def _where(cells: list[dict], every: list[dict]) -> str:
+    """The guesses in cells, in words. One guess is named alone when the other one makes no difference."""
+    if "idle" in cells[0]:
+        return f"idle jobs hold {_parts([x['idle'] for x in cells])} of GPU time"
+    all_of = lambda key: list(dict.fromkeys(x.get(key) for x in every if "slower" in x))
+    bad, shares, times = {(x.get("share"), x["slower"]) for x in cells}, all_of("share"), all_of("slower")
+    out = []
+    if whole := [s for s in shares if s is not None and all((s, t) in bad for t in times)]:
+        out.append(f"{_parts(whole)} of one-GPU jobs share")
+    if slow := [t for t in times if all((s, t) in bad for s in shares) and any(s not in whole for s in shares)]:
+        out.append(f"shared jobs run {_times(slow)} as long")
+    for s in shares:
+        if s not in whole and (both := [t for t in times if (s, t) in bad and t not in slow]):
+            out.append(f"{_parts([s])} of one-GPU jobs share and run {_times(both)} as long")
+    return ", or if ".join(out)
+
+
+def _holds(rows: list[dict], guesses: list[dict], named: dict, no_gpus: bool, price: dict, enough: float) -> dict:
+    """Whether the fix that the answer names still wins at every guess replayed."""
+    tried = _guesses(rows + guesses)
+    if not tried:
+        return {"line": "No guess affects this answer.", "note": ""}
+    can = lambda r: gain(r) >= HELPS and not (r.get("ceiling") or r.get("harm") or r.get("weak"))       # be the main answer
+    rests = {x["id"] for x in tried}
+    fixed = {r["id"]: gain(r) for r in rows if can(r) and r["id"] not in rests and r["id"] != named["id"]
+             and not (r["gpus"] and (no_gpus or named["gpus"]))}
+    names = {r["id"]: r["name"] for r in rows} | DOING
+    changes: dict[tuple, list[dict]] = {}       # (the fix that wins, whether the guess is about idle jobs) -> the guesses
+    for x in tried:
+        mine = named["id"] == x["id"]
+        own = gain(x if mine else named)
+        others = fixed | ({x["id"]: gain(x)} if not mine and can(x) else {})
+        best = max([own, *others.values()])
+        beaten = any(g >= enough * best for g in others.values()) if named["gpus"] else own < enough * best
+        if own > 0 and not beaten:
+            continue
+        options = {k: (g, price[k]) for k, g in others.items()}
+        winner = leading(options, [k for k in options if k in DOING], enough)
+        changes.setdefault((winner, "idle" in x["at"]), []).append(x["at"])
+    at = [x["at"] for x in tried]
+    used = lambda key: list(dict.fromkeys(x[key] for x in at if key in x))
+    said = [words for key, words in (("slower", f"shared jobs run {_times(used('slower'))} as long" if used("slower") else ""),
+                                     ("share", f"{_parts(used('share'))} of one-GPU jobs share" if used("share") else ""),
+                                     ("idle", f"idle jobs hold {_parts(used('idle'))} of GPU time" if used("idle") else "")) if words]
+    note = f"Guesses tried: {'; '.join(said)}. This covers only those."
+    if any(r["id"] == "share" for r in rows):
+        note += " The share of jobs that would share was not varied."
+    if not changes:
+        return {"line": "This answer holds up at every guess we tried.", "note": note}
+    line = []
+    for (winner, _), cells in changes.items():
+        line.append(f"{'It also' if line else 'This answer'} changes if {_where(cells, at)}. "
+                    + (f"{_capital(names[winner])} would win there." if winner else
+                       f"No fix {'without new GPUs ' if no_gpus else ''}that we tried would help enough there."))
+    return {"line": " ".join(line), "note": note}
 
 
 def _scope(added: list[int]) -> str:
@@ -91,8 +178,9 @@ def _scope(added: list[int]) -> str:
             "dollars and can try larger numbers, so it can name a different one.")
 
 
-def cost(rows: list[dict], prices: dict | None = None) -> dict:
-    """rows are the ranked fixes, and the ones that rest on a guess, which only get a price.
+def cost(rows: list[dict], prices: dict | None = None, tried: bool = False) -> dict:
+    """rows are the ranked fixes, and the ones that rest on a guess, which only get a price. tried says that sharing was
+    replayed at every slowdown, so it can be told whether the answer holds up.
 
     prices may hold ownership, wage, hours by fix and enough. What is left out keeps its default.
     """
@@ -151,8 +239,10 @@ def cost(rows: list[dict], prices: dict | None = None) -> dict:
             "like a GPU's price.")
     if wage:            # the guess matters only near this
         note += f" One GPU costs as much as {gpu / wage:.0f} staff hours a month, so compare that with your own guess."
+    answer, named, no_gpus = _answer(rows, lead, max(real, key=gain, default=None), bool(guesses))
     return {
-        "answer": _answer(rows, lead, max(real, key=gain, default=None), bool(guesses)), "enough": enough,
+        "answer": answer, "enough": enough,
+        "holds": _holds(rows, guesses, named, no_gpus, price, enough) if tried and named else None,
         "scope": _scope([r["add"] for r in rows if r.get("add")]),
         # What the list of pools and the overview say first, so they agree with this page.
         "lead": lead and {"id": lead["id"], "name": lead["name"], "words": lead["words"], "month": lead["month"],

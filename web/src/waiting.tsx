@@ -169,19 +169,21 @@ export function useCosts(pool: Pool | undefined, view: Diagnosed | null, engine:
   const prices = JSON.stringify({ ownership: scenario?.ownership, wage: staff?.wage ?? null, hours: staff?.hours ?? {}, enough: scenario?.enough ?? null })
   // A result from before the 90% rule has no lead, so it is priced again.
   const same = came?.lead !== undefined && !staff && (scenario?.enough ?? ENOUGH) === came.enough && JSON.stringify(came.ownership) === JSON.stringify(scenario?.ownership)
-  const [priced, setPriced] = useState<{ rows: unknown; prices: string; costs: FixCosts | null; problem: string } | null>(null)
+  // As text, so a view with the same fixes does not ask again.
+  const question = useMemo(() => JSON.stringify({ rows, prices: JSON.parse(prices), tried: fixes?.tried === true }), [rows, prices])
+  const [priced, setPriced] = useState<{ question: string; costs: FixCosts | null; problem: string } | null>(null)
   useEffect(() => {
     if (same || !rows?.length || wait || status !== 'ready') return
     let live = true
-    void ask('why_costs', JSON.stringify({ rows, prices: JSON.parse(prices) })).then((text) => {
+    void ask('why_costs', question).then((text) => {
       if (!live || text === null) return
       const got = JSON.parse(text) as { error: string } | { error: null; costs: FixCosts }
-      setPriced({ rows, prices, costs: got.error === null ? got.costs : null, problem: got.error ?? '' })
+      setPriced({ question, costs: got.error === null ? got.costs : null, problem: got.error ?? '' })
     })
     return () => { live = false }
-  }, [same, rows, prices, wait, status, ask])
+  }, [same, question, wait, status, ask])
   if (same) return { costs: came!, problem: '' }
-  return priced?.rows === rows && priced?.prices === prices ? priced : { costs: null, problem: '' }
+  return priced?.question === question ? priced : { costs: null, problem: '' }
 }
 
 export function FixTab({ main, pool, store, engine, state, costs: { costs, problem: unpriced } }: { main: string | null; pool: Pool; store: Pools; engine: Engine; state: WaitingState; costs: Costs }) {
@@ -214,6 +216,7 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
           <h1>{fixes ? (!working && rows.length > 0 && main) || (!working && answer) || fixes.answer : view.finished ? 'No savings are shown for this log' : 'Replaying your log'}</h1>
           {!fixes && view.finished && <p className="line">The replay does not match what happened, so any saving would be a guess. <a href={`#pool/${pool.id}/why`}>Why jobs waited</a> still holds, because it uses recorded times only.</p>}
           {!working && rows.length > 0 && main && <p className="line">What the replay found: {answer}</p>}
+          {!working && rows.length > 0 && costs?.holds && <p className="line">{costs.holds.line}{costs.holds.note && <> <small>{costs.holds.note}</small></>}</p>}
           <Caveats view={view} />
           {costs && !working && <>
             {costs.scope && <p className="line">{costs.scope}</p>}

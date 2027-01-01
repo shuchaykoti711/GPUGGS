@@ -82,3 +82,11 @@ test('the pool size is suggested once everything is picked', () => {
   expect(chosenPart(info, { kind: 'import', gpu_type: 'v100', no_slices: true }).peak).toBe(12)
   expect(chosenPart(info, { kind: 'import', gpu_type: 'all', no_slices: true }).peak).toBe(32)
 })
+
+test('the shipped examples say whether their answer holds up', () => {
+  const of = (x: unknown) => (x as { diagnosis: Diagnosed }).diagnosis.fixes!
+  expect(of(line).costs!.holds!.line).toBe('This answer holds up at every guess we tried.')
+  expect(of(full).costs!.holds).not.toBeUndefined()
+  expect([of(line).tried, of(full).tried]).toEqual([true, true])
+  expect(of(line).could.find((x) => x.id === 'share')!.ends.every((e) => e.range!.includes('depending on how much sharing slows jobs'))).toBe(true)
+})
