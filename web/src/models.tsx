@@ -372,6 +372,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
         This is not your saved comparison. Yours is untouched. <button className="link" onClick={() => { location.hash = '#models' }}>Open mine</button> or{' '}
         <button className="link" onClick={() => { touched.current = true; setVisiting(false) }}>save this one instead</button>.
       </Notice>}
+      <div className="both with-map">
       <div className={`choice reply${working ? ' working' : ''}`} aria-live="polite">
         {working && result && <p className="calculating">Calculating. Below is your earlier result.</p>}
         {result && <>
@@ -397,6 +398,13 @@ export function ModelsPage({ engine }: { engine: Engine }) {
         {status === 'failed' && <Notice bad>The engine did not load, so only the example works.{of !== inputs && ' The results shown are not for your numbers.'} {failure}</Notice>}
         <p className="line"><button className="link" onClick={() => own.current?.scrollIntoView()}>Use your own numbers</button></p>
         {waiting && status !== 'failed' && <p className="note">{status === 'ready' ? 'Calculating.' : 'Loading the engine. This takes a few seconds the first time.'}</p>}
+      </div>
+
+      {result && <div className={`choice${working ? ' working' : ''}`}>
+        <Section id="map-title" title="Best model at each limit">
+          <DecisionMap result={result} inputs={inputs} />
+        </Section>
+      </div>}
       </div>
 
       <Section id="limits-in" title="Your limits">
@@ -425,9 +433,6 @@ export function ModelsPage({ engine }: { engine: Engine }) {
 
       {result && <div className={`choice${working ? ' working' : ''}`}>
         {working && <p className="calculating">Calculating. Below is your earlier result.</p>}
-        <Section id="map-title" title="Best model at each limit">
-          <DecisionMap result={result} inputs={inputs} />
-        </Section>
         <div className="topics">
         <Topic id="measures" title={result.models.some((m) => m.per.hour !== null) ? 'Three ways to rank them' : 'Two ways to rank them'}>
           <p className="note">What a finished task is worth, estimated from benchmark tasks, minus the cost of running, reviewing and failing.</p>

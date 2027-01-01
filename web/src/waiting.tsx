@@ -98,7 +98,7 @@ export function WhyTab({ main, pool, store, state, edit }: { main: string | null
   const settings = pool.waiting ?? WAITING
   const most = view ? Math.max(...view.why.by_size.map((r) => r.waited_h), 1e-9) : 1
   return (
-    <div className={old ? 'results stale' : 'results'} aria-busy={old}>
+    <div className={old ? 'results why stale' : 'results why'} aria-busy={old}>
       {problem && <Notice bad><p>{problem}</p><p><Button onClick={edit}>Edit inputs</Button></p></Notice>}
       {!view ? <Empty state={state} /> : <>
         <div className="answer">
@@ -227,7 +227,7 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
     if (text) saveResult('why-jobs-wait', form, text)
   }
   return (
-    <div className={old ? 'results stale' : 'results'} aria-busy={working}>
+    <div className={old ? 'results fix stale' : 'results fix'} aria-busy={working}>
       {problem && <Notice bad>{problem}</Notice>}
       {!view ? <Empty state={state} engine={engine} /> : <>
         <div className="answer">

@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import list from '../examples.json'
 import { CASES } from './pick'
 import type { Pools } from './pools'
 import { EXAMPLE } from './useEngine'
-import { Button, buttonClass, Pick } from './ui'
+import { Button } from './ui'
 
 const FILES = import.meta.glob<string>('./generated/examples/*.json', { eager: true, query: '?url', import: 'default' })
 const LOGS = import.meta.glob<string>('./generated/examples/*.csv', { eager: true, query: '?url', import: 'default' })
@@ -29,65 +29,68 @@ export const MODEL_STORIES = [
   { id: 'spending', name: 'Money runs short', story: '1,000 tasks a day on $500. No model on the list is cheap enough to finish them.' },
 ]
 
-const TOPICS = [['fix', 'Jobs are stuck'], ['buy', 'Buy or rent'], ['model', 'Which model']] as const
-const POOLS = { fix: ['example-line', 'example-idle', 'example-jam', 'example-full'], buy: ['example-lab', 'example', 'example-quiet', 'example-class', 'example-startup', 'example-studio'] }
-
 /** One block for each GPU, so the sizes can be compared at a glance. */
-const Blocks = ({ gpus }: { gpus: number }) => <span className="blocks" role="img" aria-label={`${gpus} GPUs`}>{Array.from({ length: gpus }, (_, i) => <i key={i} />)}</span>
+const Blocks = ({ gpus }: { gpus: number }) => <div className="blocks" role="img" aria-label={`${gpus} GPUs`}>{Array.from({ length: gpus }, (_, i) => <i key={i} />)}</div>
 
-/** Examples of pools, in the order of the ids. */
-export function ExampleList({ store, ids }: { store: Pools; ids: string[] }) {
-  const [opening, setOpening] = useState<string | null>(null)
-  const [problem, setProblem] = useState('')
-  const open = async (x: Story) => {
-    setOpening(x.id)
-    try { await store.addExample(x.id); location.hash = `#pool/${x.id}/${x.tab ?? (x.log ? 'why' : 'watch')}` } catch (e) { setProblem((e as Error).message); setOpening(null) }
+interface Item { id: string; title: string; about: string; story: string; more?: string; picture?: ReactNode; does: string; to: string; pool?: boolean }
+const pool = (id: string): Item => {
+  const x = storyOf(id)!
+  return {
+    id, title: x.question ?? x.name, about: `${x.gpus} GPUs${x.log ? ', from a job log' : ''}. Made-up team.`, story: x.story, more: x.watch, picture: <Blocks gpus={x.gpus} />, pool: true,
+    does: x.question ? 'See the answer' : x.log ? 'Open' : 'Watch', to: `#pool/${id}/${x.tab ?? (x.log ? 'why' : 'watch')}`,
   }
-  return <>
-    <ul className="examples">
-      {ids.map((id) => ALL.find((x) => x.id === id)!).map((x) => {
-        const title = x.question ?? x.name, does = x.question ? 'See the answer' : x.log ? 'Open' : 'Watch'
-        return (
-          <li key={x.id}>
-            <span><b>{title}</b><small>{x.gpus} GPUs{x.log && ', from a job log'}</small><Blocks gpus={x.gpus} /></span>
-            <p>{x.story}</p>
-            <Button disabled={opening !== null} aria-label={`${does}: ${title}`} onClick={() => void open(x)}>{opening === x.id ? 'Opening' : does}</Button>
-          </li>
-        )
-      })}
-    </ul>
-    {problem && <p className="problem" role="alert">{problem}</p>}
-  </>
 }
+const GROUPS: [string, Item[]][] = [
+  ['Jobs are stuck', ['example-line', 'example-idle', 'example-jam', 'example-full'].map(pool)],
+  ['Buy or rent', ['example-lab', 'example', 'example-quiet', 'example-class', 'example-startup', 'example-studio'].map(pool)],
+  ['Which AI model', [
+    ...CASES.map((x): Item => ({
+      id: x.id, title: x.question, about: 'Made-up scores.', story: x.story, does: 'See the answer', to: `#pick/${x.id}`,
+      picture: <div className="spans">{x.result.models.map((m, j) => (
+        <div key={m.name}><p><span>{m.name}</span><span>{m.right} of {m.tested} right</span></p>
+          <div className="track" aria-hidden="true"><i style={{ left: `${m.low * 100}%`, width: `${(m.high - m.low) * 100}%`, background: `var(--series-${j + 1})` }} /><b style={{ left: `${m.rate * 100}%` }} /></div></div>))}</div>,
+    })),
+    ...MODEL_STORIES.map((x): Item => ({ id: x.id, title: x.name, about: 'Published results.', story: x.story, does: 'Open', to: `#models/${x.id}` })),
+  ]],
+]
 
-const ModelList = () => (
-  <ul className="examples">
-    {CASES.map((x) => (
-      <li key={x.id}>
-        <span><b>{x.question}</b><small>Made-up scores</small></span>
-        <p>{x.story}</p>
-        <a className={buttonClass()} href={`#pick/${x.id}`} aria-label={`See the answer: ${x.question}`}>See the answer</a>
-      </li>
-    ))}
-    {MODEL_STORIES.map((x) => (
-      <li key={x.id}>
-        <span><b>{x.name}</b><small>Published results</small></span>
-        <p>{x.story}</p>
-        <a className={buttonClass()} href={`#models/${x.id}`} aria-label={`Open: ${x.name}`}>Open</a>
-      </li>
-    ))}
-  </ul>
-)
+export const COUNT = GROUPS.reduce((n, [, items]) => n + items.length, 0)
 
+/** A list on the left and the chosen example beside it. On a phone the example opens under its name. */
 export function ExamplesPage({ store }: { store: Pools }) {
-  const [topic, setTopic] = useState<(typeof TOPICS)[number][0]>('fix')
+  const [now, setNow] = useState(LEAD)
+  const [opening, setOpening] = useState(false)
+  const [problem, setProblem] = useState('')
+  const open = async (x: Item) => {
+    setOpening(true)
+    try { if (x.pool) await store.addExample(x.id); location.hash = x.to } catch (e) { setProblem((e as Error).message); setOpening(false) }
+  }
   return (
     <main className="examples-page">
       <h1>Examples</h1>
-      <p className="lead">{topic === 'model' ? 'Tasks for AI models, with a limit on time, money or power.' : 'Made-up teams that share GPUs. Open one to see its answer, or watch a week of its line.'}</p>
-      <Pick label="Show" options={TOPICS} value={topic} onChange={setTopic} />
-      {topic === 'model' ? <ModelList /> : <ExampleList key={topic} store={store} ids={POOLS[topic]} />}
-      <p className="note">You can change any number inside an example. <a href="#new">Add your own GPUs</a> when you are ready.</p>
+      <p className="lead">Choose one to see what it is about. You can change any number once it is open.</p>
+      <div className="browse">
+        {GROUPS.map(([group, items]) => (
+          <section key={group} aria-label={group}>
+            <h2>{group}</h2>
+            <ul>{items.map((x) => (
+              <li key={x.id}>
+                <button aria-expanded={x.id === now} onClick={() => setNow(x.id)}>{x.title}</button>
+                {x.id === now && <div className="chosen">
+                  <h3>{x.title}</h3>
+                  <p className="note">{x.about}</p>
+                  {x.picture}
+                  <p>{x.story}</p>
+                  {x.more && <p>{x.more}</p>}
+                  <Button look="main" size="large" disabled={opening} onClick={() => void open(x)}>{opening ? 'Opening' : x.does}</Button>
+                  {problem && <p className="problem" role="alert">{problem}</p>}
+                </div>}
+              </li>
+            ))}</ul>
+          </section>
+        ))}
+      </div>
+      <p className="note">Ready for your own? <a href="#new">Add your GPUs</a></p>
     </main>
   )
 }

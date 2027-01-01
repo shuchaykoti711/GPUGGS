@@ -249,5 +249,6 @@ Readings chosen where the spec left room, newest section last.
 - **The answer and its costs use the same prices.** With `--enough` or someone's own prices, the command line and the saved reports still opened with the answer at the default prices, above costs at the new ones. The page was right. Fixed in a commit of its own, with a test that fails without it.
 
 ## Calmer pages (31 December 2026)
-- The owner found the pages overwhelming. All of them now follow How it works: one idea at a time, a picture or a choice beside it, and the details folded. No rule or number changed.
+- The owner found the pages overwhelming. The details are folded, and no rule or number changed.
+- One layout on every page felt repetitive, and the home page hid most features. So the home page shows every feature in a rack, and each page has the layout that suits it: a list beside the chosen example, an article for research, a form beside its answer for Pick a model, the map first for Balancing models.
 - What keeps someone from misreading an answer stays open: the assumption, whether it holds up, what was not compared, and the warning before sharing GPUs.

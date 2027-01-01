@@ -448,7 +448,7 @@ const Trust = () => (
         record may show submission late. This checks past queues. It does not check a forecast or a purchase.
       </p>
       <p>
-        938 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
+        939 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
         check that your browser gives the same numbers as Python.
       </p>
       <p>

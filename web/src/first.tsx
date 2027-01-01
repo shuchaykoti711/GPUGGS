@@ -13,12 +13,12 @@ export function Side({ page, children }: { page: string; children?: ReactNode })
       <a className="nav" href="#" aria-current={on('home')}>All pools</a>
       <ul>{children}</ul>
       <a className={buttonClass()} href="#new">New pool</a>
+      <small className="more">AI models</small>
+      <a className="nav" href="#pick" aria-current={on('pick')}>Pick a model</a>
+      <a className="nav" href="#models" aria-current={on('models')}>Balancing models</a>
       <a className="nav last" href="#examples" aria-current={on('examples')}>Examples</a>
       <a className="nav" href="#research" aria-current={on('research')}>Research</a>
       <a className="nav" href="#how" aria-current={on('how')}>How it works</a>
-      <small className="more">More tools</small>
-      <a className="nav" href="#pick" aria-current={on('pick')}>Pick a model</a>
-      <a className="nav" href="#models" aria-current={on('models')}>Balancing models</a>
       <a className="nav out" href={SOURCE} target="_blank" rel="noreferrer">Star on GitHub</a>
     </nav>
   )

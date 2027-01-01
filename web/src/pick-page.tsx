@@ -149,6 +149,8 @@ export function PickPage({ engine }: { engine: Engine }) {
         These are not your saved numbers. Yours are untouched. <button className="link" onClick={() => { location.hash = '#pick' }}>Open mine</button> or{' '}
         <button className="link" onClick={() => { touched.current = true; setVisiting(false) }}>save these instead</button>.
       </Notice>}
+      <div className="both calc">
+      <div className="result-side">
       <div className={`choice reply${working ? ' working' : ''}`} aria-live="polite">
         {working && result && <p className="calculating">Calculating. Below is your earlier result.</p>}
         {story && <p className="story"><b>{story.question}</b> {story.story} <small>Made-up numbers.</small></p>}
@@ -161,7 +163,7 @@ export function PickPage({ engine }: { engine: Engine }) {
         {problem && <Notice bad>{problem}</Notice>}
         {status === 'failed' && <Notice bad>The engine did not load, so only the examples work.{of !== inputs && ' The result shown is not for your numbers.'} {failure}</Notice>}
         {!result && !problem && status !== 'failed' && <p className="note">{status === 'ready' ? 'Calculating.' : 'Loading the engine. This takes a few seconds the first time.'}</p>}
-        <p className="line"><button className="link" onClick={() => own.current?.scrollIntoView()}>Enter your own test results</button></p>
+        <p className="line to-form"><button className="link" onClick={() => own.current?.scrollIntoView()}>Enter your own test results</button></p>
       </div>
 
       {result && result.counts.some(Boolean) && <section aria-labelledby="plan-title"><h2 id="plan-title">The plan</h2><Chart r={result} /></section>}
@@ -179,6 +181,7 @@ export function PickPage({ engine }: { engine: Engine }) {
         {result.costs.notes.map((x) => <p className="note" key={x}>{x}</p>)}
       </section>}
 
+      </div>
       <div ref={own}><section aria-labelledby="test-title">
         <h2 id="test-title">Your test results</h2>
         <p className="note">Have a price or watts? Open Prices, power and more to see what each right answer costs.</p>
@@ -241,6 +244,7 @@ export function PickPage({ engine }: { engine: Engine }) {
           {note.undo && <button className="link" onClick={() => { edit(note.undo!); setNote(null) }}>Undo</button>}
         </div>}
       </section></div>
+      </div>
 
       <div className="topics">
       <Topic id="cases" title="You can often pick a plan before you know which model is more accurate">

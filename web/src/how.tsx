@@ -1,13 +1,7 @@
 import { SOURCE } from './first'
 import { percent } from './format'
 import { PICKS } from './pick'
-import { Step } from './ui'
 export type Bar = { name: string; from: number; to: number; gpu: number; gpus: number }
-const A = { name: 'A', from: 0, to: 10, gpu: 0, gpus: 3 }, B = { name: 'B', from: 10, to: 15, gpu: 0, gpus: 4 }
-const PLANS: [string, Bar[]][] = [
-  ['First come, first served', [A, B, { name: 'C', from: 15, to: 21, gpu: 3, gpus: 1 }]],
-  ['Backfill', [A, B, { name: 'C', from: 2, to: 8, gpu: 3, gpus: 1 }]],
-]
 const HOUR = 18, ROW = 17
 
 /** Who holds which of four GPUs, hour by hour. */
@@ -23,17 +17,6 @@ export const Schedule = ({ title, bars, hours = 21 }: { title: string; bars: Bar
     ))}
     {[0, 5, 10, 15, 20, 25].filter((h) => h <= hours).map((h) => <text key={h} className="tick" x={h * HOUR} y={4 * ROW + 15} textAnchor="middle">{h}</text>)}
   </svg>
-)
-
-/** The worked example from docs/engine.md: three jobs on four GPUs under two schedulers. */
-const Schedules = () => (
-  <figure className="schedules">
-    {PLANS.map(([title, bars]) => <div key={title}><p>{title}</p><Schedule title={title} bars={bars} /></div>)}
-    <figcaption>
-      Four GPUs, hours along the bottom. A holds three GPUs until hour 10 and B needs all four. In strict order C waits until
-      hour 15 while one GPU sits idle. Backfill starts C at hour 2, since it ends at 8 and B can still start at 10.
-    </figcaption>
-  </figure>
 )
 
 const Out = ({ to, children }: { to: string; children: string }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>
@@ -93,15 +76,4 @@ export const Ranges = () => (
     ))}
     <figcaption>Made-up scores. When the ranges overlap this much, the scores alone cannot say which model is better.</figcaption>
   </figure>
-)
-
-/** The one idea worth seeing before the full method. */
-export const HowShort = () => (
-  <Step title="More GPUs are not always the answer" short="The same three jobs on the same four GPUs. Only the order changes, and job C starts 13 hours sooner." picture={<Schedules />}>
-    <p>
-      G-PUGGs tries changes like this on your jobs, next to renting and buying. If a plain replay of your log is more than 2x off what
-      happened, no savings are shown.
-    </p>
-    <p><a href="#how">How it works</a></p>
-  </Step>
 )

@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
-import example from './generated/example.json'
-import { download, gridIndex, hours, money, percent, smallEnough, when } from './format'
+import { download, hours, money, percent, smallEnough, when } from './format'
 import { exampleUrl, LEAD, logUrl } from './examples'
+import { Features, WAYS } from './features'
 import { Welcome } from './first'
 import { pressedEarly, settle } from './handover'
-import { HowShort, OneWait, Ranges, Star } from './how'
+import { OneWait, Ranges, Star } from './how'
 import { chosenPart, Command, MatchColumns, NOT_MODELED, WhichJobs } from './importer'
 import { HOUR_HELP, NumberField } from './inputs'
 import { PICKS } from './pick'
 import { fixFirst, headline, type Pools } from './pools'
 import { PugOnRack } from './pug'
-import type { LogInfo, Scenario, View } from './types'
+import type { LogInfo, Scenario } from './types'
 import { ENGINE, EXAMPLE, type Engine } from './useEngine'
 import { Bars, Button, buttonClass, Choice, Input, Pick, RadioGroup, RadioItem, Step } from './ui'
 
@@ -52,6 +52,7 @@ export function Home({ store }: { store: Pools }) {
     <main className="home">
       {first && <>
         <Welcome opening={opening} open={() => void open(LEAD, 'why')} />
+        <Features />
         <Start open={open} opening={opening} />
       </>}
       {(!first || pools.length > 1) && <section aria-labelledby="pools-title">
@@ -77,6 +78,7 @@ export function Home({ store }: { store: Pools }) {
           </ul>
         )}
       </section>}
+      {!first && <Features />}
       {latest.length > 0 && !first && (
         <section aria-labelledby="recent-title">
           <h2 id="recent-title">Recent results</h2>
@@ -90,7 +92,6 @@ export function Home({ store }: { store: Pools }) {
           </ul>
         </section>
       )}
-      {first && <HowShort />}
       <Step title="Your data" short="Everything is saved in this browser and nowhere else. Clearing its site data erases it, so keep a backup file." picture={<>
         <div className="row">
           <Button onClick={() => download(`gpuggs-backup-${new Date().toISOString().slice(0, 10)}.json`, 'application/json', store.backup())}>Back up</Button>
@@ -110,8 +111,6 @@ export function Home({ store }: { store: Pools }) {
   )
 }
 
-const LAB = example.view as unknown as View
-const WAYS = LAB.ways![gridIndex(LAB, 1)]
 const STARTS = [['log', 'A job log'], ['few', 'A few numbers'], ['models', 'Models to choose from']] as const
 /** One way in for each kind of visitor. */
 function Start({ open, opening }: { open: (id: string, tab: string) => Promise<void>; opening: boolean }) {

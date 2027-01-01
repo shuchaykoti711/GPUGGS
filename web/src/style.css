@@ -198,16 +198,65 @@ label.button { display: inline-flex; position: relative; }
 .rack { display: block; width: 100%; height: auto; }
 
 .no-data { margin-top: 16px; }
-.examples { margin-top: 14px; border-bottom: 1px solid var(--line); }
-.examples li { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto; gap: 4px 24px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
-.examples small { display: block; }
-.blocks { display: flex; flex-wrap: wrap; gap: 3px; max-width: 173px; margin-top: 8px; }
-.blocks i { width: 8px; height: 8px; background: var(--accent); }
 .examples-page h1 { font-size: 40px; }
-.examples-page h2 { margin-top: 40px; }
-.examples-page > p { max-width: 68ch; margin-top: 10px; }
+/* A list, with the chosen example beside it. */
+.browse { position: relative; min-height: 620px; margin: 28px 0; }
+.browse section { margin: 0 0 24px; width: 340px; }
+.browse h2 { font-size: 20px; color: var(--ink-2); margin-bottom: 6px; }
+.browse li > button { display: block; width: 100%; padding: 7px 12px; border: 0; border-left: 3px solid var(--line); background: none; text-align: left; cursor: pointer; }
+.browse li > button:hover { border-color: var(--axis); }
+.browse li > button[aria-expanded=true] { border-color: var(--accent); background: var(--surface); font-weight: 700; }
+.chosen { position: absolute; top: 0; left: 400px; right: 0; display: grid; justify-items: start; gap: 18px; }
+.chosen h3 { margin: 0; font: 700 44px/1.05 var(--display); max-width: 20ch; text-wrap: balance; }
+.chosen > p { max-width: 58ch; font-size: 18px; }
+.chosen > .note { margin-top: -12px; font-size: 15px; }
+.chosen .spans { width: 100%; margin: 0; }
+.blocks { display: grid; grid-template-columns: repeat(8, minmax(0, 44px)); gap: 6px; padding: 12px; background: var(--rack); border-radius: 4px; }
+.blocks i { height: 30px; background: var(--accent); }
 
-/* One pool */
+/* Everything the app does, as slots in a rack */
+.features h2 { font-size: 32px; margin-bottom: 16px; }
+.home > section.features { margin-top: 48px; }
+.slots { padding: 10px; border-radius: 6px; background: var(--rack); }
+.slots h3 { margin: 14px 12px 8px; color: var(--ink-2); font-weight: 500; }
+.slots h3:first-child { margin-top: 4px; }
+.slots ul { display: grid; gap: 4px; }
+.slots a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 48px; align-items: center; min-height: 76px; padding: 12px 20px 12px 16px; border-left: 4px solid var(--axis); background: var(--surface); text-decoration: none; }
+.slots a:hover { border-color: var(--accent); background: var(--bay); }
+.slots .what b { display: block; font: 700 25px/1.15 var(--display); }
+.slots .what small { font-size: 15px; }
+.slots .swatch { margin: 0; height: 12px; }
+.slots .split-bar { height: 20px; }
+.slots .split-bar i { height: auto; }
+.slots .ends { display: flex; justify-content: space-between; margin-top: 6px; font-size: 14px; }
+.lines { display: grid; gap: 6px; font-size: 14px; }
+.lines > span { display: grid; grid-template-columns: 96px minmax(0, 1fr) 112px; gap: 12px; align-items: center; }
+.lines b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tiny-map { display: grid; gap: 1px; }
+.tiny-map i { height: 8px; opacity: .8; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+.week span { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.week i, .marks i { height: 12px; background: var(--line); }
+.week .lit, .marks .lit { background: var(--accent); }
+.tracks { display: grid; gap: 14px; }
+.tracks .track { display: block; margin: 0; }
+
+/* Research reads like an article */
+main.research { display: grid; grid-template-columns: 220px minmax(0, 680px); gap: 72px; max-width: 1040px; }
+.research > nav { position: sticky; top: 32px; align-self: start; }
+.research > nav h2 { font-size: 20px; color: var(--ink-2); }
+.research > nav ol { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.research > nav .link { text-decoration-color: var(--axis); font-size: 15px; line-height: 1.35; }
+.research > nav .link:hover { text-decoration-color: var(--accent); }
+.research article { padding: 48px 0 16px; font-size: 18px; scroll-margin-top: 0; }
+.research article h2 { font-size: 34px; margin-bottom: 10px; }
+.research article > p { margin-top: 12px; }
+.research article > .bars { margin: 26px 0 20px; }
+.research .finding { margin-top: 24px; padding-left: 18px; border-left: 4px solid var(--accent); font: 700 30px/1.15 var(--display); }
+.marks { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; }
+.marks i { height: 22px; }
+
+/* One pool *//* One pool */
 .top { justify-content: flex-start; }
 .top .row { margin-left: auto; }
 .top .name { field-sizing: content; width: calc(var(--letters) * .42em + 18px); font: 700 30px/1.1 var(--display); border-color: transparent; background: none; padding: 2px 6px; margin-left: -7px; max-width: 100%; }
@@ -398,7 +447,7 @@ main.method { padding: 32px 32px 96px; font-size: 17px; line-height: 1.6; }
 .assume { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 28px; align-items: start; margin-top: 12px; max-width: 900px; }
 
 /* How it works, in chapters: one idea a step, words on the left and something to try on the right. */
-main.guide, main.research, main.examples-page, main.home { max-width: 1240px; margin: 0 auto; }
+main.guide, main.examples-page, main.home { max-width: 1240px; margin: 0 auto; }
 .research h1 { font-size: 40px; }
 .step .fold p + p { margin-top: 10px; }
 main .try > p + figure, main .try > p + .bars, .try > * + .go { margin-top: 18px; }
@@ -436,7 +485,7 @@ main .try > .spans { margin-top: 0; }
 .path { margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; }
 .bars, .twin { display: grid; gap: 14px; }
 .bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; font-size: 15px; }
-.bars i { grid-column: 1 / -1; height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; transition: width .25s; }
+.bars li > i { grid-column: 1 / -1; height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; transition: width .25s; }
 .bars .fix { background: var(--accent); }
 .bars .grow { background: var(--series-keep); }
 .bars b, .twin p { font-variant-numeric: tabular-nums; }
@@ -476,6 +525,18 @@ main .try > .spans { margin-top: 0; }
 .answer h1.long { font-size: 36px; line-height: 1.12; max-width: 40ch; }
 @media (max-width: 860px) { .answer h1.long { font-size: 30px; } .mapped { padding: 16px; } }
 @media (max-width: 999px) { main .step { grid-template-columns: minmax(0, 1fr); padding: 32px 0; } }
+@media (max-width: 960px) {
+  .browse { min-height: 0; }
+  .browse section { width: auto; }
+  .chosen { position: static; padding: 18px 0 22px 15px; border-left: 3px solid var(--accent); }
+  .chosen h3 { display: none; }
+  .chosen > .note { margin: 0; }
+  .blocks { grid-template-columns: repeat(8, minmax(0, 32px)); }
+  .blocks i { height: 22px; }
+  main.research { display: block; }
+  .research > nav { position: static; margin-bottom: 32px; }
+}
+@media (max-width: 700px) { .slots a { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { main .try { padding: 16px; } .path { grid-template-columns: minmax(0, 1fr); } .twin li { grid-template-columns: minmax(0, 1fr); } }
 
 /* Wide screens: things that belong together sit side by side, and the page is used to its edge. */
@@ -483,13 +544,25 @@ main .try > .spans { margin-top: 0; }
 @media (min-width: 1360px) {
   .home > .welcome { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 80px; }
   .welcome h1 { font-size: 64px; }
-  main.models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 64px; align-content: start; }
-  main.models > * { grid-column: 1 / -1; }
-  main.models > .reply, main.models > [aria-labelledby='plan-title'], main.models > [aria-labelledby='limits-in'] { grid-column: auto; }
-  .examples li { grid-template-columns: minmax(0, 340px) minmax(0, 1fr) auto; }
   .new { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [aria-labelledby='about-title'] .plain-list, .models #method .plain-list { columns: 2; column-gap: 64px; }
   [aria-labelledby='about-title'] li, .models #method li { break-inside: avoid; }
+}
+/* Numbers on one side and the answer on the other, or a map that leads. */
+@media (min-width: 1180px) {
+  .both { display: grid; column-gap: 56px; align-items: start; }
+  .both.calc { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+  .both.calc > :last-child { order: -1; }
+  .both.with-map > :last-child { order: -1; }
+  .both.with-map { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .both section:first-child { margin-top: 0; }
+  .both .pick { margin-top: 0; }
+  .result-side { padding: 28px; border-radius: 8px; background: var(--surface); }
+  .result-side section { margin-top: 28px; }
+  .to-form { display: none; }
+  .both.calc .model.test { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .both.calc .model.test > legend + .field { grid-column: 1 / -1; }
+  [aria-labelledby='limits-in'] .knobs:first-of-type { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 /* A pool's page is narrower while its inputs are open, so it goes by its own width. */
 .workspace > main { container: pool / inline-size; }
@@ -501,6 +574,14 @@ main .try > .spans { margin-top: 0; }
   .results > .answer { grid-column: 1; }
   .results > .mapped, .results > [aria-labelledby='match-title'] { grid-column: 2; grid-row: 1; }
   .mapped > section { margin-top: 0; }
+  /* Which fix leads with the ranked bars, and Why we wait with the two kinds of waiting. */
+  .results.fix > [aria-labelledby='match-title'] { grid-column: 1 / -1; grid-row: auto; }
+  .results.fix > [aria-labelledby='rank-title'] { grid-column: 2; grid-row: 1; padding: 24px; border-radius: 8px; background: var(--surface); }
+  .results.why > .answer { grid-column: 1 / -1; order: -2; }
+  .results.why > [aria-labelledby='split-title'] { grid-column: 1 / -1; order: -1; padding: 24px; border-radius: 8px; background: var(--surface); }
+  .results.why > [aria-labelledby='match-title'] { grid-column: 1; grid-row: auto; }
+  .results.why > [aria-labelledby='one-title'] { grid-column: 2; }
+  .results.why .split-bar { height: 30px; }
 }
 @container pool (min-width: 1280px) {
   .effort { max-width: none; columns: 2; column-gap: 56px; }
@@ -531,8 +612,6 @@ main .try > .spans { margin-top: 0; }
   .welcome .rack { order: -1; max-height: 200px; }
   .welcome h1 { font-size: 40px; }
   .new .rack { display: none; }
-  .examples li { grid-template-columns: minmax(0, 1fr); }
-  .examples button, .examples .button { justify-self: start; }
   .pair { grid-template-columns: minmax(0, 1fr); }
   .queue { min-height: 0; }
   .pools a { grid-template-columns: minmax(0, 1fr) auto; }
