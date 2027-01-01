@@ -509,6 +509,7 @@ class Diagnosis:
         if id.startswith("small") and (who := self.fixes.who_pays(id)):
             row["harm"], row["pays"] = payers(who)
             row["big"] = who
+            row["times"] = "history" if self.ready.history_estimates else "limits"
         return row
 
     def memory(self) -> dict | None:

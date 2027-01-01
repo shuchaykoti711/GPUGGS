@@ -129,11 +129,18 @@ def _where(cells: list[dict], every: list[dict]) -> str:
     return ", or if ".join(out)
 
 
+# Where the run times behind smallest jobs first came from. Neither was varied.
+RUN_TIMES = {"history": "Run times were guessed too, and that guess was not varied.",
+             "limits": "Run times came from the time limits, and those were not varied."}
+
+
 def _holds(rows: list[dict], guesses: list[dict], named: dict, no_gpus: bool, price: dict, enough: float) -> dict:
     """Whether the fix that the answer names still wins at every guess replayed."""
     tried = _guesses(rows + guesses)
+    times = next((r.get("times") for r in rows if r["id"] == "small"), None)
     if not tried:
-        return {"line": "No guess affects this answer.", "note": ""}
+        times = times if named["id"] == "small" else None
+        return {"line": f"No {'other ' if times == 'history' else ''}guess affects this answer.", "note": RUN_TIMES.get(times, "")}
     can = lambda r: gain(r) >= HELPS and not (r.get("ceiling") or r.get("harm") or r.get("weak"))       # be the main answer
     rests = {x["id"] for x in tried}
     fixed = {r["id"]: gain(r) for r in rows if can(r) and r["id"] not in rests and r["id"] != named["id"]
@@ -159,6 +166,8 @@ def _holds(rows: list[dict], guesses: list[dict], named: dict, no_gpus: bool, pr
     note = f"Guesses tried: {'; '.join(said)}. This covers only those."
     if any(r["id"] == "share" for r in rows):
         note += " The share of jobs that would share was not varied."
+    if times and "small" in (named["id"], *(winner for winner, _ in changes)):
+        note += f" {RUN_TIMES[times]}"
     if not changes:
         return {"line": "This answer holds up at every guess we tried.", "note": note}
     line = []

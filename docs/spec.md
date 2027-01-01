@@ -215,7 +215,7 @@ Approved on 31 December 2026, as a small addition to section 12. Two parts, both
 
 It says one of three things. "This answer holds up at every guess we tried.", then the guesses. "This answer changes if ...", with the guess, the value and the fix that wins there, and both guesses if it takes two. "No guess affects this answer.", only when nothing replayed rests on a guess. If the answer names no fix, or the result was saved before this, it says nothing.
 
-It never says proven or safe. It covers only the guesses tried, and says so. With GPU use in the log, it also says that the share of jobs that would share was not varied.
+It never says proven or safe. It covers only the guesses tried, and says so. With GPU use in the log, it also says that the share of jobs that would share was not varied. If the answer, or the fix that wins after a change, is smallest jobs first, it says where the run times came from, earlier jobs or time limits, and that they were not varied. If they were guessed and nothing else was, the line is "No other guess affects this answer."
 
 ## Claims the product must not make
 That it predicts purchase returns, finds the optimal purchase, or is validated for capacity changes. Public data had only 9 clean capacity changes, too few to test that.

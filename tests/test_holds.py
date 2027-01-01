@@ -139,6 +139,31 @@ def test_it_never_claims_proof():
         assert "only those" in got["holds"]["note"]
 
 
+GUESSED = "Run times were guessed too, and that guess was not varied."
+LIMITED = "Run times came from the time limits, and those were not varied."
+
+
+@pytest.mark.parametrize("times, words", [("history", GUESSED), ("limits", LIMITED)])
+def test_smallest_jobs_first_says_where_run_times_came_from(times, words):
+    note = lambda *rows: cost(sorted(rows, key=lambda r: -r["gain"]), None, True)["holds"]["note"]
+    small = lambda x: row("small", x, times=times)
+    assert note(small(.5), share(.1, .1, .1)).endswith(words)                  # it is the answer
+    assert note(share(.5, .1, .1), small(.3)).endswith(words)                  # it wins after a change
+    for other in (note(row("idle", .5), share(.1, .1, .1), small(.2)), note(share(.5, .1, .1), small(.1), row("backfill", .3))):
+        assert "Run times" not in other                                        # it does neither
+
+
+def test_guessed_run_times_are_a_guess_even_when_nothing_else_is():
+    got = lambda times: cost([row("small", .5, times=times)], None, True)["holds"]
+    assert got("history") == {"line": "No other guess affects this answer.", "note": GUESSED}
+    assert got("limits") == {"line": NONE, "note": LIMITED}
+
+
+def test_a_real_log_knows_where_its_run_times_came_from():
+    times = lambda name: next(r["times"] for r in run(name)["fixes"]["rows"] if r["id"] == "small")
+    assert times("clean.txt") == "limits" and times("othercols.txt") == "history"
+
+
 # On real exports
 
 @pytest.fixture(scope="module")
