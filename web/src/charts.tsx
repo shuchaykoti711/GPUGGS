@@ -77,3 +77,38 @@ export function BacktestChart({ windows }: { windows: Reliability['windows'] }) 
   })
   return <Chart draw={draw} label="Recorded and simulated mean wait per 28 day window. A table follows." />
 }
+
+/** Average wait at each demand level the example simulates. A line ends where the queue would keep growing. */
+export function DemandLines({ lines, at }: { lines: { id: string; color: string; points: { m: number; wait: number }[] }[]; at: number }) {
+  const all = lines.flatMap((l) => l.points.map((p) => ({ ...p, id: l.id, color: l.color })))
+  const draw = (width: number) => Plot.plot({
+    width, height: 260, marginLeft: 40, marginRight: 24, marginTop: 18, marginBottom: 38, style,
+    x: { label: 'Demand compared with today', labelAnchor: 'center', labelArrow: 'none', domain: [0.8, 2], ticks: [0.8, 1, 1.25, 1.5, 2], tickFormat: (m: number) => (m === 1 ? 'today' : `${m > 1 ? '+' : ''}${Math.round((m - 1) * 100)}%`), tickSize: 0 },
+    y: { label: 'Average wait, hours', labelArrow: 'none', grid: true, nice: true, ticks: 5 },
+    marks: [
+      Plot.ruleX([at], { stroke: 'var(--ink-2)', strokeDasharray: '3 4' }),
+      Plot.line(all, { x: 'm', y: 'wait', z: 'id', stroke: 'color', strokeWidth: 2 }),
+      Plot.dot(all, { x: 'm', y: 'wait', r: (p) => (p.m === at ? 6 : 4), fill: 'color', stroke: 'var(--page)', strokeWidth: 2 }),
+      Plot.tip(all, Plot.pointer({ x: 'm', y: 'wait', title: (p) => `${p.id}\n${p.wait.toFixed(1)} h average wait`, fill: 'var(--surface)', stroke: 'var(--axis)' })),
+    ],
+  })
+  return <Chart draw={draw} label="Average wait by demand for three choices. The sentence below has the numbers for the demand you pick." />
+}
+
+/** Recorded against simulated average wait in minutes, one dot per window. One minute is added to both, as in the error factor. */
+export function HeliosDots({ windows }: { windows: number[][] }) {
+  const dots = windows.map(([recorded, simulated, off]) => ({ recorded, simulated, off, x: recorded + 1, y: simulated + 1 }))
+  const most = Math.max(...dots.flatMap((d) => [d.x, d.y])) * 1.3
+  const axis = { type: 'log' as const, domain: [1, most], ticks: [1, 11, 101, 1001], tickFormat: (n: number) => (n - 1).toLocaleString('en-US'), labelArrow: 'none' as const, grid: true }
+  const draw = (width: number) => Plot.plot({
+    width, height: Math.min(440, width), marginLeft: 48, marginBottom: 40, marginTop: 22, marginRight: 12, style,
+    x: { ...axis, label: 'Recorded wait, minutes', labelAnchor: 'center' }, y: { ...axis, label: 'Simulated wait, minutes' },
+    marks: [
+      Plot.areaY([1, 2, most / 2, most], { x: (x) => x, y1: (x) => Math.max(1, x / 2), y2: (x) => Math.min(most, x * 2), fill: 'var(--line)' }),
+      Plot.line([[1, 1], [most, most]], { stroke: 'var(--axis)' }),
+      Plot.dot(dots, { x: 'x', y: 'y', r: 4, fill: (d) => (d.off <= 2 ? 'var(--accent)' : 'var(--series-keep)'), fillOpacity: 0.75 }),
+      Plot.tip(dots, Plot.pointer({ x: 'x', y: 'y', title: (d) => `Recorded: ${d.recorded} min\nSimulated: ${d.simulated} min\nOff by ${d.off.toFixed(2)}x`, fill: 'var(--surface)', stroke: 'var(--axis)' })),
+    ],
+  })
+  return <Chart draw={draw} label="Recorded against simulated average wait for 251 four-week windows. 68% are within 2x." />
+}

@@ -20,7 +20,7 @@ I did try it. I replayed 34,486 jobs from CC-IN2P3 in an order based on age and 
 That does not show that fairshare never matters. Their real shares are not public, so I gave everyone an equal one. It also reserved time only for the first waiting job and counted GPU time, where Slurm normally counts CPU time. And 12 periods is a small sample. [The study](../studies/slurm_order/README.md) has all of it.
 
 ## Did AI write this?
-Yes, mostly. I built it with Claude Code. I chose what to build and what it may claim. The checks are open: 878 automated tests, a slower simulator written separately that must give every job the same start time, and studies on public data that one command repeats. Please report anything that looks wrong.
+Yes, mostly. I built it with Claude Code. I chose what to build and what it may claim. The checks are open: 936 automated tests, a slower simulator written separately that must give every job the same start time, and studies on public data that one command repeats. Please report anything that looks wrong.
 
 ## How is it different from ComputeScope?
 [ComputeScope](https://github.com/deionchaudhary1/compute-scope) is close. It also runs in the browser, replays Slurm and Helios jobs, and compares queue rules, buying and cloud. It handles mixed GPU types and which machine a job lands on. G-PUGGs does neither, so use ComputeScope if those matter most to you.

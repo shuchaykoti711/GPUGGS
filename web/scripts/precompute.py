@@ -13,6 +13,8 @@ from dataclasses import replace
 from pathlib import Path
 from random import Random
 
+import how
+
 from gpuggs import modelpick
 from gpuggs.bridge import SYNTHETIC, Session, dump, text_hash, undump, view
 from gpuggs.diagnose import start
@@ -186,5 +188,6 @@ if __name__ == "__main__":
                 (WEB / f"src/generated/examples/{x['id']}.csv").write_text(log)
                 data["diagnosis"], data["hash"] = diagnosis(raw, log), text_hash(log)
             write(WEB / f"src/generated/examples/{x['id']}.json", data)
+    write(WEB / "src/generated/how.json", how.numbers())
     write(WEB / "test/parity.json", parity())
     (WEB / "public/sample-jobs.csv").write_text(sample_log())

@@ -5,7 +5,7 @@ import type { DemandView, View } from './types'
 import { Fold, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
 
 /** The drawing library is large, so it loads with the first chart. */
-function late<P extends object>(pick: (x: typeof Charts) => ComponentType<P>) {
+export function late<P extends object>(pick: (x: typeof Charts) => ComponentType<P>) {
   const Chart = lazy(() => import('./charts').then((x) => ({ default: pick(x) }),
     () => ({ default: (() => <p className="note">The chart did not load. Reload the page to try again.</p>) as ComponentType<P> }))) as unknown as ComponentType<P>
   return (props: P) => <Suspense fallback={<div className="chart" />}><Chart {...props} /></Suspense>

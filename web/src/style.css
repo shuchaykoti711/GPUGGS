@@ -282,7 +282,7 @@ label.button { display: inline-flex; position: relative; }
 .tally { margin: 14px 0 0; }
 .tally div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .tally dd { margin: 0; font-weight: 700; color: var(--accent); }
-.ways { margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px 48px; column-span: all; margin-bottom: 24px; }
+.ways { margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px 48px; margin-bottom: 24px; }
 .ways div { border-top: 2px solid var(--axis); padding-top: 10px; }
 .ways dt { font-weight: 700; }
 .ways dd { margin: 4px 0 0; }
@@ -306,7 +306,6 @@ main.method { padding: 32px 32px 96px; font-size: 17px; line-height: 1.6; }
 .method p { margin-top: 12px; }
 .method section { margin-top: 44px; }
 .method section > h2 { margin-top: 0; }
-.method .schedules { margin: 24px 0; }
 .method .formula { font-size: 19px; font-weight: 600; padding-left: 24px; }
 .method .data { margin-top: 14px; }
 .method .data th { white-space: normal; }
@@ -423,8 +422,70 @@ main.method { padding: 32px 32px 96px; font-size: 17px; line-height: 1.6; }
 .settings input[type=number] { width: 90px; }
 .assume { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 28px; align-items: start; margin-top: 12px; max-width: 900px; }
 
+/* How it works, in chapters: one idea a step, words on the left and something to try on the right. */
+main.guide { max-width: 1240px; margin: 0 auto; }
+.guide .lead { margin: 0 0 20px; color: var(--ink-2); font-size: 19px; }
+.guide .step { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px 64px; align-items: start; margin-top: 0; padding: 48px 0; border-bottom: 1px solid var(--line); }
+.guide .step > div > p:first-of-type { font-size: 18px; max-width: 46ch; }
+.guide .step h2 { margin-top: 0; }
+.guide .try > figure > :first-child, .guide .key { margin-top: 0; }
+.guide .path li { font-size: 15px; line-height: 1.45; }
+.guide .fold { margin-top: 14px; }
+.guide .fold .openui-accordion-content { font-size: 16px; }
+.guide .formula { padding-left: 0; }
+.guide .try { min-width: 0; padding: 24px; border-radius: 8px; background: var(--surface); }
+.guide figure { margin: 0; }
+.guide .try figcaption { margin-top: 14px; max-width: none; }
+.guide .try > .spans { margin-top: 0; }
+.guide .schedules svg { max-width: none; }
+.guide .onward { margin-top: 32px; }
+.pick-one { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; font-size: 15px; }
+.pick-one > span { margin-right: 4px; color: var(--ink-2); }
+.pick-one + .pick-one { margin-top: -6px; }
+.guesses .pick-one > span { min-width: 112px; }
+.pick-one button[aria-pressed=true], .pick-one button[aria-pressed=true]:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.verdict { margin: 4px 0 16px; font: 700 26px/1.2 var(--display); }
+.verdict b { color: var(--accent); }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 12px; color: var(--ink-2); font-size: 14px; }
+.key b { color: var(--ink); }
+.swatch.near { background: #94784f; }
+.path { margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; }
+.bars, .twin { display: grid; gap: 14px; }
+.bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; font-size: 15px; }
+.bars i { grid-column: 1 / -1; height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; transition: width .25s; }
+.bars .fix { background: var(--accent); }
+.bars .grow { background: var(--series-keep); }
+.bars b, .twin p { font-variant-numeric: tabular-nums; }
+.twin li { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 4px 16px; align-items: center; font-size: 15px; }
+.twin small { display: block; }
+.twin .best > span { font-weight: 700; }
+.twin .best small { color: var(--accent); }
+.guide .twin p { display: flex; align-items: center; margin: 2px 0; color: var(--ink-2); font-size: 13px; line-height: 1.2; }
+.twin .swatch { height: 12px; min-width: 2px; margin-right: 8px; border-radius: 0 4px 4px 0; transition: width .25s; }
+.with-bar li { position: relative; }
+.with-bar li::after { content: ''; position: absolute; bottom: -4px; left: calc(var(--bar) * 100%); height: 22px; border-left: 2px solid var(--ink); }
+.free-now label { display: block; }
+.free-now input { margin: 12px 0; }
+.gpus { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0 14px; }
+.gpus i { padding: 16px 4px; border: 2px solid var(--accent); border-radius: 4px; text-align: center; font-size: 14px; font-style: normal; font-weight: 600; }
+.gpus .used { border-color: var(--axis); background: var(--axis); }
+.free-now .split-bar, .off .split-bar { margin-top: 10px; height: 22px; }
+.free-now .split-bar i, .off .split-bar i { height: auto; margin: 0; }
+.dice { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; max-width: 420px; margin-bottom: 8px; }
+.dice i { display: block; height: 14px; margin-top: 4px; border-radius: 3px; background: var(--bay); }
+.dice .kept { background: var(--series-keep); }
+.dice .copy { background: var(--accent); }
+.gaps .top { color: var(--accent); font-weight: 700; }
+.gaps .full { color: var(--ink-2); }
+.off { margin-top: 16px; }
+.guide .off p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin: 0; font-size: 15px; }
+.left-out { display: grid; gap: 10px; }
+.left-out li { padding-left: 14px; border-left: 3px solid var(--axis); }
+@media (max-width: 999px) { .guide .step { grid-template-columns: minmax(0, 1fr); padding: 32px 0; } }
+@media (max-width: 560px) { .guide .try { padding: 16px; } .path { grid-template-columns: minmax(0, 1fr); } .twin li { grid-template-columns: minmax(0, 1fr); } }
+
 /* Wide screens: things that belong together sit side by side, and the page is used to its edge. */
-@media (max-width: 1359px) { main.method { max-width: 784px; margin: 0 auto; } }
+@media (max-width: 1359px) { main.method:not(.guide) { max-width: 784px; margin: 0 auto; } }
 @media (min-width: 1360px) {
   .home > .welcome { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 80px; }
   .welcome h1 { font-size: 64px; }
@@ -438,15 +499,6 @@ main.method { padding: 32px 32px 96px; font-size: 17px; line-height: 1.6; }
   .examples li { grid-template-columns: minmax(0, 340px) minmax(0, 1fr) auto; }
   .home > [aria-labelledby='tools-title'] .examples li { grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto; }
   .new { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .method section { columns: 2; column-gap: 64px; }
-  .method section > h2 { column-span: all; }
-  .method section > h2 + * { margin-top: 12px; }
-  .method .schedules, .method .openui-scrollable-table-wrapper, .method .formula, .method .sources li { break-inside: avoid; }
-  .method .schedules { column-span: all; grid-template-columns: 1fr 1fr; gap: 16px 64px; max-width: none; }
-  .method .schedules svg { max-width: none; }
-  .method .schedules figcaption { grid-column: 1 / -1; max-width: 100ch; }
-  .method .ways ~ p { break-inside: avoid; }
-  .method p { orphans: 3; widows: 3; }
   [aria-labelledby='about-title'] .plain-list, .models [aria-labelledby='method-title'] .plain-list { columns: 2; column-gap: 64px; }
   [aria-labelledby='about-title'] li, .models [aria-labelledby='method-title'] li { break-inside: avoid; }
 }
@@ -539,5 +591,6 @@ main.method { padding: 32px 32px 96px; font-size: 17px; line-height: 1.6; }
   .worded td:last-child { text-align: right; padding-left: 0; }
   .stack td > * { grid-column: 2; justify-self: end; margin-left: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .results { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .results, .bars i, .twin .swatch { transition: none; } }
 .method th:last-child, .method th:last-child * { text-align: left; justify-content: flex-start; }
+.method .gaps th:last-child, .method .gaps th:last-child * { text-align: right; justify-content: flex-end; }
