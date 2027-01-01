@@ -196,7 +196,7 @@ On a Mac with Google Chrome, this records the Traffic jam replay as a 12 second 
 
 ## Research page
 
-`#research` lists finished studies. Each is a `studies/NAME/research.json` with `title`, `date`, `question`, `answer`, `method`, `limits` (a list) and `code` (a link). The menu links to it.
+`#research` lists finished studies. Each is a `studies/NAME/research.json` with `title`, `date`, `question`, `answer`, `method`, `limits` (a list) and `code` (a link). `bars` is optional and draws numbers that are in the answer. The menu links to it.
 
 ## Limits
 

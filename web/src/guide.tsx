@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { SOURCE } from './first'
 import { colorOf, demandTitle, money, percent, rate } from './format'
 import lab from './generated/example.json'
@@ -7,43 +7,13 @@ import models from './generated/models.json'
 import { Apart, Ranges, Schedule, Sources, Star, type Bar } from './how'
 import { late } from './results'
 import type { Row, View } from './types'
-import { Button, Fold, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
+import { Bars, Button, Pick, RowHead, ScrollableTable, Step, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
 
 /* The full method, in five chapters. Each step has one idea, a picture to try, and the details folded below it.
    Numbers in the pictures come from generated/, which web/scripts/precompute.py writes. */
 const DemandLines = late((x) => x.DemandLines), HeliosDots = late((x) => x.HeliosDots)
 const VIEW = lab.view as unknown as View
 
-/** One choice out of a few, as a row of buttons. */
-function Pick<T extends string | number>({ label, options, value, onChange }: { label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (x: T) => void }) {
-  return (
-    <div className="pick-one" role="group" aria-label={label}>
-      <span>{label}</span>
-      {options.map(([x, words]) => <Button key={x} aria-pressed={x === value} onClick={() => onChange(x)}>{words}</Button>)}
-    </div>
-  )
-}
-
-/** A step: what it does in a sentence or two, a picture, and the rest for who wants it. */
-const Step = ({ title, short, picture, more, children }: { title: string; short: ReactNode; picture: ReactNode; more?: string; children?: ReactNode }) => (
-  <section className="step">
-    <div>
-      <h2>{title}</h2>
-      <p>{short}</p>
-      {children && <Fold title={more ?? 'More detail'}>{children}</Fold>}
-    </div>
-    <div className="try">{picture}</div>
-  </section>
-)
-
-/** Bars with their numbers written out, so they need no axis. */
-const Bars = ({ rows, most }: { rows: { name: string; part: number; text: string; look?: string }[]; most: number }) => (
-  <ul className="bars">
-    {rows.map((r) => (
-      <li key={r.name}><span>{r.name}</span><b>{r.text}</b><i className={r.look ?? 'fix'} style={{ width: `${Math.max(0, r.part / most) * 100}%` }} /></li>
-    ))}
-  </ul>
-)
 const Key = ({ items }: { items: [look: string, words: string][] }) => (
   <p className="key">{items.map(([look, words]) => <span key={words}><i className={`swatch ${look}`} />{words}</span>)}</p>
 )
@@ -478,7 +448,7 @@ const Trust = () => (
         record may show submission late. This checks past queues. It does not check a forecast or a purchase.
       </p>
       <p>
-        936 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
+        938 automated tests run on every update. They cover the queue, the prices, the model solver and the app, and they
         check that your browser gives the same numbers as Python.
       </p>
       <p>

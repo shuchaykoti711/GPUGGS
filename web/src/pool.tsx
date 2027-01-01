@@ -13,7 +13,7 @@ import { SaveImage } from './save-image'
 import { FixFirst, gain, Verdict } from './verdict'
 import { caveats, FixTab, hasStarts, WhyTab, type Costs, type WaitingState } from './waiting'
 import { Watch } from './watch'
-import { Button, buttonClass, Choice, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger } from './ui'
+import { Button, buttonClass, Fold, Input, Notice, Pick, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger, Topic } from './ui'
 
 /** Until the engine has accepted this pool it still holds the example, and a report would be of that. */
 export const canReport = (e: Pick<Engine, 'status' | 'running' | 'invalid' | 'valid'>) => e.status === 'ready' && !e.running && !e.invalid && e.valid > 0
@@ -27,7 +27,7 @@ export function PoolPage({ pool, story, tab: asked, store, engine, session, dema
 }) {
   const logged = pool.scenario.workload.kind === 'import' && hasStarts(engine)
   const tab = asked && (logged || (asked !== 'why' && asked !== 'fix')) ? asked : logged ? 'why' : 'overview'
-  const [inputs, setInputs] = useState(() => innerWidth >= 1200 && tab !== 'watch' && tab !== 'why' && tab !== 'fix')
+  const [inputs, setInputs] = useState(false)
   const [explore, setExplore] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [fileProblem, setFileProblem] = useState('')
@@ -183,12 +183,12 @@ function Results({ warn, tab, pool, view, engine, explore, setExplore, demand, s
             : view.advice === 'full' ? <Verdict view={view} k={k} edit={editOptions} />
             : <h1>{view.advice === 'results' ? 'Rough match only' : 'No dollar advice for this log'}</h1>}
           {first && warn.map((x) => <p className="line" key={x}><b>{x}</b></p>)}
-          {view.advice === 'full' && view.faster?.[k] && <p className="without">{view.faster[k]}</p>}
           <p className="line">
             {view.advice === 'full' ? view.answer[k]
               : view.advice === 'results' ? 'The engine reproduces this pool only roughly, so there is no headline recommendation. Read the results below with care.' : view.reliability.reason}
           </p>
           {view.advice === 'full' && view.scope && <p className="line">{view.scope}</p>}
+          {view.advice === 'full' && view.faster?.[k] && <Fold title="If you can make jobs faster"><p className="without">{view.faster[k]}</p></Fold>}
           {view.advice === 'results' && <p className="line">{view.reliability.reason}</p>}
           {view.quality && view.quality.full_weeks < 4 && <p className="line">The log has {view.quality.full_weeks} full weeks and needs 4.</p>}
           {view.advice === 'none' && !explore && <Button onClick={() => setExplore(true)}>Explore anyway</Button>}
@@ -214,13 +214,12 @@ function Results({ warn, tab, pool, view, engine, explore, setExplore, demand, s
             <a href={`#pool/${pool.id}/compare`}>Compare all options</a>
           </p>
           </div>
-          <section aria-labelledby="change-title">
-            <h2 id="change-title">What would change the answer</h2>
+          <div className="topics">
+          <Topic id="change" title="What would change the answer">
             <p className="note">This and the two tables below go by gain alone. A fix with no new hardware leads when it gets {exact(view.enough ?? ENOUGH)} of the best gain. You can change that under Edit inputs, Advanced settings.</p>
             <ul className="plain-list">{view.changes[k].map((x) => <li key={x}>{x}</li>)}</ul>
-          </section>
-          {view.prices && <section aria-labelledby="prices-title">
-            <h2 id="prices-title">If prices change</h2>
+          </Topic>
+          {view.prices && <Topic id="prices" title="If prices change">
             <p className="note">The best option at each demand if one price were different. Bold is a change from now.</p>
             <ScrollableTable className="data">
                 <TableHeader><TableRow><TableHead scope="col">Price</TableHead>{view.scenarios.map((x) => <TableHead align="right" scope="col" key={x.name}>{x.multiplier === 1 ? 'Today' : x.name}</TableHead>)}</TableRow></TableHeader>
@@ -231,17 +230,15 @@ function Results({ warn, tab, pool, view, engine, explore, setExplore, demand, s
                   </TableRow>
                 ))}</TableBody>
               </ScrollableTable>
-          </section>}
+          </Topic>}
           <BreakEven view={view} k={k} name={name} />
+          </div>
         </>}
       </>}
       {tab === 'watch' && !old && mainAnswer(pool, view, scenario.v) && <p className="line"><b>What to do: {mainAnswer(pool, view, scenario.v)}</b> <a href={`#pool/${pool.id}/overview`}>See why</a></p>}
       {tab === 'watch' && <Watch engine={engine} view={view} best={today ? leadOf(today.cells[k]) : null} />}
       {tab === 'compare' && (dollars ? <>
-        <div className="field at">
-          <label htmlFor="at">Future demand</label>
-          <Choice id="at" value={s.name} onChange={setDemand} options={view.scenarios.map((x) => [x.name, x.name === 'same' ? 'Same as today' : `${x.name} jobs`])} />
-        </div>
+        <Pick label="Future demand" value={s.name} onChange={setDemand} options={view.scenarios.map((x) => [x.name, x.name === 'same' ? 'Same as today' : x.name] as const)} />
         {scenario.workload.kind === 'import' && <NumberField label="Value of getting one job's result an hour sooner" unit="$" value={scenario.v} min={0} max={1e6} onChange={(v) => change({ ...scenario, v })} help={HOUR_HELP} />}
         <Outcomes view={view} s={s} k={k} colors={colors} />
         <MarginalView view={view} s={s} k={k} />

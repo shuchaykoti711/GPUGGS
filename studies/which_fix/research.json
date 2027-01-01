@@ -10,5 +10,9 @@
   "It ignores which halves sit on the same GPU, and memory.",
   "People may submit more jobs once waits fall."
  ],
- "code": "https://github.com/shuchaykoti711/GPUGGS/tree/main/studies/which_fix"
+ "code": "https://github.com/shuchaykoti711/GPUGGS/tree/main/studies/which_fix",
+ "bars": [
+  {"name": "Waiting that sharing saved", "part": 59608, "text": "59,608 h"},
+  {"name": "Taken back, because shared jobs run longer", "part": 50085, "text": "50,085 h"}
+ ]
 }

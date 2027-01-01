@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
 import { count, dayOf, download, ENOUGH, exact, formatName, formats, money, saveResult } from './format'
 import { NumberField } from './inputs'
 import { current, slowerHelp, typedSlower, WAITING, waitingAsk, waitingKey, withSlower, type Diagnosis, type Pool, type Pools, type Waiting } from './pools'
 import type { Could, Format, Diagnosed, Fix, FixCosts, Staff } from './types'
 import type { Engine } from './useEngine'
-import { Button, Fold, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
+import { Button, Fold, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow, Topic } from './ui'
 
 /** What is known about why the open pool waits. old: it belongs to earlier inputs. */
 export interface WaitingState { view: Diagnosed | null; problem: string; fraction: number; done: boolean; old: boolean; /** What was saved came from an earlier version, so it is not shown. */ updating: boolean }
@@ -57,13 +58,13 @@ const Match = ({ view, pool }: { view: Diagnosed; pool: Pool }) => (
   <section aria-labelledby="match-title">
     <h2 id="match-title">How well this matches your cluster</h2>
     <p>{view.match?.words ?? (view.finished ? 'No period was long enough to replay.' : 'Replaying your log.')}</p>
-    {view.match && <ScrollableTable className="data stack">
+    {view.match && <Fold title="Show as table"><ScrollableTable className="data stack">
       <TableHeader><TableRow><TableHead scope="col">Jobs</TableHead><TableHead align="right" scope="col">Count</TableHead><TableHead align="right" scope="col">Real average wait</TableHead><TableHead align="right" scope="col">Replayed</TableHead><TableHead align="right" scope="col">Off by</TableHead></TableRow></TableHeader>
       <TableBody>{view.match.rows.map((r) => (
         <TableRow key={r.who}><RowHead>{r.who}</RowHead><TableCell data-label="Count">{count(r.jobs)}</TableCell><TableCell data-label="Real average wait">{span(r.real_h)}</TableCell>
           <TableCell data-label="Replayed">{span(r.replayed_h)}</TableCell><TableCell data-label="Off by">{r.factor.toFixed(2)}x</TableCell></TableRow>
       ))}</TableBody>
-    </ScrollableTable>}
+    </ScrollableTable></Fold>}
     {(pool.base ?? pool.id).startsWith('example') && <p className="note">This made-up log came from the same simulator, so it matches exactly. A real log will not.</p>}
     <p className="note">{view.limits[0]}</p>
   </section>
@@ -78,6 +79,7 @@ function OneJob({ view, done }: { view: Diagnosed; done: boolean }) {
       <h2 id="one-title">What one job cost everyone else</h2>
       {!x.line ? <p className="progress" role="status">Replaying the log without each of the largest jobs.</p> : <>
         <p>{x.line} {x.rows.length > 0 && x.later}</p>
+        <Fold title="The jobs that cost others most">
         {x.rows.length > 0 && <ScrollableTable className="data stack">
           <TableHeader><TableRow><TableHead scope="col">Day</TableHead><TableHead align="right" scope="col">GPUs</TableHead><TableHead align="right" scope="col">Ran for</TableHead><TableHead align="right" scope="col">Waiting added for others</TableHead></TableRow></TableHeader>
           <TableBody>{x.rows.map((r, i) => (
@@ -85,6 +87,7 @@ function OneJob({ view, done }: { view: Diagnosed; done: boolean }) {
           ))}</TableBody>
         </ScrollableTable>}
         <ul className="plain-list">{x.notes.map((y) => <li key={y}>{y}</li>)}</ul>
+        </Fold>
       </>}
     </section>
   )
@@ -99,7 +102,7 @@ export function WhyTab({ main, pool, store, state, edit }: { main: string | null
       {problem && <Notice bad><p>{problem}</p><p><Button onClick={edit}>Edit inputs</Button></p></Notice>}
       {!view ? <Empty state={state} /> : <>
         <div className="answer">
-          <h1>{view.why.answer}</h1>
+          <h1 className={view.why.answer.length > 90 ? 'long' : undefined}>{view.why.answer}</h1>
           <p className="line">{view.why.next}</p>
           {main && done && !old && <p className="line"><b>What to do: {main}</b></p>}
           <Caveats view={view} />
@@ -108,7 +111,7 @@ export function WhyTab({ main, pool, store, state, edit }: { main: string | null
         <Match view={view} pool={pool} />
         <section aria-labelledby="split-title">
           <h2 id="split-title">Why jobs waited</h2>
-          <p>{count(view.why.delayed)} of {count(view.why.jobs)} jobs waited over a minute, {count(view.why.waited_h)} job-hours in all, from {view.why.first} to {view.why.last}. These are recorded times, not a simulation.</p>
+          <p>{count(view.why.delayed)} of {count(view.why.jobs)} jobs waited over a minute, {count(view.why.waited_h)} job-hours in all, from {view.why.first} to {view.why.last}. These times come straight from the log.</p>
           {view.why.waited_h > 0 && <>
             <div className="legend"><span><i className="swatch short" />Not enough GPUs free</span><span><i className="swatch free" />Enough were free, but the job waited</span></div>
             <ul className="split">{view.why.by_size.map((r) => (
@@ -204,6 +207,12 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
   const staffed = costs?.rows.filter((r) => r.id in costs.hours) ?? []
   const setStaff = (patch: Partial<Staff>) => store.change(pool.id, { ...pool.scenario, staff: { ...pool.scenario.staff, ...patch } })
   const [unsaved, setUnsaved] = useState('')
+  /** The hours sit in a folded part, which has to open first. */
+  const toHours = () => {
+    const top = document.querySelector<HTMLButtonElement>('#fix-cost button')
+    if (top?.ariaExpanded === 'false') flushSync(() => top.click())
+    document.getElementById('staff-title')?.scrollIntoView()
+  }
   const saveForecast = async () => {
     const date = dayOf(new Date())
     const text = await engine.ask('why_forecast', JSON.stringify({ view: { ...view, fixes: { ...fixes, costs } }, date }))
@@ -230,12 +239,14 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
           <Caveats view={view} />
           {costs && !working && <>
             {costs.scope && <p className="line">{costs.scope}</p>}
-            <p className="line">{costs.line}</p>
-            {costs.note && <p className="note">{costs.note} <button className="link" onClick={() => document.getElementById('staff-title')?.scrollIntoView()}>Edit the hours</button></p>}
             <p className="next">Next: {costs.next}</p>
             {rows.length > 0 && <div className="row"><Button disabled={engine.status !== 'ready' || !fixes?.tried} onClick={() => void saveForecast()}>Save the forecast</Button>
               <span className="note">Save this before you change anything, so you can compare it later.</span></div>}
             {unsaved && <p className="problem" role="alert">{unsaved}</p>}
+            <Fold title="Cheapest fix and biggest drop">
+              <p>{costs.line}</p>
+              {costs.note && <p className="note">{costs.note} <button className="link" onClick={toHours}>Edit the hours</button></p>}
+            </Fold>
           </>}
           {unpriced && <Notice bad>{unpriced}</Notice>}
           {working && <p className="progress" role="status"><progress value={old ? undefined : fraction} max={1} aria-label="Replays" />Replaying your log with each fix.</p>}
@@ -254,10 +265,10 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
                 {r.range && <small className="range">{r.range}</small>}
               </li>
             ))}</ul>
-            <ScrollableTable className="data stack">
+            <Fold title="Show as table"><ScrollableTable className="data stack">
               <TableHeader><TableRow><TableHead scope="col">Fix</TableHead><TableHead align="right" scope="col">Waiting</TableHead><TableHead align="right" scope="col">Running</TableHead><TableHead align="right" scope="col">Submit to finish</TableHead></TableRow></TableHeader>
               <TableBody>{rows.map((r) => <Totals key={r.id} name={r.name} fix={r} now={fixes.now_h} />)}</TableBody>
-            </ScrollableTable>
+            </ScrollableTable></Fold>
             {rows.some((r) => r.stopped > 0) && <p className="note">Stopped idle jobs run shorter. That is not counted here as finishing sooner.</p>}
             {rows.filter((r) => r.trade).map((r) => <p key={r.id}>{r.name}: {r.trade}</p>)}
             {fixes.memory && !could.length && <p><b>Sharing a GPU.</b> {fixes.memory.words}</p>}
@@ -265,8 +276,12 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
             <p className="note">A fix with no new hardware leads when it gets {exact(costs?.enough ?? ENOUGH)} of the biggest drop. You can change that under Edit inputs, Advanced settings.</p>
           </section>
           {could.length > 0 && <Guesses could={could} month={month} measure={fixes.measure} now={fixes.now_h} memory={fixes.memory?.words} />}
-          {costs && <section aria-labelledby="fix-cost-title">
-            <h2 id="fix-cost-title">What each fix costs</h2>
+          {fixes.caution && <section aria-labelledby="caution-title">
+            <h2 id="caution-title">Before you share GPUs</h2>
+            <p>{fixes.caution} <a href="#research">About the study</a></p>
+          </section>}
+          <div className="topics">
+          {costs && <Topic id="fix-cost" title="What each fix costs">
             <ScrollableTable className="data stack worded">
               <TableHeader><TableRow><TableHead scope="col">Fix</TableHead><TableHead align="right" scope="col">Waiting</TableHead><TableHead align="right" scope="col">Cost a month</TableHead><TableHead align="right" scope="col">What that covers</TableHead></TableRow></TableHeader>
               <TableBody>{costs.rows.map((r) => (
@@ -287,10 +302,9 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
                 )))}
               </fieldset>
             </>}
-          </section>}
+          </Topic>}
           <Losers fixes={fixes} />
-          <section aria-labelledby="size-title">
-            <h2 id="size-title">Small and large jobs</h2>
+          <Topic id="size" title="Small and large jobs">
             <ScrollableTable className="data stack">
               <TableHeader><TableRow><TableHead scope="col">Fix</TableHead><TableHead align="right" scope="col">One-GPU jobs</TableHead><TableHead align="right" scope="col">Multi-GPU jobs</TableHead><TableHead align="right" scope="col">Range over draws</TableHead><TableHead align="right" scope="col">Periods made worse</TableHead></TableRow></TableHeader>
               <TableBody>{rows.map((r) => (
@@ -299,19 +313,15 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
               ))}</TableBody>
             </ScrollableTable>
             <ul className="plain-list">{[...(fixes.assumed ?? []), ...(fixes.left_out ?? []).map((x) => `${x.name}: ${x.words}`)].map((x) => <li key={x}>{x}</li>)}</ul>
-          </section>
-          {fixes.caution && <section aria-labelledby="caution-title">
-            <h2 id="caution-title">Before you share GPUs</h2>
-            <p>{fixes.caution} <a href="#research">About the study</a></p>
-          </section>}
-          <section aria-labelledby="effort-title">
-            <h2 id="effort-title">What each fix would take</h2>
+          </Topic>
+          <Topic id="effort" title="What each fix would take">
             <dl className="effort">{fixes.effort?.map((x) => <div key={x.name}><dt>{x.name}</dt><dd>{x.words}</dd></div>)}</dl>
             <p><a href={`#pool/${pool.id}/compare`}>Compare the cost of buying, renting and scheduling</a></p>
-          </section>
+          </Topic>
+          </div>
         </>}
-        <section aria-labelledby="assume-title">
-          <h2 id="assume-title">Change what this assumes</h2>
+        <div className="topics">
+        <Topic id="assume" title="Change what this assumes">
           <fieldset className="plain assume" disabled={engine.status !== 'ready'}>
             {!view.why.held.known && ['low guess', 'high guess'].map((end, i) => <NumberField key={end} label={`GPU time held by idle jobs, ${end}`} unit="%" value={round(idle[i])} min={0} max={50} onChange={(x) => range('idle_range', idle, i, x / 100)} help={i ? 'A Princeton cluster measured 2.8%.' : 'Your log has no GPU use, so this is a guess.'} />)}
             {!view.why.held.known ? ['low guess', 'high guess'].map((end, i) => <NumberField key={end} label={`One-GPU jobs that would share, ${end}`} unit="%" value={round(share[i])} min={0} max={100} onChange={(x) => range('share_range', share, i, x / 100)} />)
@@ -323,12 +333,12 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
             </>}
             <NumberField label="Longest a job may wait before it goes ahead of smaller ones" unit="hours" value={settings.patience ?? 24} min={1} max={10000} onChange={(x) => set({ patience: x })} help="Used by smallest jobs first." />
           </fieldset>
-        </section>
-        <section aria-labelledby="bounds-title">
-          <h2 id="bounds-title">Limits</h2>
+        </Topic>
+        <Topic id="bounds" title="Limits">
           <ul className="plain-list">{[...view.limits, ...view.warnings].map((x) => <li key={x}>{x}</li>)}</ul>
           <p className="note">{view.credit}</p>
-        </section>
+        </Topic>
+        </div>
         <section aria-labelledby="keep-title">
           <h2 id="keep-title">Report</h2>
           <p className="note">Why jobs waited and the ranked fixes. CSV and JSON hold every number, with the version, seed and settings. No user names.</p>
@@ -371,8 +381,7 @@ function Losers({ fixes }: { fixes: NonNullable<Diagnosed['fixes']> }) {
   const share = (x: number) => (x > 0 && x < .01 ? 'under 1%' : `${Math.round(x * 100)}%`)
   const list = [...fixes.rows.map((r) => ({ name: r.name, hurt: r.hurt })), ...fixes.could.flatMap((x) => x.ends.map((r) => ({ name: `${x.name}, if ${r.guess}`, hurt: r.hurt })))]
   return (
-    <section aria-labelledby="losers-title">
-      <h2 id="losers-title">Who waits longer</h2>
+    <Topic id="losers" title="Who waits longer">
       <ScrollableTable className="data stack">
         <TableHeader><TableRow><TableHead scope="col">Fix</TableHead><TableHead align="right" scope="col">Jobs that wait longer</TableHead><TableHead align="right" scope="col">Average wait, largest jobs</TableHead><TableHead align="right" scope="col">95 in 100 jobs wait under</TableHead></TableRow></TableHeader>
         <TableBody>
@@ -384,7 +393,7 @@ function Losers({ fixes }: { fixes: NonNullable<Diagnosed['fixes']> }) {
         </TableBody>
       </ScrollableTable>
       <p className="note">The largest jobs need a quarter of the pool or more. A job waits longer when it waits over a minute more than in the replay of today. Groups of fewer than 20 jobs, and jobs that the replay gets wrong, are left out.</p>
-    </section>
+    </Topic>
   )
 }
 

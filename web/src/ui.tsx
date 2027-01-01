@@ -58,3 +58,37 @@ export function Fold({ title, open = false, className, id, children }: { title: 
     </Accordion>
   )
 }
+
+/** One choice out of a few, as a row of buttons. */
+export function Pick<T extends string | number>({ label, options, value, onChange }: { label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (x: T) => void }) {
+  return (
+    <div className="pick-one" role="group" aria-label={label}>
+      <span>{label}</span>
+      {options.map(([x, words]) => <Button key={x} aria-pressed={x === value} onClick={() => onChange(x)}>{words}</Button>)}
+    </div>
+  )
+}
+
+/** A step: what it does in a sentence or two, a picture, and the rest for who wants it. */
+export const Step = ({ title, short, picture, more, children }: { title: ReactNode; short: ReactNode; picture: ReactNode; more?: string; children?: ReactNode }) => (
+  <section className="step">
+    <div>
+      <h2>{title}</h2>
+      <p>{short}</p>
+      {children && <Fold title={more ?? 'More detail'}>{children}</Fold>}
+    </div>
+    <div className="try">{picture}</div>
+  </section>
+)
+
+/** Bars with their numbers written out, so they need no axis. */
+export const Bars = ({ rows, most }: { rows: { name: string; part: number; text: string; look?: string }[]; most: number }) => (
+  <ul className="bars">
+    {rows.map((r) => (
+      <li key={r.name}><span>{r.name}</span><b>{r.text}</b><i className={r.look ?? 'fix'} style={{ width: `${Math.max(0, r.part / most) * 100}%` }} /></li>
+    ))}
+  </ul>
+)
+
+/** A part of a page that few people need, folded under its heading. */
+export const Topic = ({ title, id, open, children }: { title: string; id?: string; open?: boolean; children: ReactNode }) => <Fold className="topic" id={id} open={open} title={title}>{children}</Fold>

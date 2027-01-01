@@ -118,7 +118,7 @@ export function Watch({ engine, view, best }: { engine: Engine; view: View; best
       </div>
       <p className="note">
         {replay.crowded ? 'More work arrives than this pool can finish, so the replay starts with an empty pool to show the line growing.'
-          : "The week shown is the one whose average wait is closest to this pool's usual wait. Costs and savings come from the full simulation, not from this week."}
+          : "The week shown is the one whose average wait is closest to this pool's usual wait. Costs and savings come from the full simulation."}
       </p>
     </section>
   )

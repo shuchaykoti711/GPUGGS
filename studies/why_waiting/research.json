@@ -9,5 +9,9 @@
   "Two waiting jobs may count the same free GPUs.",
   "People may wait before they submit, and a log does not show that."
  ],
- "code": "https://github.com/shuchaykoti711/GPUGGS/tree/main/studies/why_waiting"
+ "code": "https://github.com/shuchaykoti711/GPUGGS/tree/main/studies/why_waiting",
+ "bars": [
+  {"name": "Waiting time when too few GPUs were free", "part": 0.82, "text": "82%"},
+  {"name": "Busy periods held up mostly by something else", "part": 0.1, "text": "about 1 in 10"}
+ ]
 }

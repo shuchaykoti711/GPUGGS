@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, type ComponentType } from 'react'
 import type * as Charts from './charts'
 import { busy, colorOf, count, cutoffOf, demandTitle, ENOUGH, exact, hours, leadOf, money, percent, rate, short, tooBusy } from './format'
 import type { DemandView, View } from './types'
-import { Fold, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
+import { Fold, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow, Topic } from './ui'
 
 /** The drawing library is large, so it loads with the first chart. */
 export function late<P extends object>(pick: (x: typeof Charts) => ComponentType<P>) {
@@ -196,8 +196,7 @@ export function BreakEven({ view, k, name }: { view: View; k: number; name: (id:
     return <TableCell>{parts.length ? parts.map((side) => <span className="never" key={side}>{side} {show(ends[side]!.at)}: <b>{name(ends[side]!.id)}</b></span>) : <span className="tag">no change</span>}</TableCell>
   }
   return (
-    <section aria-labelledby="even-title">
-      <h2 id="even-title">Break-even prices</h2>
+    <Topic id="even" title="Break-even prices">
       <p className="note">Where another option becomes best if one price moves and everything else stays.</p>
       <ScrollableTable className="data">
           <TableHeader><TableRow><TableHead scope="col">Demand</TableHead><TableHead align="right" scope="col">Best now</TableHead><TableHead align="right" scope="col">Price per GPU</TableHead><TableHead align="right" scope="col">Cloud price an hour</TableHead></TableRow></TableHeader>
@@ -206,6 +205,6 @@ export function BreakEven({ view, k, name }: { view: View; k: number; name: (id:
           ))}</TableBody>
         </ScrollableTable>
       {turns.length > 0 && <ul className="plain-list turns">{turns.map((x) => <li key={x}>{x}</li>)}</ul>}
-    </section>
+    </Topic>
   )
 }

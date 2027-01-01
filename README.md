@@ -4,10 +4,10 @@ Find the cheapest way to shorten your GPU queue.
 
 For people who run or study shared GPUs. Load a job log and it answers two questions:
 
-1. **Why are we waiting?** For how much of the waiting were too few GPUs free, and for how much were enough free while the job still waited?
-2. **Which fix would help most?** Your own jobs are replayed with one thing changed at a time, such as backfill, stopping idle jobs, sharing GPUs, a different job order or more GPUs. Each fix gets a monthly cost.
+1. Why are we waiting? For how much of the waiting were too few GPUs free, and for how much were enough free while the job still waited?
+2. Which fix would help most? Your own jobs are replayed with one thing changed at a time, such as backfill, stopping idle jobs, sharing GPUs, a different job order or more GPUs. Each fix gets a monthly cost.
 
-**Live app: [gpuggs.pages.dev](https://gpuggs.pages.dev/)**. It runs in your browser. There is no server and no account, and job logs stay on your computer.
+The live app is at [gpuggs.pages.dev](https://gpuggs.pages.dev/). It runs in your browser and needs no account. Job logs stay on your computer.
 
 [![Which fix would help most, for a made-up team with 16 GPUs](docs/fixes.jpg)](https://gpuggs.pages.dev/)
 
@@ -63,13 +63,13 @@ I replayed 251 four-week windows from 73 Helios pools. The table shows how far t
 | First come, first served | 1.97x | 51% |
 | Assume nobody waits | 8.73x | 16% |
 
-**It often says no.** When the replay is off by more than 2x, no savings or costs are shown. With estimated run times, 68% of these windows were within 2x, so it would show no savings for about a third of them.
+When the replay is off by more than 2x, no savings or costs are shown. With estimated run times, 68% of these windows were within 2x, so it would show no savings for about a third of them.
 
-**A good average can hide a bad one.** Of the windows with an average wait of 10 minutes or more, 60 passed that check and had at least 20 one-GPU and 20 multi-GPU jobs. In 22 of the 60, one of the two kinds was still off by more than 2x. The page says so and shows no savings for that kind. A close replay also does not mean that the savings are right within 2x. Nothing here checks those.
+An average can look right while one kind of job is far off. Of the windows with an average wait of 10 minutes or more, 60 passed that check and had at least 20 one-GPU and 20 multi-GPU jobs. In 22 of the 60, one of the two kinds was still off by more than 2x. The page says so and shows no savings for that kind. The savings themselves are not checked by any of this, so a close replay does not mean they are right within 2x.
 
-**The worst window was off by 328x.** The pool was 98% busy. Jobs that asked for a quarter of it or more had room about 0.4% of the time, yet 99% of them started within a minute. People may have waited before they submitted, or the record may show submission late. The log cannot say which.
+The worst window was off by 328x. That pool was 98% busy. Jobs that asked for a quarter of it or more had room about 0.4% of the time, yet 99% of them started within a minute. People may have waited before they submitted, or the record may show submission late. The log cannot say which.
 
-**A second cluster.** I also replayed 34,486 jobs from CC-IN2P3, a computing center in France, and tried ordering them by age and fairshare as Slurm does. The plan and the pass rule were written first. These are the 12 periods kept for the test, with time limits as the estimates:
+I also replayed 34,486 jobs from CC-IN2P3, a computing center in France, and tried ordering them by age and fairshare as Slurm does. The plan and the pass rule were written first. These are the 12 periods kept for the test, with time limits as the estimates:
 
 | Order | Typical miss | Within 2x |
 | --- | --- | --- |
@@ -79,11 +79,11 @@ I replayed 251 four-week windows from 73 Helios pools. The table shows how far t
 | Slurm style, classic by user | 1.33x | 7 of 12 |
 | Slurm style, classic by account | 1.30x | 8 of 12 |
 
-The Slurm-style order did not pass. It had to have a lower typical miss and at least as many periods within 2x. It is not in the app. It also differs from real Slurm in three ways: it reserves time only for the first waiting job, it counts GPU time instead of CPU time, and everyone has an equal share on one level because the real shares are not public.
+The Slurm-style order did not pass. It had to have a lower typical miss and at least as many periods within 2x. It is not in the app. It also differs from real Slurm. It reserves time only for the first waiting job and counts GPU time where Slurm counts CPU time. The real shares are not public, so everyone has an equal one on one level.
 
 12 periods is a small sample. Over all 23, arrival order had 1.33x and 17 of 23, and jobs that need several GPUs were matched much worse. The sharing rule was not tested on this data. [The study](studies/slurm_order/README.md) has the rest.
 
-This checks past queues. It does not check a forecast or a purchase.
+All of this is about past queues. No forecast or purchase has been checked.
 
 ## Limits
 
@@ -93,7 +93,7 @@ This checks past queues. It does not check a forecast or a purchase.
 - A log cannot say why a job waited while enough GPUs were free.
 - The dollar comparison does not predict demand. You choose the levels to compare.
 - Cloud GPUs are unlimited and as fast as yours unless you set a limit or a speed.
-- The staff hours for each fix are guesses, not measurements.
+- The staff hours for each fix are guesses.
 - Prices are examples for one NVIDIA H100 PCIe 80GB, looked up on 28 December 2026. Put in your own quotes. The 1.2x code speedup is a guess, so it is listed but never the main answer until you enter times you measured.
 
 The usage guide has a [table of what is and is not modeled](docs/usage.md#what-is-and-is-not-modeled).
@@ -131,7 +131,7 @@ For the app:
 
 Then open http://localhost:5173.
 
-The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 936 automated tests run on every update.
+The [usage guide](docs/usage.md) covers log formats, every setting, repeating the studies, and [adding your own scheduling rule](docs/usage.md#add-a-scheduling-rule). The same inputs and seed always give the same output, in Python and in the browser. 938 automated tests run on every update.
 
 ## More tools
 
@@ -143,23 +143,24 @@ The [usage guide](docs/usage.md) covers log formats, every setting, repeating th
 
 G-PUGGs is not connected to any of these authors. None of them made, reviewed or endorsed it.
 
-**Built on**
+### Built on
 - [Plenty of Room in the Middle](https://arxiv.org/abs/2610.36329), Sheinberg et al., 2026. The fixes follow its suggestions.
 - [Helios traces](https://github.com/S-Lab-System-Group/HeliosData), Hu et al., SC 2021, CC BY 4.0. The test data.
 - [CC-IN2P3 2024 Workload Dataset](https://zenodo.org/records/18668107), Cochard and Simon, 2026, CC BY 4.0, described in [their paper](https://arxiv.org/abs/2606.05914). The second cluster.
 - [EASY backfill](https://doi.org/10.1007/3-540-60153-8_35), Lifka, 1995. The default queue rule.
-- [Smallest area first](https://hal.science/hal-02237895), Carastan-Santos et al., CCGrid 2019. The rule behind smallest jobs first. I read its abstract, not the full paper.
+- [Smallest area first](https://hal.science/hal-02237895), Carastan-Santos et al., CCGrid 2019. The rule behind smallest jobs first. I read only its abstract.
 - [Joules-to-GDP](https://arxiv.org/abs/2610.30858v2), Zeinali et al., 2026, and [Intelligence Per Watt](https://arxiv.org/abs/2511.07885), Saad-Falcon et al., 2025. For the AI model tools.
 
-**Closest work**
-- [Gaikwad et al., PEARC 2026](https://doi.org/10.1145/3785462.3815898), replay past jobs in first come, first served order to see how adding GPUs, CPU cores or nodes changes waits. I read a summary of it, not the full paper.
+### Closest work
+- [Gaikwad et al., PEARC 2026](https://doi.org/10.1145/3785462.3815898), replay past jobs in first come, first served order to see how adding GPUs, CPU cores or nodes changes waits. I read only a summary of it.
 - [Jeon et al., USENIX ATC 2019](https://www.usenix.org/conference/atc19/presentation/jeon), study why jobs waited on a Microsoft GPU cluster. They separate waiting on a team's quota from waiting for GPUs that sit close together.
 - [Jobstats](https://github.com/PrincetonUniversity/jobstats) records how much each Slurm job uses its GPUs. G-PUGGs reads its summaries.
 - [Open XDMoD](https://open.xdmod.org/) reports use and wait times from a cluster's job records.
 - [Slurm simulators](https://ubccr-slurm-simulator.github.io/) run Slurm's own code on past jobs, so they can test priorities and limits that G-PUGGs leaves out.
 - [ComputeScope](https://github.com/deionchaudhary1/compute-scope) is the most similar tool. It also runs in the browser, replays Slurm and Helios jobs, and compares queue rules, buying and cloud. It covers mixed GPU types and which machine each job lands on, which G-PUGGs does not. G-PUGGs adds why jobs waited, the ranked fixes, and hiding savings when a replay is far off.
 
-**Interface:** tables, buttons, tabs, fields, menus and other controls from [OpenUI](https://github.com/thesysdev/openui), MIT.
+### Interface
+Tables, buttons, tabs, fields, menus and other controls from [OpenUI](https://github.com/thesysdev/openui), MIT.
 
 To cite it, see [CITATION.cff](CITATION.cff).
 

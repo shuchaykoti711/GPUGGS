@@ -12,5 +12,9 @@
   "Slurm uses nested accounts, each with its own share. The real shares are not public, so everyone here has an equal one on one level.",
   "The sharing rule was not tested on this data."
  ],
- "code": "https://github.com/shuchaykoti711/GPUGGS/tree/main/studies/slurm_order"
+ "code": "https://github.com/shuchaykoti711/GPUGGS/tree/main/studies/slurm_order",
+ "bars": [
+  {"name": "Arrival order with backfill, periods within 2x", "part": 0.8333, "text": "10 of 12"},
+  {"name": "Slurm-style order, periods within 2x", "part": 0.6667, "text": "8 of 12"}
+ ]
 }

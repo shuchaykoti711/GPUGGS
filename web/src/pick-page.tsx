@@ -5,7 +5,7 @@ import { CASES, FIRST_PICK, BLANK_CSV, madeUp, MOST_TESTED, pickLink, PICKS, rea
 import { planChart } from './picture'
 import { SaveImage } from './save-image'
 import type { Engine } from './useEngine'
-import { Button, buttonClass, CheckBoxItem, Fold, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
+import { Button, buttonClass, CheckBoxItem, Fold, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow, Topic } from './ui'
 
 const color = (j: number) => `var(--series-${j + 1})`
 const whole = (x: number) => `${Math.round(x * 100)}%`
@@ -218,10 +218,13 @@ export function PickPage({ engine }: { engine: Engine }) {
         <div className="row tools">
           <Button disabled={inputs.models.length >= MOST_TESTED} onClick={() => edit({ models: [...inputs.models, untested()], matched: null })}>Add a model</Button>
           <Button onClick={() => { setNote({ lines: ['Started empty.'], undo: inputs }); edit({ ...FIRST_PICK, models: [untested(), untested()], tasks: null, hours: null }) }}>Start empty</Button>
+          {!idOf(inputs) && <Button onClick={() => { location.hash = `#pick/${PICKS[0].id}` }}>See the example</Button>}
+        </div>
+        <Fold title="Load, save or share">
+        <div className="row tools">
           {status === 'ready'
             ? <label className={buttonClass()}>Load results<input type="file" multiple accept=".csv,.json,text/csv,application/json" onChange={(e) => { void load([...e.target.files ?? []]); e.target.value = '' }} /></label>
             : <Button disabled>Load results</Button>}
-          {!idOf(inputs) && <Button onClick={() => { location.hash = `#pick/${PICKS[0].id}` }}>See the example</Button>}
           <Button onClick={() => void copy()}>Copy link</Button>
           {(['csv', 'json'] as const).map((f) => <Button key={f} disabled={!result || !!problem || status !== 'ready'} onClick={() => void keep(f)}>Results as {formatName(f)}</Button>)}
         </div>
@@ -231,6 +234,7 @@ export function PickPage({ engine }: { engine: Engine }) {
           <button className="link" onClick={() => download('example-test-results.csv', 'text/csv', SAMPLE_CSV)}>filled sample</button>. Files stay on this computer. Links hold
           names and numbers, never prompts or answers.
         </p>
+        </Fold>
         <p role="status" className="note">{copied}</p>
         {note && <div role={note.bad ? 'alert' : 'status'} className={note.bad ? 'problem' : ''}>
           {note.lines.map((x) => <p key={x}>{x}</p>)}
@@ -238,8 +242,8 @@ export function PickPage({ engine }: { engine: Engine }) {
         </div>}
       </section></div>
 
-      <section aria-labelledby="cases-title">
-        <h2 id="cases-title">You can often pick a plan before you know which model is more accurate</h2>
+      <div className="topics">
+      <Topic id="cases" title="You can often pick a plan before you know which model is more accurate">
         <p className="note">Made-up scores. Big got 21 of 24 right at 40 seconds each. Small got 18 of 24 at 12 seconds. There are 8 hours on one machine.</p>
         <ScrollableTable className="data cases">
             <TableHeader><TableRow><TableHead scope="col">Tasks to do</TableHead><TableHead align="right" scope="col">Best plan</TableHead><TableHead align="right" scope="col">Need more testing</TableHead></TableRow></TableHeader>
@@ -252,10 +256,9 @@ export function PickPage({ engine }: { engine: Engine }) {
               ))}
             </TableBody>
           </ScrollableTable>
-      </section>
+      </Topic>
 
-      <section aria-labelledby="method-title">
-        <h2 id="method-title">How this works</h2>
+      <Topic id="method" title="How this works">
         <ul className="plain-list">
           <li>The plan is the split of whole tasks that should get the most right answers within your limits, going by your test scores.</li>
           <li>The likely range of each score is a 90% Wilson range. The fewer prompts you test, the wider it is.</li>
@@ -271,16 +274,16 @@ export function PickPage({ engine }: { engine: Engine }) {
           <li>This is a cautious range check, not a probability.</li>
           <li>Time assumes one prompt at a time on one machine.</li>
         </ul>
-      </section>
+      </Topic>
 
-      <section aria-labelledby="tools-title">
-        <h2 id="tools-title">To run the test</h2>
+      <Topic id="tools" title="To run the test">
         <ul className="plain-list">
           <li><a href="https://github.com/SupermodularAI/local_bench" target="_blank" rel="noreferrer">local_bench</a> tests the models already on your computer for speed, memory and quality. It can use your own tasks.</li>
           <li><a href="https://pypi.org/project/evalsize/" target="_blank" rel="noreferrer">evalsize</a> works out how many prompts you need to tell two models apart.</li>
         </ul>
         <p className="note">Both are separate projects.</p>
-      </section>
+      </Topic>
+      </div>
     </main>
   )
 }

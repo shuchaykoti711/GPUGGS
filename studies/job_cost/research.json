@@ -10,5 +10,9 @@
   "People would have acted differently without the job.",
   "Only the 8 largest jobs of each period were tried."
  ],
- "code": "https://github.com/shuchaykoti711/GPUGGS/tree/main/studies/job_cost"
+ "code": "https://github.com/shuchaykoti711/GPUGGS/tree/main/studies/job_cost",
+ "bars": [
+  {"name": "Of the largest jobs, those that cost others almost nothing", "part": 0.63, "text": "63%"},
+  {"name": "Waiting caused by the costliest job, typical busy period", "part": 0.31, "text": "31%"}
+ ]
 }

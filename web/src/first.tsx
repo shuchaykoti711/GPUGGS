@@ -28,7 +28,7 @@ export const Welcome = ({ opening, open }: { opening: boolean; open?: () => void
   <div className="welcome">
     <div>
       <h1>Find the cheapest way to shorten your GPU queue.</h1>
-      <p>See why jobs are waiting, and which fix would help most, next to buying more GPUs. Free, no account, and nothing is uploaded.</p>
+      <p>See why jobs are waiting, and which fix would help most, next to buying more GPUs. It is free to use without an account, and nothing is uploaded.</p>
       <div className="go">
         <Button look="main" size="large" disabled={opening} onClick={open}>{opening ? 'Opening' : 'Open an example report'}</Button>
         <a href="#examples">All examples</a>

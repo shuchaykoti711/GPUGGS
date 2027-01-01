@@ -5,7 +5,7 @@ import { NumberField } from './inputs'
 import { modelMap } from './picture'
 import { SaveImage } from './save-image'
 import type { Engine } from './useEngine'
-import { Button, buttonClass, CheckBoxItem, Fold, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
+import { Button, buttonClass, CheckBoxItem, Fold, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow, Topic } from './ui'
 
 const PAPER_URL = 'https://arxiv.org/abs/2610.30858v2'
 const KWH = 3.6      // MJ
@@ -256,7 +256,7 @@ function ModelForm({ m, n, focus, change, remove }: { m: ModelInput; n: number; 
         : <Optional label="Success rate" unit="%" value={m.success} scale={100} max={100} onChange={(success) => change({ success })} />}
       <Optional label={api ? 'Price per task' : 'Cost per task'} unit="$" value={m.cost} onChange={(cost) => change({ cost, range: null })} />
       {api ? <>
-        <p className="note">Energy is blank because the API does not report it. Blank means unknown, not zero, so the energy limit is off for this comparison.</p>
+        <p className="note">Energy is blank because the API does not report it. Blank means unknown, so the energy limit is off for this comparison.</p>
         <Fold title="I know more about it"><div className="knobs">{text('machine', 'Machine', '8x H100')}{rest}</div></Fold>
       </> : rest}
       {remove && <Button type="button" look="quiet" onClick={remove}>Remove</Button>}
@@ -412,7 +412,7 @@ export function ModelsPage({ engine }: { engine: Engine }) {
           <Slider label="Value of a success" shown={`${inputs.scale.toFixed(2)}x`} value={inputs.scale} max={3} step={.05} help="1 is expert time at the median wage." onChange={(scale) => set({ scale })} />
           <Slider label="Review cost per task" shown={dollars(inputs.review)} value={inputs.review} max={100} step={1} help="Checking each result by hand. The paper leaves this out." onChange={(x) => set({ review: x })} />
           <Slider label="Cost of a missed failure" shown={dollars(inputs.missed)} value={inputs.missed} max={200} step={1} disabled={!typed}
-            help={typed ? 'Paid each time a task fails.' : 'Off here. The paper gives a value per task, not a success rate.'} onChange={(x) => set({ missed: x })} />
+            help={typed ? 'Paid each time a task fails.' : 'Off here. The paper gives a value per task and no success rate.'} onChange={(x) => set({ missed: x })} />
           <div className="field">
             <CheckBoxItem checked={inputs.own_machine} onChange={(on) => set({ own_machine: on, electricity: 0 })} label="I run my own machine, and my costs leave out power" />
             {inputs.own_machine
@@ -428,17 +428,18 @@ export function ModelsPage({ engine }: { engine: Engine }) {
         <Section id="map-title" title="Best model at each limit">
           <DecisionMap result={result} inputs={inputs} />
         </Section>
-        <Section id="measures-title" title={result.models.some((m) => m.per.hour !== null) ? 'Three ways to rank them' : 'Two ways to rank them'}>
+        <div className="topics">
+        <Topic id="measures" title={result.models.some((m) => m.per.hour !== null) ? 'Three ways to rank them' : 'Two ways to rank them'}>
           <p className="note">What a finished task is worth, estimated from benchmark tasks, minus the cost of running, reviewing and failing.</p>
           <Measures result={result} inputs={of.models.length === result.models.length ? of : null} />
           {result.models.some((m) => m.range) && <p className="note">The published ranges describe value per MJ as one ratio. They are not used in the answer.</p>}
           {result.notes.filter((x) => !Object.values(result.off).includes(x)).map((x) => <p className="note" key={x}>{x}</p>)}
-        </Section>
-        <Section id="limits-title" title="What limits you">
+        </Topic>
+        <Topic id="limits" title="What limits you">
           <p className="note">Dollar values a day, estimated from benchmark tasks.</p>
           <Limits result={result} inputs={inputs} set={set} />
-        </Section>
-        <Section id="changes-title" title="What would change the answer">
+        </Topic>
+        <Topic id="changes" title="What would change the answer">
           <p className="note">Each input is moved alone, until a different set of models gets tasks. This assumes tasks can be split. In whole tasks the change can come slightly sooner or later.</p>
           <div className="knobs"><NumberField label="Move every input by" unit="%" value={inputs.percent} min={0} max={100} onChange={(x) => set({ percent: x })} /></div>
           <Changes rows={main} wide={result.percent} />
@@ -449,7 +450,8 @@ export function ModelsPage({ engine }: { engine: Engine }) {
               {m.sure!.holds ? 'The answer is the same at both ends.' : `At the low end the answer is ${m.sure!.then[0]}. At the high end it is ${m.sure!.then[1]}.`}
             </p>
           ))}
-        </Section>
+        </Topic>
+        </div>
       </div>}
 
       <div ref={own}><Section id="own-title" title="Your own numbers">
@@ -458,15 +460,19 @@ export function ModelsPage({ engine }: { engine: Engine }) {
           <Button onClick={() => { setImported(null); setNote({ text: 'Started empty.', undo: inputs }); set({ models: [blank(), blank()] }) }}>Start empty</Button>
           <Button disabled={inputs.models.length >= MOST} onClick={() => { setAdded(inputs.models.length); set({ models: [...inputs.models, blank()] }) }}>Add a model</Button>
           <Button disabled={inputs.models.length >= MOST} onClick={() => { setAdded(inputs.models.length); set({ models: [...inputs.models, apiModel()] }) }}>Add an API model</Button>
+          {inputs !== START && <Button onClick={() => { setImported(null); touched.current = false; setVisiting(!!saved()); setInputs(START) }}>Back to the example</Button>}
+        </div>
+        <Fold title="Load, save or share">
+        <div className="row">
           <Button disabled={status !== 'ready'} onClick={() => file.current?.click()}>Load summary.json</Button>
           <input ref={file} hidden type="file" multiple accept=".json,application/json" onChange={(e) => { void bring([...e.target.files ?? []]); e.target.value = '' }} />
-          {inputs !== START && <Button onClick={() => { setImported(null); touched.current = false; setVisiting(!!saved()); setInputs(START) }}>Back to the example</Button>}
           <Button onClick={() => void copy()}>Copy link</Button>
           <Button onClick={() => download('gpuggs-models.json', 'application/json', toFile(inputs))}>Export</Button>
           {(['csv', 'json'] as const).map((f) => <Button key={f} disabled={!result || status !== 'ready'} onClick={() => void keep(f)}>Results as {formatName(f)}</Button>)}
           <label className={buttonClass()}>Import<input type="file" accept=".json,application/json" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = '' }} /></label>
         </div>
         <p className="note">Saved in this browser as you type. Export makes a file you can load again here or on another computer. Results hold every number, with the version and your settings.</p>
+        </Fold>
         <p role="status" className="note">{copied}</p>
         {note && <p role={note.bad ? 'alert' : 'status'} className={note.bad ? 'problem' : ''}>{note.text}{note.undo && <> <button className="link" onClick={() => { edit(note.undo!); setNote(null) }}>Undo</button></>}</p>}
         {imported && <div className="imported">

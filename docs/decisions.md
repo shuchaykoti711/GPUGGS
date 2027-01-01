@@ -247,3 +247,7 @@ Readings chosen where the spec left room, newest section last.
 - Checking how well an answer holds up was looked at as the main product, and stopped. The same day the owner approved a small version of it as a feature of Which fix. The rules are in section 13 of the spec. Nothing else was added to the scope.
 - Before the first code change all tests passed: 819 in Python, 59 in the web app, the linter and the type check.
 - **The answer and its costs use the same prices.** With `--enough` or someone's own prices, the command line and the saved reports still opened with the answer at the default prices, above costs at the new ones. The page was right. Fixed in a commit of its own, with a test that fails without it.
+
+## Calmer pages (31 December 2026)
+- The owner found the pages overwhelming. All of them now follow How it works: one idea at a time, a picture or a choice beside it, and the details folded. No rule or number changed.
+- What keeps someone from misreading an answer stays open: the assumption, whether it holds up, what was not compared, and the warning before sharing GPUs.
