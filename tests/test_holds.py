@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from test_messy import run, said
+from test_messy import EXAMPLES, run, said
 
 from gpuggs.bridge import Session
 from gpuggs.fixcost import cost
@@ -155,13 +155,85 @@ def test_smallest_jobs_first_says_where_run_times_came_from(times, words):
 
 def test_guessed_run_times_are_a_guess_even_when_nothing_else_is():
     got = lambda times: cost([row("small", .5, times=times)], None, True)["holds"]
-    assert got("history") == {"line": "No other guess affects this answer.", "note": GUESSED}
-    assert got("limits") == {"line": NONE, "note": LIMITED}
+    assert got("history") == {"line": "No other guess affects this answer.", "note": GUESSED, "measure": ""}
+    assert got("limits") == {"line": NONE, "note": LIMITED, "measure": ""}
 
 
 def test_a_real_log_knows_where_its_run_times_came_from():
     times = lambda name: next(r["times"] for r in run(name)["fixes"]["rows"] if r["id"] == "small")
     assert times("clean.txt") == "limits" and times("othercols.txt") == "history"
+
+
+# Measure this first
+
+BACK = row("backfill", .2)
+TWO_JOBS = "run two typical small jobs alone, then together on one GPU, and compare how long they take."
+
+
+def first(*rows):
+    return cost(sorted(rows, key=lambda r: -r["gain"]), None, True)["holds"]["measure"]
+
+
+def test_one_guess_says_how_to_measure_it():
+    assert first(share(.3, .1, -.05)) == f"Measure this first: {TWO_JOBS}"
+    assert first(BACK, shares((.5, 0, 0), (.5, 0, 0))) == f"Measure this first: {TWO_JOBS}"          # however many share
+    assert first(BACK, shares(NOTHING, (.5, .4, .3))) == (
+        "Measure this first: record GPU use and peak GPU memory, and count the one-GPU jobs that could share.")
+    assert first(BACK, idles(0, .5)) == "Measure this first: record GPU use, and add up the GPU time held by jobs at 0%."
+
+
+def test_two_separate_guesses_are_both_named():
+    assert first(BACK, idles(0, .5), shares((.5, 0, 0), (.5, 0, 0))) == (
+        "More than one guess changes it. Each on its own: how much GPU time idle jobs hold, and how much sharing slows jobs. Measure "
+        f"this first: record GPU use, and add up the GPU time held by jobs at 0%. Then {TWO_JOBS}")
+    both = first(BACK, idles(0, .5), shares(NOTHING, (.5, .4, .3)))
+    assert both == ("More than one guess changes it. Each on its own: how much GPU time idle jobs hold, and how many small jobs would "
+                    "share. Measure this first: record GPU use and peak GPU memory, add up the GPU time held by jobs at 0%, and count "
+                    "the one-GPU jobs that could share.")
+
+
+def test_two_guesses_needed_together():
+    assert first(BACK, shares(NOTHING, (.5, 0, 0))) == (
+        "It takes two guesses together to change it: how many small jobs would share, and how much sharing slows jobs. Measure this "
+        f"first: record GPU use and peak GPU memory, and count the one-GPU jobs that could share. Then {TWO_JOBS}")
+
+
+def test_a_guess_that_does_it_alone_comes_first_and_recording_is_said_once():
+    """Any share at 1.2x, or 75% at 1.5x. So the slowdown alone, and the share only with it."""
+    got = first(BACK, shares((.5, 0, 0), (.5, .4, 0)))
+    assert got.index(TWO_JOBS[:-1]) < got.index("count the one-GPU jobs")
+    assert "On its own: how much sharing slows jobs. Only together with another: how many small jobs would share." in got
+    got = first(BACK, idles(0, .5), shares((.5, 0, 0), (.5, .4, 0)))
+    assert got.endswith("record GPU use and peak GPU memory, and add up the GPU time held by jobs at 0%. "
+                        f"Then {TWO_JOBS} Then count the one-GPU jobs that could share from the same record.")
+
+
+def test_a_share_that_changes_it_at_every_slowdown_counts_alone_even_with_two_winners():
+    """At 1.2x sharing wins. At 1.5x and 1.7x it only lifts the bar, so smallest jobs first is near enough and cheaper."""
+    rows = BACK, row("small", .21), shares(NOTHING, (.5, .23, .23))
+    assert "GPU would win there" in line(*rows) and "Putting the smallest jobs first would win there" in line(*rows)
+    assert first(*rows) == "Measure this first: record GPU use and peak GPU memory, and count the one-GPU jobs that could share."
+
+
+def test_nothing_to_measure_when_it_holds_up():
+    assert first(BACK, idles(0, .1), shares(NOTHING, (.2, .1, 0))) == "" == first(BACK)
+    assert cost([row("backfill", .01), idles(.01, .4)], None, True)["holds"] is None
+
+
+def test_measuring_is_never_said_to_settle_it():
+    for got in (first(BACK, idles(0, .5), shares(NOTHING, (.5, 0, 0))), first(share(.3, .1, -.05))):
+        assert got and not any(x in got.lower() for x in ("settle", "will tell", "decide", "know for", "certain", "prove"))
+        assert got.count("record GPU use") <= 1
+
+
+def test_it_is_right_under_the_line_in_the_command_line_and_the_report(capsys):
+    _, out = said(capsys, "diagnose", "clean.txt", "--gpus", 32)
+    line, measure = out.splitlines()[2:4]
+    assert line.startswith("This answer changes") and "Measure this first: record GPU use and peak GPU memory, add up" in measure
+    page = Session().why_report(json.dumps({"view": run("clean.txt"), "name": "x", "form": "md"}))
+    assert f"{line}\n\n{measure}" in page
+    _, out = said(capsys, "diagnose", EXAMPLES / "example-idle.csv", "--gpus", 24)
+    assert out.splitlines()[2].startswith(HOLDS) and "Measure this first" not in out
 
 
 # On real exports

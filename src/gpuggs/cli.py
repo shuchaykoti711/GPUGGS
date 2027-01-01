@@ -159,7 +159,7 @@ def diagnose(args) -> None:
         _write(out, waiting_report(view, name, _form(out)))
         return
     why, match, fixes = view["why"], view["match"], view["fixes"]
-    first = (why["answer"], fixes and fixes["answer"], holds(costs), costs and costs["scope"], *caveats(view))
+    first = (why["answer"], fixes and fixes["answer"], *holds(costs), costs and costs["scope"], *caveats(view))
     print("\n".join(x for x in first if x))
     print(f"\nHow well this matches your cluster\n  {match['words'] if match else 'No period was long enough to replay.'}")
     print(f"  {view['limits'][0]}")

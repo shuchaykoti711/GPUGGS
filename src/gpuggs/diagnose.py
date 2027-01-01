@@ -625,10 +625,10 @@ TOTAL = ("Change in total time from submit to finish, waiting plus running, over
          "not counted as a gain.")
 
 
-def holds(costs: dict | None) -> str:
-    """The line under the answer. Empty when there is none, or in a result saved before it existed."""
+def holds(costs: dict | None) -> list[str]:
+    """What goes under the answer: whether it holds up, and what to measure first if not. Empty in a result saved before this."""
     x = (costs or {}).get("holds")
-    return f"{x['line']} {x['note']}".strip() if x else ""
+    return [y for y in (f"{x['line']} {x['note']}".strip(), x["measure"]) if y] if x else []
 
 
 def caveats(v: dict) -> list[str]:
@@ -676,7 +676,7 @@ def blocks(v: dict, name: str) -> list[tuple]:
     if fixes:
         costs = fixes.get("costs") or {}
         out.append(("answer", costs.get("answer") or fixes["answer"]))       # costs may be at someone's own prices
-        out += [("p", x) for x in (holds(costs), costs.get("scope")) if x]
+        out += [("p", x) for x in (*holds(costs), costs.get("scope")) if x]
     out += [("p", x) for x in caveats(v)]
     out += [("h2", "How well this matches your cluster"), ("p", match["words"] if match else "No period was long enough to replay.")]
     if match:

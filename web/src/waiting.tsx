@@ -217,6 +217,7 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
           {!fixes && view.finished && <p className="line">The replay does not match what happened, so any saving would be a guess. <a href={`#pool/${pool.id}/why`}>Why jobs waited</a> still holds, because it uses recorded times only.</p>}
           {!working && rows.length > 0 && main && <p className="line">What the replay found: {answer}</p>}
           {!working && rows.length > 0 && costs?.holds && <p className="line">{costs.holds.line}{costs.holds.note && <> <small>{costs.holds.note}</small></>}</p>}
+          {!working && rows.length > 0 && costs?.holds?.measure && <p className="line">{costs.holds.measure}</p>}
           <Caveats view={view} />
           {costs && !working && <>
             {costs.scope && <p className="line">{costs.scope}</p>}

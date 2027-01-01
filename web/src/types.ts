@@ -143,7 +143,7 @@ export interface FixCosts {
   /** Missing in results saved by older builds. */
   answer?: string; enough?: number; lead?: Lead | null
   /** Whether the answer holds up at every guess replayed. Null when it names no fix, or the guesses are still running. */
-  holds?: { line: string; note: string } | null
+  holds?: { line: string; note: string; /** What to measure first. Empty unless the answer changes. */ measure: string } | null
   /** Why this is not the number of GPUs to buy. */
   scope: string
   line: string; next: string; note: string; wage: number; hours: Record<string, [number, number]>; ownership: Scenario['ownership']

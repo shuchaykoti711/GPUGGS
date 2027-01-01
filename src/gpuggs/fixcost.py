@@ -112,21 +112,62 @@ def _guesses(rows: list[dict]) -> list[dict]:
     return out
 
 
+def _split(cells: list[dict], every: list[dict]) -> tuple[list, list, list]:
+    """Guesses about sharing: the shares that do it at any slowdown, the slowdowns that do it at any share, and then the pairs
+    (share, slowdowns) that only do it together."""
+    all_of = lambda key: list(dict.fromkeys(x.get(key) for x in every if "slower" in x))
+    bad, shares, times = {(x.get("share"), x["slower"]) for x in cells if "slower" in x}, all_of("share"), all_of("slower")
+    whole = [s for s in shares if s is not None and all((s, t) in bad for t in times)]
+    slow = [t for t in times if all((s, t) in bad for s in shares) and any(s not in whole for s in shares)]
+    pairs = [(s, [t for t in times if (s, t) in bad and t not in slow]) for s in shares if s not in whole]
+    return whole, slow, [(s, both) for s, both in pairs if both]
+
+
 def _where(cells: list[dict], every: list[dict]) -> str:
     """The guesses in cells, in words. One guess is named alone when the other one makes no difference."""
     if "idle" in cells[0]:
         return f"idle jobs hold {_parts([x['idle'] for x in cells])} of GPU time"
-    all_of = lambda key: list(dict.fromkeys(x.get(key) for x in every if "slower" in x))
-    bad, shares, times = {(x.get("share"), x["slower"]) for x in cells}, all_of("share"), all_of("slower")
-    out = []
-    if whole := [s for s in shares if s is not None and all((s, t) in bad for t in times)]:
-        out.append(f"{_parts(whole)} of one-GPU jobs share")
-    if slow := [t for t in times if all((s, t) in bad for s in shares) and any(s not in whole for s in shares)]:
-        out.append(f"shared jobs run {_times(slow)} as long")
-    for s in shares:
-        if s not in whole and (both := [t for t in times if (s, t) in bad and t not in slow]):
-            out.append(f"{_parts([s])} of one-GPU jobs share and run {_times(both)} as long")
-    return ", or if ".join(out)
+    whole, slow, pairs = _split(cells, every)
+    return ", or if ".join([*([f"{_parts(whole)} of one-GPU jobs share"] if whole else []),
+                            *([f"shared jobs run {_times(slow)} as long"] if slow else []),
+                            *(f"{_parts([s])} of one-GPU jobs share and run {_times(both)} as long" for s, both in pairs)])
+
+
+ABOUT = {"idle": "how much GPU time idle jobs hold", "share": "how many small jobs would share",
+         "slower": "how much sharing slows jobs"}
+COUNT = {"idle": "add up the GPU time held by jobs at 0%", "share": "count the one-GPU jobs that could share"}      # one record
+RUN = "run two typical small jobs alone, then together on one GPU, and compare how long they take"
+
+
+def _measure(cells: list[dict], every: list[dict]) -> str:
+    """Which guess to measure, and how. One that changes the answer on its own comes before any that needs another."""
+    whole, slow, pairs = _split(cells, every)
+    alone = [k for k, x in (("idle", any("idle" in x for x in cells)), ("share", whole), ("slower", slow)) if x]
+    joint = [k for k in ("share", "slower") if pairs and k not in alone]
+    steps: list[list[str]] = []                 # guesses next to each other that one record answers are one step
+    for k in (order := alone + joint):
+        if k in COUNT and steps and steps[-1][0] in COUNT:
+            steps[-1].append(k)
+        else:
+            steps.append([k])
+    said, recorded = [], False
+    for step in steps:
+        if step == ["slower"]:
+            said.append(RUN)
+            continue
+        counts = [COUNT[k] for k in step]
+        record = "record GPU use" + (" and peak GPU memory" if "share" in order else "")
+        parts = counts if recorded else [record, *counts]
+        said.append(f"{', '.join(parts[:-1])}, and {parts[-1]}" if len(parts) > 1 else f"{parts[0]} from the same record")
+        recorded = True
+    how = f"Measure this first: {'. Then '.join(said)}."
+    if len(order) == 1:
+        return how
+    names = lambda ks: f"{', '.join(ABOUT[k] for k in ks[:-1])}, and {ABOUT[ks[-1]]}" if len(ks) > 1 else ABOUT[ks[0]]
+    if not alone:
+        return f"It takes two guesses together to change it: {names(joint)}. {how}"
+    parts = ["More than one guess changes it.", f"{'On its own' if len(alone) == 1 else 'Each on its own'}: {names(alone)}."]
+    return " ".join([*parts, *([f"Only together with another: {names(joint)}."] if joint else []), how])
 
 
 # Where the run times behind smallest jobs first came from. Neither was varied.
@@ -140,7 +181,8 @@ def _holds(rows: list[dict], guesses: list[dict], named: dict, no_gpus: bool, pr
     times = next((r.get("times") for r in rows if r["id"] == "small"), None)
     if not tried:
         times = times if named["id"] == "small" else None
-        return {"line": f"No {'other ' if times == 'history' else ''}guess affects this answer.", "note": RUN_TIMES.get(times, "")}
+        return {"line": f"No {'other ' if times == 'history' else ''}guess affects this answer.",
+                "note": RUN_TIMES.get(times, ""), "measure": ""}
     can = lambda r: gain(r) >= HELPS and not (r.get("ceiling") or r.get("harm") or r.get("weak"))       # be the main answer
     rests = {x["id"] for x in tried}
     fixed = {r["id"]: gain(r) for r in rows if can(r) and r["id"] not in rests and r["id"] != named["id"]
@@ -169,13 +211,13 @@ def _holds(rows: list[dict], guesses: list[dict], named: dict, no_gpus: bool, pr
     if times and "small" in (named["id"], *(winner for winner, _ in changes)):
         note += f" {RUN_TIMES[times]}"
     if not changes:
-        return {"line": "This answer holds up at every guess we tried.", "note": note}
+        return {"line": "This answer holds up at every guess we tried.", "note": note, "measure": ""}
     line = []
     for (winner, _), cells in changes.items():
         line.append(f"{'It also' if line else 'This answer'} changes if {_where(cells, at)}. "
                     + (f"{_capital(names[winner])} would win there." if winner else
                        f"No fix {'without new GPUs ' if no_gpus else ''}that we tried would help enough there."))
-    return {"line": " ".join(line), "note": note}
+    return {"line": " ".join(line), "note": note, "measure": _measure([x for cells in changes.values() for x in cells], at)}
 
 
 def _scope(added: list[int]) -> str:
