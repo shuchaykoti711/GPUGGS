@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import line from '../src/generated/examples/example-line.json'
 import full from '../src/generated/examples/example-full.json'
+import { dayOf } from '../src/format'
 import { chosenPart } from '../src/importer'
 import { current, readBackup, slowerHelp, typedSlower, WAITING, waitingAsk, waitingKey, withSlower, type Pool, type Waiting } from '../src/pools'
 import { EXAMPLE } from '../src/useEngine'
@@ -99,4 +100,8 @@ test('the empty slowdown box says what empty means, and clearing a number goes b
     expect(slowerHelp(typed)).toContain('Only this number is used.')
     expect([slowerHelp(cleared), waitingAsk(pool({ waiting: cleared }))]).toEqual([slowerHelp(WAITING), waitingAsk(pool())])
   }
+})
+
+test('the page passes the day of this computer', () => {
+  expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
 })

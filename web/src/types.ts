@@ -175,7 +175,7 @@ export interface ReplayPool { id: string; gpus: number; jobs: [number, number | 
 export interface Replay { hours: number; crowded: boolean; pools: ReplayPool[] }
 
 /** Questions the engine answers without a pool. */
-export type Question = 'look' | 'choose' | 'summaries' | 'pick' | 'results' | 'why_report' | 'why_costs' | 'export'
+export type Question = 'look' | 'choose' | 'summaries' | 'pick' | 'results' | 'why_report' | 'why_costs' | 'why_forecast' | 'export'
 export type Format = 'html' | 'md' | 'json' | 'csv'
 export type ToWorker =
   | { type: 'init'; base: string; wheel: string; outcomes: string; example: string }

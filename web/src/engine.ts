@@ -61,6 +61,7 @@ export interface Session {
   diagnosed(): string
   why_report(text: string): string
   why_costs(text: string): string
+  why_forecast(text: string): string
   export(text: string): string
   replay(options: string): string
   report(format: string, first: string): string

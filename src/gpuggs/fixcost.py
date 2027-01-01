@@ -62,8 +62,7 @@ def _answer(rows: list[dict], lead: dict | None, big: dict | None, guessed: bool
     if not free or gain(free) < HELPS:
         words = f"No fix {'that your log can measure' if guessed else 'here'} would shorten the queue much without new GPUs."
         if bought and bought["cut"] >= HELPS:
-            # The answer is more GPUs. big is the most tried, which is what another fix has to come near to be named.
-            return f"{words} {name} would cut waiting by about {bought['cut']:.0%}.{late}", big or bought, False
+            return f"{words} {name} would cut waiting by about {bought['cut']:.0%}.{late}", bought, False
         return words + late, None, False
     doing, few = DOING[free["id"]], f"{'at most ' if free.get('ceiling') else ''}about {free['cut']:.0%}"
     first = lead and big and big["id"] != lead["id"]
@@ -181,7 +180,7 @@ def _holds(rows: list[dict], guesses: list[dict], named: dict, no_gpus: bool, pr
     times = next((r.get("times") for r in rows if r["id"] == "small"), None)
     if not tried:
         times = times if named["id"] == "small" else None
-        return {"line": f"No {'other ' if times == 'history' else ''}guess affects this answer.",
+        return {"result": "no guess", "line": f"No {'other ' if times == 'history' else ''}guess affects this answer.",
                 "note": RUN_TIMES.get(times, ""), "measure": ""}
     can = lambda r: gain(r) >= HELPS and not (r.get("ceiling") or r.get("harm") or r.get("weak"))       # be the main answer
     rests = {x["id"] for x in tried}
@@ -211,13 +210,14 @@ def _holds(rows: list[dict], guesses: list[dict], named: dict, no_gpus: bool, pr
     if times and "small" in (named["id"], *(winner for winner, _ in changes)):
         note += f" {RUN_TIMES[times]}"
     if not changes:
-        return {"line": "This answer holds up at every guess we tried.", "note": note, "measure": ""}
+        return {"result": "holds up", "line": "This answer holds up at every guess we tried.", "note": note, "measure": ""}
     line = []
     for (winner, _), cells in changes.items():
         line.append(f"{'It also' if line else 'This answer'} changes if {_where(cells, at)}. "
                     + (f"{_capital(names[winner])} would win there." if winner else
                        f"No fix {'without new GPUs ' if no_gpus else ''}that we tried would help enough there."))
-    return {"line": " ".join(line), "note": note, "measure": _measure([x for cells in changes.values() for x in cells], at)}
+    return {"result": "changes", "line": " ".join(line), "note": note,
+            "measure": _measure([x for cells in changes.values() for x in cells], at)}
 
 
 def _scope(added: list[int]) -> str:
@@ -290,10 +290,13 @@ def cost(rows: list[dict], prices: dict | None = None, tried: bool = False) -> d
             "like a GPU's price.")
     if wage:            # the guess matters only near this
         note += f" One GPU costs as much as {gpu / wage:.0f} staff hours a month, so compare that with your own guess."
-    answer, named, no_gpus = _answer(rows, lead, max(real, key=gain, default=None), bool(guesses))
+    big = max(real, key=gain, default=None)
+    answer, named, no_gpus = _answer(rows, lead, big, bool(guesses))
+    # When the answer is more GPUs, another fix has to come near the most that were tried before it is named.
+    against = big if named and named["gpus"] and big and big["gpus"] else named
     return {
-        "answer": answer, "enough": enough,
-        "holds": _holds(rows, guesses, named, no_gpus, price, enough) if tried and named else None,
+        "answer": answer, "enough": enough, "named": named and {"id": named["id"], "name": named["name"]},
+        "holds": _holds(rows, guesses, against, no_gpus, price, enough) if tried and named else None,
         "scope": _scope([r["add"] for r in rows if r.get("add")]),
         # What the list of pools and the overview say first, so they agree with this page.
         "lead": lead and {"id": lead["id"], "name": lead["name"], "words": lead["words"], "month": lead["month"],

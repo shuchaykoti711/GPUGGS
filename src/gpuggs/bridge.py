@@ -15,6 +15,7 @@ from .diagnose import report as waiting_report
 from .economics import MARGIN, percent
 from .export import export
 from .fixcost import cost
+from .forecast import forecast
 from .importer import ALL, SLICE, Columns, ImportProblem, RawLog, header, prepare, read_log
 from .ipw import read_summaries
 from .metrics import rounded
@@ -158,6 +159,14 @@ class Session:
         """A finished diagnosis as html, md, json or csv. text holds view, name and form."""
         ask = json.loads(text)
         return waiting_report(ask["view"], ask["name"], ask["form"])
+
+    def why_forecast(self, text: str) -> str:
+        """The forecast of a finished diagnosis as a small file. text holds view and date."""
+        ask = json.loads(text)
+        try:
+            return json.dumps({"error": None, "text": forecast(ask["view"], ask["date"])})
+        except ImportProblem as problem:
+            return json.dumps({"error": str(problem)})
 
     def why_costs(self, text: str) -> str:
         """What the ranked fixes cost at someone's own prices. text holds rows and prices."""

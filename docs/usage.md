@@ -92,6 +92,7 @@ A pool with a log that has start times opens on **Why we wait**. It splits past 
 | `--enough 0.9` | A fix with no new hardware leads when it gets this share of the biggest drop |
 | `--gpu-price 33000` | Price of one GPU. Resale, running costs and years stay at the example values |
 | `--wage 100` | An hour of staff time |
+| `--save-forecast FILE.json` | Save what this predicts before you change anything: date, version, settings, guesses, answer, waits, whether it held up, and a fingerprint of the log. No names or jobs. An existing file is never replaced |
 | `--hours idle=24,8` | Staff hours for a fix: to set up, and a month after that. Also `share`, `limits`, `small` and `backfill` |
 
 Leave out `--gpus` to see the most GPUs that were in use at once. That is a first guess, because the pool may have more.

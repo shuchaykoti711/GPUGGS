@@ -77,6 +77,9 @@ export const formatName = (f: Format) => FORMATS[f][0]
 /** Save one result in one of the four formats. */
 export const saveResult = (name: string, f: Format, text: string) => download(`${name}.${f}`, FORMATS[f][1], text)
 
+/** A day as 2026-12-31, by the clock of this computer. */
+export const dayOf = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-')
+
 /** Save text as a file through the browser. Nothing is uploaded. */
 export function download(name: string, type: string, text: string) {
   const link = document.createElement('a')

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { count, ENOUGH, exact, formatName, formats, money, saveResult } from './format'
+import { count, dayOf, download, ENOUGH, exact, formatName, formats, money, saveResult } from './format'
 import { NumberField } from './inputs'
 import { current, slowerHelp, typedSlower, WAITING, waitingAsk, waitingKey, withSlower, type Diagnosis, type Pool, type Pools, type Waiting } from './pools'
 import type { Could, Format, Diagnosed, Fix, FixCosts, Staff } from './types'
@@ -203,6 +203,15 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
   const month = (id: string) => costs?.rows.find((r) => r.id === id)?.month
   const staffed = costs?.rows.filter((r) => r.id in costs.hours) ?? []
   const setStaff = (patch: Partial<Staff>) => store.change(pool.id, { ...pool.scenario, staff: { ...pool.scenario.staff, ...patch } })
+  const [unsaved, setUnsaved] = useState('')
+  const saveForecast = async () => {
+    const date = dayOf(new Date())
+    const text = await engine.ask('why_forecast', JSON.stringify({ view: { ...view, fixes: { ...fixes, costs } }, date }))
+    if (!text) return
+    const got = JSON.parse(text) as { error: string } | { error: null; text: string }
+    setUnsaved(got.error ?? '')
+    if (got.error === null) download(`gpuggs-forecast-${date}.json`, 'application/json', got.text)
+  }
   const save = async (form: Format) => {
     const now = view && fixes ? { ...view, fixes: { ...fixes, costs: costs ?? undefined } } : view
     const text = await engine.ask('why_report', JSON.stringify({ view: now, name: `${pool.scenario.name}${(pool.base ?? pool.id).startsWith('example') ? ' (made-up data)' : ''}`, form }))
@@ -224,6 +233,9 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
             <p className="line">{costs.line}</p>
             {costs.note && <p className="note">{costs.note} <button className="link" onClick={() => document.getElementById('staff-title')?.scrollIntoView()}>Edit the hours</button></p>}
             <p className="next">Next: {costs.next}</p>
+            {rows.length > 0 && <div className="row"><Button disabled={engine.status !== 'ready' || !fixes?.tried} onClick={() => void saveForecast()}>Save the forecast</Button>
+              <span className="note">Save this before you change anything, so you can compare it later.</span></div>}
+            {unsaved && <p className="problem" role="alert">{unsaved}</p>}
           </>}
           {unpriced && <Notice bad>{unpriced}</Notice>}
           {working && <p className="progress" role="status"><progress value={old ? undefined : fraction} max={1} aria-label="Replays" />Replaying your log with each fix.</p>}

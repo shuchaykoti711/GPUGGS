@@ -155,8 +155,8 @@ def test_smallest_jobs_first_says_where_run_times_came_from(times, words):
 
 def test_guessed_run_times_are_a_guess_even_when_nothing_else_is():
     got = lambda times: cost([row("small", .5, times=times)], None, True)["holds"]
-    assert got("history") == {"line": "No other guess affects this answer.", "note": GUESSED, "measure": ""}
-    assert got("limits") == {"line": NONE, "note": LIMITED, "measure": ""}
+    assert got("history") == {"line": "No other guess affects this answer.", "note": GUESSED, "measure": "", "result": "no guess"}
+    assert got("limits") == {"line": NONE, "note": LIMITED, "measure": "", "result": "no guess"}
 
 
 def test_a_real_log_knows_where_its_run_times_came_from():

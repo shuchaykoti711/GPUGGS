@@ -1,4 +1,4 @@
-"""Command line. The only module that touches files."""
+"""Command line. The only module that touches files or reads the clock."""
 from __future__ import annotations
 
 import argparse
@@ -6,6 +6,7 @@ import json
 import os
 import shlex
 import sys
+from datetime import date
 from pathlib import Path
 
 from . import __version__
@@ -15,6 +16,7 @@ from .diagnose import report as waiting_report
 from .economics import ENOUGH
 from .engine import POLICIES
 from .fixcost import HOURS, OWNERSHIP, WAGE, cost
+from .forecast import forecast
 from .importer import ALL, SACCT_JOBSTATS, Choice, Columns, ImportProblem, RawLog, prepare, read_log
 from .reliability import grade
 
@@ -111,12 +113,17 @@ def check(args) -> None:
 
 def diagnose(args) -> None:
     out = _output(args.output) if args.output else None
+    if keep := args.save_forecast and Path(args.save_forecast):
+        if keep.suffix.lower() != ".json":
+            raise Problem("The forecast file must end in .json")
+        if keep.exists():           # before the replay, and never over an earlier forecast
+            raise Problem(f"{keep} is already there. Pick another name, so no earlier forecast is lost")
     before = []
     for text in args.before or []:
-        date, _, size = text.partition("=")
+        day, _, size = text.partition("=")
         if not size.isdigit():
             raise Problem(f"--before {text}: write it as DATE=GPUS, such as 2026-05-10=56")
-        before.append([date, int(size)])
+        before.append([day, int(size)])
     hours = {}
     for text in args.hours or []:
         fix, _, pair = text.partition("=")
@@ -155,6 +162,11 @@ def diagnose(args) -> None:
     if view["fixes"] and view["fixes"]["rows"]:
         costs = view["fixes"]["costs"] = cost(view["fixes"]["rows"] + view["fixes"]["could"], prices, view["fixes"]["tried"])
         view["fixes"]["answer"] = costs["answer"]
+    if keep:
+        try:
+            _write(keep, forecast(view, date.today().isoformat()))
+        except ImportProblem as problem:
+            raise Problem(str(problem)) from None
     if out:
         _write(out, waiting_report(view, name, _form(out)))
         return
@@ -317,6 +329,8 @@ def _main(argv: list[str] | None) -> int:
     d.add_argument("--gpu-price", type=float, metavar="DOLLARS",
                    help=f"price of one GPU (default: {OWNERSHIP['price']:,}, an example)")
     d.add_argument("-o", "--output", metavar="FILE", help="save as .html, .md, .json or .csv")
+    d.add_argument("--save-forecast", metavar="FILE",
+                   help="save what this predicts as a small .json file. Do it before you change anything, so you can compare it later")
     d.set_defaults(go=diagnose)
     for name, go, words in (("run", run, "simulate a scenario and print results as JSON"),
                             ("report", report, "write the results as HTML, Markdown, JSON or CSV")):
