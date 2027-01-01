@@ -1,5 +1,6 @@
 """What a fix costs a month, on numbers worked out by hand."""
 import json
+from pathlib import Path
 
 import pytest
 from logs import csv_text, history
@@ -89,3 +90,25 @@ def test_the_command_line_takes_prices(tmp_path, capsys):
     assert "$10 a month" in out and "Cheapest fix that helps" in out
     for wrong in (["--hours", "idle"], ["--hours", "nope=1,1"], ["--wage", "-1"], ["--gpu-price", "-5"]):
         assert main(["diagnose", str(path), "--gpus", "8", *wrong]) == 2 and capsys.readouterr().err
+
+
+def test_the_first_answer_uses_the_same_prices_as_the_costs(tmp_path, capsys):
+    """Full house: 3 more GPUs lead, and with enough at 50% smallest jobs first does. The first answer used to stay the same."""
+    log, page = Path(__file__).parents[1] / "web/src/generated/examples/example-full.csv", tmp_path / "x.md"
+    own = "Of the fixes that need no new GPUs, putting the smallest jobs first would help most."
+    assert main(["diagnose", str(log), "--gpus", "32"]) == 0
+    assert capsys.readouterr().out.splitlines()[1].startswith("3 more GPUs")
+    assert main(["diagnose", str(log), "--gpus", "32", "--enough", ".5"]) == 0
+    assert capsys.readouterr().out.splitlines()[1].startswith(own)
+    assert main(["diagnose", str(log), "--gpus", "32", "--enough", ".5", "-o", str(page)]) == 0
+    assert own in page.read_text() and "3 more GPUs would help most" not in page.read_text()
+
+
+def test_a_report_from_the_page_opens_with_the_answer_at_its_own_prices():
+    """The page sends the view it has, with new costs beside the answer at the default prices."""
+    rows = [row("grow 0", .3, 2), row("idle", .2)]
+    v = json.loads((Path(__file__).parents[1] / "web/src/generated/examples/example-full.json").read_text())["diagnosis"]
+    v["fixes"]["costs"] = cost(rows, {"enough": .5})
+    assert v["fixes"]["costs"]["answer"] != v["fixes"]["answer"]
+    page = Session().why_report(json.dumps({"view": v, "name": "x", "form": "md"}))
+    assert v["fixes"]["costs"]["answer"] in page and v["fixes"]["answer"] not in page

@@ -665,8 +665,9 @@ def blocks(v: dict, name: str) -> list[tuple]:
     why, fixes, match = v["why"], v["fixes"], v["match"]
     out = [("h1", f"Why jobs wait: {name}"), ("answer", why["answer"])]
     if fixes:
-        out.append(("answer", fixes["answer"]))
-        out += [("p", x) for x in [(fixes.get("costs") or {}).get("scope")] if x]
+        costs = fixes.get("costs") or {}
+        out.append(("answer", costs.get("answer") or fixes["answer"]))       # costs may be at someone's own prices
+        out += [("p", x) for x in [costs.get("scope")] if x]
     out += [("p", x) for x in caveats(v)]
     out += [("h2", "How well this matches your cluster"), ("p", match["words"] if match else "No period was long enough to replay.")]
     if match:

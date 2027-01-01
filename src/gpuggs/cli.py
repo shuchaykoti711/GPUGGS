@@ -154,6 +154,7 @@ def diagnose(args) -> None:
     costs = None
     if view["fixes"] and view["fixes"]["rows"]:
         costs = view["fixes"]["costs"] = cost(view["fixes"]["rows"] + view["fixes"]["could"], prices)
+        view["fixes"]["answer"] = costs["answer"]
     if out:
         _write(out, waiting_report(view, name, _form(out)))
         return
@@ -175,7 +176,6 @@ def diagnose(args) -> None:
         print(f"  Note: {warning}")
     if fixes and fixes["rows"]:
         print(f"\nWhich fix would help most, over {fixes['periods']} period{'s' if fixes['periods'] > 1 else ''}")
-        view["fixes"]["answer"] = costs["answer"]
         month = {r["id"]: f"${r['month']:,.0f} a month" for r in costs["rows"]}
         wide = max(len(r["name"]) for r in fixes["rows"])
         for r in fixes["rows"]:
