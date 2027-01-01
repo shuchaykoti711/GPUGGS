@@ -242,3 +242,7 @@ Readings chosen where the spec left room, newest section last.
 - **The report leads with the same fix as the page.** For Idle GPUs the page said to stop idle jobs and the report said to buy 4 GPUs.
 - **Two answers may name different numbers of GPUs, and both now say why.** For Full house the page says buy 8 and `gpuggs diagnose` said 3 more would help most. Both sums are right. `diagnose` replays the log with 5% and 10% more GPUs, 2 and 3 here, and compares time. The page compares buying 2, 4 and 8 in dollars.
 - **A closed pipe is not an error.** `gpuggs diagnose ... | head -3` stops quietly, with exit code 141 like other tools.
+
+## Does the answer hold up (31 December 2026)
+- Checking how well an answer holds up was looked at as the main product, and stopped. The same day the owner approved a small version of it as a feature of Which fix. The rules are in section 13 of the spec. Nothing else was added to the scope.
+- Before the first code change all tests passed: 819 in Python, 59 in the web app, the linter and the type check.

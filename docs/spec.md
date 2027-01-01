@@ -202,5 +202,20 @@ Approved on 28 December 2026. Code in `waiting.py`, `fixes.py`, `jobstats.py` an
 
 **Research.** `studies/why_waiting/`, `studies/which_fix/` and `studies/job_cost/`, linked from the menu.
 
+## 13. Does the answer hold up
+Approved on 31 December 2026, as a small addition to section 12. Two parts, both about the guesses behind the replay.
+
+**Slowdown range.** How much sharing slows jobs is a guess, so sharing is replayed at 1.2x, 1.5x and 1.7x with the same random draws. Only 1.2x ranks. A number that someone gives is the only one used, even 1.2. Without GPU use in the log, the low and the high share of jobs that share are each replayed at all three. The extra replays come after the ranking, so they never hold up the main answer. The range is shown beside sharing, such as "4,627 to 21,534 h sooner, depending on how much sharing slows jobs". If the low end is later, it says so: "463 h later to 106 h sooner". In saved pools and backups from before this, 1.2 is the default and any other number was given.
+
+**One line under the replay's answer.** It is worked out with the prices, because prices and the share of the best gain that is enough can change the answer without a replay. It takes the fix that the answer names and checks it at every guess replayed: the slowdown, and without GPU use also the share of jobs that share and the time held by idle jobs. Each fix is replayed alone, and two are never replayed together.
+- The answer holds up if that fix always saves time and always gets at least the "enough" share (default 90%) of the best gain.
+- Fixes that cannot be the main answer do not count: ceilings, an order that big jobs pay for, and savings that rest on jobs the replay gets wrong.
+- If the answer speaks only of fixes that need no new GPUs, only those count.
+- If the answer is more GPUs, another number of GPUs does not count. It also changes if a fix with no new GPUs reaches the "enough" share, because the app would then name that fix.
+
+It says one of three things. "This answer holds up at every guess we tried.", then the guesses. "This answer changes if ...", with the guess, the value and the fix that wins there, and both guesses if it takes two. "No guess affects this answer.", only when nothing replayed rests on a guess. If the answer names no fix, or the result was saved before this, it says nothing.
+
+It never says proven or safe. It covers only the guesses tried, and says so. With GPU use in the log, it also says that the share of jobs that would share was not varied.
+
 ## Claims the product must not make
 That it predicts purchase returns, finds the optimal purchase, or is validated for capacity changes. Public data had only 9 clean capacity changes, too few to test that.
