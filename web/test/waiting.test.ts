@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import line from '../src/generated/examples/example-line.json'
 import full from '../src/generated/examples/example-full.json'
 import { chosenPart } from '../src/importer'
-import { current, readBackup, typedSlower, WAITING, waitingAsk, waitingKey, type Pool, type Waiting } from '../src/pools'
+import { current, readBackup, slowerHelp, typedSlower, WAITING, waitingAsk, waitingKey, withSlower, type Pool, type Waiting } from '../src/pools'
 import { EXAMPLE } from '../src/useEngine'
 import { hasStarts } from '../src/waiting'
 import type { Diagnosed } from '../src/types'
@@ -89,4 +89,14 @@ test('the shipped examples say whether their answer holds up', () => {
   expect(of(full).costs!.holds).not.toBeUndefined()
   expect([of(line).tried, of(full).tried]).toEqual([true, true])
   expect(of(line).could.find((x) => x.id === 'share')!.ends.every((e) => e.range!.includes('depending on how much sharing slows jobs'))).toBe(true)
+})
+
+test('the empty slowdown box says what empty means, and clearing a number goes back to that', () => {
+  expect(slowerHelp(WAITING)).toContain('Empty tries 1.2x, 1.5x and 1.7x.')
+  for (const x of [1.2, 1.5]) {
+    const typed = withSlower(WAITING, x), cleared = withSlower(typed, null)
+    expect([typedSlower(typed), typedSlower(cleared)]).toEqual([x, null])
+    expect(slowerHelp(typed)).toContain('Only this number is used.')
+    expect([slowerHelp(cleared), waitingAsk(pool({ waiting: cleared }))]).toEqual([slowerHelp(WAITING), waitingAsk(pool())])
+  }
 })

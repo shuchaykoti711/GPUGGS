@@ -26,6 +26,11 @@ export interface Waiting { before: [string, number][]; won_back: number; share: 
 export const WAITING: Waiting = { before: [], won_back: .03, share: .5, slower: 1.2, patience: 24 }
 /** How much longer a shared job runs, if someone gave a number. A saved 1.2 without the mark is the old default. */
 export const typedSlower = ({ slower, slower_typed }: Waiting) => (slower_typed || slower !== WAITING.slower ? slower : null)
+/** The settings after someone types a slowdown, or empties the box. */
+export const withSlower = (waiting: Waiting, x: number | null): Waiting =>
+  (x === null ? { ...waiting, slower: WAITING.slower, slower_typed: undefined } : { ...waiting, slower: x, slower_typed: true })
+export const slowerHelp = (waiting: Waiting) => (typedSlower(waiting) === null
+  ? 'Empty tries 1.2x, 1.5x and 1.7x. Measure two of your own jobs together, and put that in.' : 'Only this number is used. Empty tries 1.2x, 1.5x and 1.7x.')
 /** A finished diagnosis. key names the log, the settings and the engine it came from. */
 export interface Diagnosis { id: string; key: string; view: Diagnosed }
 export const waitingAsk = ({ scenario: s, waiting: { slower_typed, ...waiting } = WAITING }: Pick<Pool, 'scenario' | 'waiting'>) => (s.workload.kind !== 'import' ? null
