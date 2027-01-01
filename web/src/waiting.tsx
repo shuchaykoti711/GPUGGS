@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { count, ENOUGH, exact, formatName, formats, money, saveResult } from './format'
 import { NumberField } from './inputs'
-import { current, WAITING, waitingAsk, waitingKey, type Diagnosis, type Pool, type Pools, type Waiting } from './pools'
+import { current, typedSlower, WAITING, waitingAsk, waitingKey, type Diagnosis, type Pool, type Pools, type Waiting } from './pools'
 import type { Could, Format, Diagnosed, Fix, FixCosts, Staff } from './types'
 import type { Engine } from './useEngine'
 import { Button, Fold, Input, Notice, RowHead, ScrollableTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui'
@@ -235,6 +235,7 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
                 <span>{r.name}</span>
                 <i aria-hidden="true" className={r.total_h < 0 ? 'worse' : r.gpus ? 'grow' : 'fix'} style={{ '--part': Math.abs(r.total_h) / most } as CSSProperties} title={`${r.name}: ${sooner(r.total_h)}`} />
                 <span className="cost"><b>{sooner(r.total_h)}</b><small>Waiting {r.words}{month(r.id) !== undefined && `, ${money(month(r.id)!)} a month`}</small></span>
+                {r.range && <small className="range">{r.range}</small>}
               </li>
             ))}</ul>
             <ScrollableTable className="data stack">
@@ -299,7 +300,8 @@ export function FixTab({ main, pool, store, engine, state, costs: { costs, probl
             {!view.why.held.known && ['low guess', 'high guess'].map((end, i) => <NumberField key={end} label={`GPU time held by idle jobs, ${end}`} unit="%" value={round(idle[i])} min={0} max={50} onChange={(x) => range('idle_range', idle, i, x / 100)} help={i ? 'A Princeton cluster measured 2.8%.' : 'Your log has no GPU use, so this is a guess.'} />)}
             {!view.why.held.known ? ['low guess', 'high guess'].map((end, i) => <NumberField key={end} label={`One-GPU jobs that would share, ${end}`} unit="%" value={round(share[i])} min={0} max={100} onChange={(x) => range('share_range', share, i, x / 100)} />)
               : <NumberField label="One-GPU jobs that would share" unit="%" value={settings.share * 100} min={0} max={100} onChange={(x) => set({ share: x / 100 })} />}
-            <NumberField label="How much longer a shared job runs" unit="x" value={settings.slower} min={1} max={3} onChange={(x) => set({ slower: x })} help="1.2 is a guess. Measure two of your own jobs together." />
+            <NumberField label="How much longer a shared job runs" unit="x" value={typedSlower(settings)} min={1} max={3} onChange={(x) => set({ slower: x, slower_typed: true })} onClear={() => set({ slower: WAITING.slower, slower_typed: undefined })}
+              help={typedSlower(settings) === null ? 'Empty means three guesses: 1.2 ranks, and 1.5 and 1.7 give the range. Measure two of your own jobs together, and put that in.' : 'Only this number is used. Empty it to go back to three guesses.'} />
             {fixes?.memory?.checked && <>
               <NumberField label="Memory of one GPU" unit="GB" value={Math.round(settings.gpu_gb ?? fixes.memory.gpu_gb)} min={1} max={100000} onChange={(x) => set({ gpu_gb: x })} help="Taken from your log when it says." />
               <NumberField label="Memory two jobs may use together" unit="%" value={(settings.fill ?? .9) * 100} min={10} max={100} onChange={(x) => set({ fill: x / 100 })} help="Of one GPU, at the peak of each job." />
@@ -329,7 +331,7 @@ const change = (h: number) => (Math.abs(h) < .5 ? 'no change' : `${count(Math.ab
 /** Waiting and running apart, and both together. */
 const Totals = ({ name, fix: r, now }: { name: string; fix: Fix; now: number }) => (
   <TableRow><RowHead>{name}{r.later && <small className="never">Jobs finish later overall</small>}</RowHead><TableCell data-label="Waiting">{change(r.waited_h - now)}</TableCell>
-    <TableCell data-label="Running">{change(r.run_h)}</TableCell><TableCell data-label="Submit to finish">{sooner(r.total_h)}</TableCell></TableRow>
+    <TableCell data-label="Running">{change(r.run_h)}</TableCell><TableCell data-label="Submit to finish">{sooner(r.total_h)}{r.range && <small>{r.range}</small>}</TableCell></TableRow>
 )
 
 /** Fixes that rest on a guess, from the low guess to the high one. */

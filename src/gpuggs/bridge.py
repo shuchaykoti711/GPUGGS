@@ -189,7 +189,7 @@ class Session:
         ask.pop("cutoff", None)
         if json.loads(self.diagnose(json.dumps(ask))).get("error"):
             return None
-        while self.diagnose_step():
+        while not self._diagnosis.ranked and self.diagnose_step():
             pass
         fixes = self._diagnosis.view()["fixes"]
         if not (fixes and fixes["rows"]):

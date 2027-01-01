@@ -23,15 +23,16 @@ const problemWith = (text: string, min: number, max: number, whole?: boolean) =>
 }
 
 /** Keeps what the person types. Passes a value on only when it is a number in range. */
-export function NumberField({ label, unit, value, min, max, step = 'any', whole, onChange, help, from }: {
-  label: string; unit?: string; value: number; min: number; max: number; step?: number | 'any'; whole?: boolean
-  onChange: (x: number) => void; help?: string; from?: string
+export function NumberField({ label, unit, value, min, max, step = 'any', whole, onChange, onClear, help, from }: {
+  label: string; unit?: string; /** Null shows an empty field. Only with onClear. */ value: number | null; min: number; max: number; step?: number | 'any'; whole?: boolean
+  onChange: (x: number) => void; /** The field may be left empty. */ onClear?: () => void; help?: string; from?: string
 }) {
   const id = useId()
-  const clean = Number(value.toPrecision(10))
-  const [text, setText] = useState(String(clean))
-  useEffect(() => { setText((t) => (Number(t) === clean && t.trim() ? t : String(clean))) }, [clean])
-  const problem = problemWith(text, min, max, whole)
+  const clean = value === null ? '' : String(Number(value.toPrecision(10)))
+  const [text, setText] = useState(clean)
+  useEffect(() => { setText((t) => (clean && t.trim() && Number(t) === Number(clean) ? t : clean)) }, [clean])
+  const empty = (t: string) => !!onClear && !t.trim()
+  const problem = empty(text) ? '' : problemWith(text, min, max, whole)
   return (
     <div className="field">
       <label htmlFor={id}>{label}{from && <span className="from">{from}</span>}</label>
@@ -41,7 +42,8 @@ export function NumberField({ label, unit, value, min, max, step = 'any', whole,
           aria-describedby={problem || help ? `${id}-note` : undefined}
           onChange={(e) => {
             setText(e.target.value)
-            if (!problemWith(e.target.value, min, max, whole)) onChange(Number(e.target.value))
+            if (empty(e.target.value) && e.target.validity.valid) onClear!()
+            else if (!problemWith(e.target.value, min, max, whole)) onChange(Number(e.target.value))
           }}
         />
         {unit && <span className="unit">{unit}</span>}

@@ -19,7 +19,7 @@ from .engine import POLICIES
 from .export import export
 from .fixcost import PARTS as PARTS
 from .fixcost import cost
-from .fixes import GPU_GB, GROWTH, IDLE_AFTER, IDLE_RANGE, SHARE_RANGE, SMALL, Fixes, Settings, growth, window
+from .fixes import GPU_GB, GROWTH, IDLE_AFTER, IDLE_RANGE, SHARE_RANGE, SLOWER, SMALL, Fixes, Settings, growth, window
 from .importer import ImportProblem, RawLog, prepare
 from .job import Job
 from .jobcost import JobCosts
@@ -133,9 +133,11 @@ def read_ask(raw: dict) -> Ask:
         return tuple(pair)
 
     won_back, share = number("won_back", 0, 0.5, 0.03), number("share", 0, 1, 0.5)
+    given = raw.get("slower") is not None        # a number that someone gives is the only one used, even 1.2
     settings = Settings(
-        won_back, share, number("slower", 1, 3, 1.2), number("patience", 1, 10_000, 24),
-        None if raw.get("gpu_gb") is None else number("gpu_gb", 1, 100_000, None), number("fill", 0.1, 1, FILL),
+        won_back, share, number("slower", 1, 3, None) if given else SLOWER[0], () if given else SLOWER[1:],
+        number("patience", 1, 10_000, 24), None if raw.get("gpu_gb") is None else number("gpu_gb", 1, 100_000, None),
+        number("fill", 0.1, 1, FILL),
         ends("idle_range", won_back, 0.03, 0.5, IDLE_RANGE),
         ends("share_range", share, 0.5, 1, SHARE_RANGE),
     )
@@ -214,6 +216,16 @@ def sooner(x: float) -> str:
     return "no change" if round(x) == 0 else f"{abs(x):,.0f} h {'sooner' if x > 0 else 'later'}"
 
 
+def reach(totals: list[float]) -> str:
+    """Hours sooner or later over every slowdown tried, in words. Empty when they all say the same."""
+    low, high = round(min(totals)), round(max(totals))
+    if low == high:
+        return ""
+    words = (f"{low:,} to {high:,} h sooner" if low >= 0 else f"{-high:,} to {-low:,} h later" if high <= 0 else
+             f"{-low:,} h later to {high:,} h sooner")
+    return f"{words}, depending on how much sharing slows jobs"
+
+
 def hours(x: float) -> str:
     return f"{x * 60:.0f} min" if x < 1 else f"{x:,.1f} h"
 
@@ -268,7 +280,8 @@ class Diagnosis:
                 yield a + (b - a) * i / count, a + (b - a) * (i + 1) / count, n
 
     def steps(self) -> Iterator[tuple[int, int]]:
-        total, more = 0, len(self.jobs.tasks) if self.windows else 0
+        slowed = len(self.fixes.slowed)
+        total, more = 0, slowed + len(self.jobs.tasks) if self.windows else 0
         for n, total in self.fixes.steps():
             self.done = n
             yield n, total + more
@@ -276,8 +289,18 @@ class Diagnosis:
                 more = 0
                 if not self.match()["ok"]:
                     return
-        for n in self.jobs.steps() if more else ():     # after the ranking, so it never holds up the main answer
+        if not more:
+            return
+        # Both come after the ranking, so they never hold up the main answer.
+        for n in self.fixes.more_steps():
             yield total + n, total + more
+        for n in self.jobs.steps():
+            yield total + slowed + n, total + more
+
+    @property
+    def ranked(self) -> bool:
+        match = self.match()
+        return self.done >= len(self.fixes.tasks) or bool(match and not match["ok"])
 
     def _replay_helps(self) -> bool:
         """The replay matches, and there is a queue to look at."""
@@ -400,9 +423,16 @@ class Diagnosis:
         if before * 3600 / match["rows"][-1]["jobs"] < DELAY:
             return {"answer": "Hardly anyone waits in the replay, so there is no queue to fix.", "rows": [], "notes": []}
         rows, ends, failed = [], {}, match["failed"]
+        slowed = {k: totals.pop(k) for k in list(totals) if "@" in k}
         for key, x in totals.items():
             kind, _, guess = key.partition(" ")
             row = self._row(key if kind == "grow" else kind, now, x, failed)
+            if kind == "share":
+                row["slowed"] = [{"slower": s, **{k: r[k] for k in ("total_h", "gain", "cut", "weak")}} for s, r in [
+                    (self.fixes.settings.slower, row),
+                    *((float(k.partition("@")[2]), self._row(kind, now, y, failed)) for k, y in slowed.items()
+                      if self.fixes.all_slowed and k.startswith(f"{key}@"))]]
+                row["range"] = reach([y["total_h"] for y in row["slowed"]])
             if guess and kind != "grow":
                 ends.setdefault(kind, []).append(row | {"at": float(guess), "guess": GUESSED[kind].format(float(guess))})
             else:
@@ -508,7 +538,7 @@ class Diagnosis:
         if not self.fixes.known and "share" in kinds:
             low, high = s.share_range
             out.append(f"Sharing: {low:.0%} and {high:.0%} of the one-GPU jobs sharing are guesses, and so is that they run "
-                       f"{s.slower:g}x as long.")
+                       f"{s.slower:g}x as long.{self._others()}")
         if "idle" in totals:
             x = totals["idle"]
             out.append(
@@ -528,7 +558,7 @@ class Diagnosis:
             out.append(
                 f"Sharing: {s.share:.0%} of the {who} are put two to a GPU. They run {s.slower:g}x as long"
                 f"{', even when nobody joins them' if self.fixes.checked else ''}. "
-                f"That adds {x['extra'] / 3600:,.0f} hours of running."
+                f"That adds {x['extra'] / 3600:,.0f} hours of running.{self._others()}"
             )
         if "small" in totals:
             guess = "guessed from each user's earlier jobs" if self.ready.history_estimates else "taken from the time limits"
@@ -543,6 +573,11 @@ class Diagnosis:
         )
         return out
 
+    def _others(self) -> str:
+        """The slowdowns that do not rank."""
+        others = self.fixes.settings.slowdowns
+        return f" {' and '.join(f'{x:g}x' for x in others)} are replayed too, but do not change the ranking." if others else ""
+
     def _caution(self) -> str:
         new = [j for w in self.windows for j in w.jobs[w.warm :]]
         share = sum(j.runtime for j in new if j.gpus == 1) / sum(j.gpus * j.runtime for j in new)
@@ -556,8 +591,7 @@ class Diagnosis:
         )
 
     def view(self) -> dict:
-        match, total = self.match(), len(self.fixes.tasks)
-        ranked = self.done >= total or bool(match and not match["ok"])
+        match, ranked = self.match(), self.ranked
         finished = ranked and (self.jobs.done or not (match and self._replay_helps()))
         view = {
             "error": None,
@@ -622,7 +656,8 @@ def totals(r: dict, now: float) -> list[str]:
     """One fix: hours of waiting, of running, and of both."""
     more = lambda x: "no change" if round(x) == 0 else f"{abs(x):,.0f} h {'more' if x > 0 else 'less'}"
     stopped = f", {r['stopped']:,.0f} jobs stopped" if round(r["stopped"]) else ""
-    return [r["name"], more(r["waited_h"] - now), more(r["run_h"]) + stopped, sooner(r["total_h"])]
+    wide = f" ({r['range']})" if r.get("range") else ""
+    return [r["name"], more(r["waited_h"] - now), more(r["run_h"]) + stopped, sooner(r["total_h"]) + wide]
 
 
 def blocks(v: dict, name: str) -> list[tuple]:

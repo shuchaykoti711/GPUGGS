@@ -162,6 +162,7 @@ Fixes are ranked by gain. Only sharing adds running. A stopped idle job runs sho
 
 - Idle jobs: jobs over 2 hours are cut to 2 hours, in random order, until a share of the GPU time is won back: 1% and 6%, two guesses. With GPU use, exactly the jobs at 0% are cut.
 - Sharing: 10% and 75% of the one-GPU jobs, two guesses, count as half a GPU and run 1.2x as long. With GPU use, half of them, and only jobs under 20% of compute and memory.
+- How much sharing slows jobs is a guess. Sharing is replayed at 1.2x, 1.5x and 1.7x with the same random draws, and the range from worst to best is shown. Only 1.2x ranks. On `tests/logs/clean.txt`, half share, that is 368 h later to 106 h sooner. A number that someone gives is the only one used.
 - Sharing with peak memory in the log (`sharing.py`): jobs A and B fit when peak A + peak B <= 90% of the GPU's memory. This replaces the 20% of memory, and the 20% of compute stays. A job that fits beside no other one never shares. The replay puts jobs on real GPUs: a sharing job joins the fullest GPU it fits on, or takes a free one. On an 80 GB GPU the limit is 72 GB: 30 + 40 fits, 40 + 40 does not, and a 75 GB job cannot share.
 - Time limits: the estimate is the true run time.
 - More GPUs: 5% and 10%, rounded, at least 1.

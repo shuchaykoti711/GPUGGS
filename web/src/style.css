@@ -410,6 +410,8 @@ main.method { padding: 32px 32px 96px; font-size: 17px; line-height: 1.6; }
 .ranked i { height: 16px; min-width: 2px; width: calc(var(--part) * 100%); border-radius: 0 4px 4px 0; }
 .ranked b { font-variant-numeric: tabular-nums; }
 .ranked .cost small { display: block; }
+.ranked .range { grid-column: 2 / -1; }
+.stack td small { display: block; max-width: 30ch; margin-left: auto; white-space: normal; }
 .effort { margin: 10px 0 16px; max-width: 75ch; }
 .effort div { margin-top: 12px; }
 .effort dt { font-weight: 600; }
@@ -524,6 +526,7 @@ main.method { padding: 32px 32px 96px; font-size: 17px; line-height: 1.6; }
 @media (max-width: 560px) {
   .ranked li { grid-template-columns: minmax(0, 1fr) auto; }
   .ranked i { grid-column: 1 / -1; grid-row: 2; }
+  .ranked .range { grid-column: 1 / -1; }
   .split li { grid-template-columns: minmax(0, 1fr); }
   /* Each row becomes a short list, so no column hides off the side. */
   .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

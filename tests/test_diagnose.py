@@ -7,7 +7,7 @@ from logs import csv_text, history
 
 from gpuggs.bridge import Session, text_hash
 from gpuggs.cli import main
-from gpuggs.diagnose import PARTS, SHARING, change, read_ask, start
+from gpuggs.diagnose import PARTS, SHARING, change, reach, read_ask, start
 from gpuggs.importer import ImportProblem, read_log
 
 T = 1_767_225_600       # 2026-01-01
@@ -188,3 +188,55 @@ def test_sharing_says_whether_memory_was_checked():
     v = ask(peaks, 2, share=1, gpu_gb=200)
     assert v["fixes"]["memory"]["could"] == 5 and v["settings"]["gpu_gb"] == 200
     assert "gpu_gb must be" in ask(peaks, 2, gpu_gb=0)["error"] and "fill must be" in ask(peaks, 2, fill=2)["error"]
+
+
+# Sharing at every slowdown, docs/spec.md section 13
+
+def test_the_slowdown_range_leaves_the_ranking_alone():
+    """The same draws at 1.2x, 1.5x and 1.7x. Everything ranked is what 1.2 alone gives."""
+    default, typed = simulated(), simulated(slower=1.2)
+    plain = lambda v: [{k: x for k, x in r.items() if k not in ("slowed", "range")} for r in v["fixes"]["rows"]]
+    assert plain(default) == plain(typed) and default["fixes"]["answer"] == typed["fixes"]["answer"]
+    assert default["settings"]["slowdowns"] == [1.5, 1.7] and typed["settings"]["slowdowns"] == []
+    ends = lambda v: next(r for r in v["fixes"]["could"] if r["id"] == "share")["ends"]
+    for a, b in zip(ends(default), ends(typed), strict=True):
+        assert [x["slower"] for x in a["slowed"]] == [1.2, 1.5, 1.7] and [x["slower"] for x in b["slowed"]] == [1.2]
+        assert a["total_h"] == b["total_h"] == a["slowed"][0]["total_h"] and a["range"] and not b["range"]
+    for x in (1.5, 1.7):        # the same as typing that number, so only the slowdown differs
+        alone = ends(simulated(slower=x))
+        assert [e["total_h"] for e in alone] == [next(y["total_h"] for y in e["slowed"] if y["slower"] == x) for e in ends(default)]
+
+
+def test_the_extra_replays_come_after_the_ranking():
+    jobs, starts = history(days=60, load=.8)
+    s = Session()
+    s.read_log(csv_text(jobs, starts))
+    s.diagnose('{"gpus": 8}')
+    d = s._diagnosis
+    while not d.ranked:
+        s.diagnose_step()
+    assert not any("@" in key for key, _, _ in d.fixes.got) and not d.jobs.got
+    v = json.loads(s.diagnosed())
+    assert v["ranked"] and not v["finished"] and not any(e["range"] for r in v["fixes"]["could"] for e in r["ends"] if "range" in e)
+    for _ in d.fixes.slowed:
+        s.diagnose_step()
+    assert d.fixes.all_slowed and not d.jobs.got
+
+
+@pytest.mark.parametrize("totals, words", [
+    ([21534, 9000, 4627], "4,627 to 21,534 h sooner"), ([106, -179, -463], "463 h later to 106 h sooner"),
+    ([-106, -463], "106 to 463 h later"), ([0, -463], "0 to 463 h later"), ([106], ""), ([.2, -.3], "")])
+def test_the_range_says_when_the_low_end_is_later(totals, words):
+    assert reach(totals) == (words and f"{words}, depending on how much sharing slows jobs")
+
+
+def test_the_range_is_beside_sharing_everywhere(tmp_path, capsys):
+    jobs, starts = history(days=60, load=.8)
+    path = tmp_path / "jobs.csv"
+    path.write_text(csv_text(jobs, starts))
+    assert main(["diagnose", str(path), "--gpus", "8"]) == 0
+    assert capsys.readouterr().out.count("depending on how much sharing slows jobs") == 2       # the low and the high share
+    assert main(["diagnose", str(path), "--gpus", "8", "--slower", "1.2"]) == 0
+    assert "depending on" not in capsys.readouterr().out
+    v = simulated()
+    assert saved(v, "x", "md").count("depending on how much sharing slows jobs") == 2

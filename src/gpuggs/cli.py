@@ -181,6 +181,8 @@ def diagnose(args) -> None:
         for r in fixes["rows"]:
             print(f"  {r['name']:{wide}} {sooner(r['total_h']):>14}   {r['words']:18} {month.get(r['id'], 'a ceiling'):>16}   "
                   f"worse in {r['worse']}")
+            if r.get("range"):
+                print(f"    {r['range']}")
         print("  Hours are the change in total time from submit to finish, waiting plus running, over all jobs.")
         print(f"  {costs['line']}\n  {costs['note']}".rstrip())
         print("\nWho waits longer")
@@ -193,6 +195,8 @@ def diagnose(args) -> None:
                 print(f"  {r['name']}, about {month[r['id']]}")
                 for e in r["ends"]:
                     print(f"    {e['guess']}, a guess: {e['trade'] or e['words'] + ' waiting, ' + sooner(e['total_h'])}")
+                    if e.get("range"):
+                        print(f"      {e['range']}")
             print(f"  {fixes['measure']}\n")
         if trade := next((r["trade"] for r in fixes["rows"] if r["trade"]), ""):
             print(f"  Sharing: {trade}")
@@ -295,8 +299,9 @@ def _main(argv: list[str] | None) -> int:
     d.add_argument("--share", type=_numbers, metavar="LOW,HIGH",
                    help="one-GPU jobs that would share a GPU. One number or two (default: 0.5 when the log has GPU use, "
                         "else 0.1,0.75, which are guesses)")
-    d.add_argument("--slower", type=float, default=1.2, metavar="TIMES",
-                   help="how much longer a job runs when it shares (default: 1.2)")
+    d.add_argument("--slower", type=float, metavar="TIMES",
+                   help="how much longer a job runs when it shares. Only this number is then used (default: 1.2, and a range from "
+                        "1.2 to 1.7 beside it, which are guesses)")
     d.add_argument("--gpu-memory", type=float, metavar="GB",
                    help="memory of one GPU, to check that two jobs fit (default: from the log, or 80)")
     d.add_argument("--memory-fill", type=float, default=.9, metavar="SHARE",

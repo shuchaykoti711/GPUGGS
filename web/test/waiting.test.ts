@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import line from '../src/generated/examples/example-line.json'
 import full from '../src/generated/examples/example-full.json'
 import { chosenPart } from '../src/importer'
-import { current, readBackup, WAITING, waitingAsk, waitingKey, type Pool } from '../src/pools'
+import { current, readBackup, typedSlower, WAITING, waitingAsk, waitingKey, type Pool, type Waiting } from '../src/pools'
 import { EXAMPLE } from '../src/useEngine'
 import { hasStarts } from '../src/waiting'
 import type { Diagnosed } from '../src/types'
@@ -31,6 +31,17 @@ test('a new setting or another log asks again, and a described pool has nothing 
   expect(waitingAsk(pool({ waiting: { ...WAITING, slower: 1.5 } }))).not.toBe(ask)
   expect(waitingKey('one', ask)).not.toBe(waitingKey('two', ask))
   expect(waitingAsk(pool({ scenario: EXAMPLE }))).toBeNull()
+})
+
+test('a typed slowdown is told from the default, and a saved 1.2 is the default', () => {
+  const sent = (waiting?: Partial<Waiting>) => JSON.parse(waitingAsk(pool(waiting ? { waiting: { ...WAITING, ...waiting } } : {}))!)
+  expect([sent().slower, sent({}).slower, sent({ slower: 1.2 }).slower]).toEqual([null, null, null])
+  expect([sent({ slower: 1.5 }).slower, sent({ slower: 1.2, slower_typed: true }).slower]).toEqual([1.5, 1.2])
+  expect(sent({ slower: 1.2, slower_typed: true })).not.toHaveProperty('slower_typed')
+  const kept = (waiting: Waiting) => readBackup(backup(pool({ waiting }))).pools[0].waiting!
+  expect(kept({ ...WAITING, slower: 1.2, slower_typed: true })).toEqual({ ...WAITING, slower: 1.2, slower_typed: true })
+  const old = { before: [], won_back: .03, share: .5, slower: 1.2 }       // as older builds wrote it
+  expect([typedSlower(kept(old)), typedSlower(kept({ ...old, slower: 1.7 }))]).toEqual([null, 1.7])
 })
 
 test('the tabs need a log with start times', () => {

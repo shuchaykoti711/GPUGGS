@@ -124,6 +124,8 @@ export interface Fix {
   run_h: number; total_h: number; gain: number; later: boolean; stopped: number; hurt: Hurt
   /** GPUs added, and what sharing saves and adds. */
   add?: number; trade?: string
+  /** For sharing: the worst and the best of every slowdown tried, in words. Empty until all are replayed. */
+  range?: string
   /** Uses true run times, which nobody knows beforehand. */
   hindsight?: boolean
   /** For a new job order: who waits longer, and whether big jobs would by over 25%. */

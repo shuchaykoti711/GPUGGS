@@ -23,6 +23,7 @@ SMALL = 20                   # percent of compute and of memory below which a jo
 GPU_GB = 80                  # memory of one GPU, assumed when neither the log nor the person says
 IDLE_DRAWS, SHARE_DRAWS = 20, 5
 GROWTH = (.05, .10)
+SLOWER = (1.2, 1.5, 1.7)     # guesses at how much longer a job runs when it shares. Only the first one ranks
 SHARE_RANGE, IDLE_RANGE = (.10, .75), (.01, .06)     # low and high guesses, for a log without GPU use
 LONGER = 60                  # seconds more than before that count as waiting longer
 Usage = tuple[float, float | None]      # percent of compute and of memory a job used
@@ -43,7 +44,8 @@ class Window:
 class Settings:
     won_back: float = .03           # share of GPU time won back by stopping idle jobs, when use is unknown
     share: float = .5               # share of the one-GPU jobs that may share which do
-    slower: float = 1.2             # how much longer a job runs when it shares
+    slower: float = SLOWER[0]       # how much longer a job runs when it shares
+    slowdowns: tuple[float, ...] = ()       # more guesses at that, replayed after the ranking
     patience: float = 24            # hours after which a job goes ahead of the smallest
     gpu_gb: float | None = None     # memory of one GPU. None takes it from the log, or GPU_GB
     fill: float = FILL              # part of it that two jobs may use together
@@ -188,6 +190,9 @@ class Fixes:
         self.hurt: dict[tuple[str, int], Hurt] = {}         # (fix, draw), over all periods
         self.before: dict[int, array] = {}                  # period -> waits now, in seconds
         self.tasks = self._plan()
+        # Sharing once more at each other slowdown, such as "share 0.1@1.5". Never ranked.
+        self.slowed = [(f"{fix}@{x:g}", draw, k) for x in self.settings.slowdowns
+                       for fix, draw, k in self.tasks if fix.startswith("share")]
 
     def _plan(self) -> list[tuple[str, int, int]]:
         new = [(w, i) for w in self.windows for i in range(w.warm, len(w.jobs))]
@@ -233,6 +238,16 @@ class Fixes:
             self.got[fix, draw, k] = self._run(fix, draw, self.windows[k], k)
             yield n, len(self.tasks)
 
+    def more_steps(self) -> Iterator[int]:
+        """Sharing at the other slowdowns. Run it after steps, so it never holds up the ranking."""
+        for n, (fix, draw, k) in enumerate(self.slowed, 1):
+            self.got[fix, draw, k] = self._run(fix, draw, self.windows[k], k)
+            yield n
+
+    @property
+    def all_slowed(self) -> bool:
+        return all(x in self.got for x in self.slowed)
+
     def _count(self, fix: str, draw: int, w: Window, k: int, got: Sequence[float], stopped: int = 0) -> tuple[float, float]:
         """Note who waits longer. Returns hours waited by one-GPU jobs and by the rest."""
         new, h = got[w.warm:], self.hurt.setdefault((fix, draw), Hurt())
@@ -251,10 +266,13 @@ class Fixes:
     def _run(self, fix: str, draw: int, w: Window, k: int) -> tuple[tuple[float, float], float]:
         """Hours waited, and what the fix adds: seconds of running, GPU-seconds won back, or GPUs."""
         jobs, gpus, policy, extra, stopped = w.jobs, w.gpus, self.policy, 0.0, 0
-        kind, _, guess = fix.partition(" ")
-        settings, rng = self.settings, Random(f"{self.seed} {kind} {draw} {k}")       # the same draws for a low and a high guess
+        name, _, slower = fix.partition("@")
+        kind, _, guess = name.partition(" ")
+        settings, rng = self.settings, Random(f"{self.seed} {kind} {draw} {k}")       # the same draws for every guess
         if guess and kind != "grow":
             settings = replace(settings, **{"won_back" if kind == "idle" else "share": float(guess)})
+        if slower:
+            settings = replace(settings, slower=float(slower))
         if fix in ("small", "small_known"):
             got = smallest_first(jobs, gpus, self.settings.patience * 3600, known=fix == "small_known").waits
         elif kind == "share" and w.peaks is not None:
@@ -289,7 +307,7 @@ class Fixes:
     def totals(self) -> dict[str, dict]:
         """For each fix with at least one finished draw: hours waited now and after, and the draws' low and high."""
         out, n = {}, len(self.windows)
-        for fix in dict.fromkeys(f for f, _, _ in self.tasks):
+        for fix in dict.fromkeys(f for f, _, _ in self.tasks + self.slowed):
             draws = [d for d in range(IDLE_DRAWS) if all((fix, d, k) in self.got for k in range(n))]
             if not draws:
                 continue

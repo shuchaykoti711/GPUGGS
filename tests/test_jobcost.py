@@ -58,7 +58,10 @@ def test_the_main_answer_comes_first():
         if v["ranked"] and not v["finished"]:
             early = early or v
     done = json.loads(s.diagnosed())
-    assert early["fixes"] == done["fixes"] and not early["one_job"]["line"]
+    later = ("slowed", "range")         # how much sharing slows jobs is replayed after the ranking
+    ranked = lambda x: ({k: ranked(y) for k, y in x.items() if k not in later} if isinstance(x, dict) else
+                        [ranked(y) for y in x] if isinstance(x, list) else x)
+    assert ranked(early["fixes"]) == ranked(done["fixes"]) and not early["one_job"]["line"]
     assert done["finished"] and done["one_job"]["line"]
     page = s.why_report(json.dumps({"view": done, "name": "x", "form": "html"}))
     assert "What one job cost everyone else" in page and "u0" not in json.dumps(done["one_job"])

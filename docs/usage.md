@@ -85,7 +85,7 @@ A pool with a log that has start times opens on **Why we wait**. It splits past 
 | `--before 2026-05-10=56` | The pool had 56 GPUs before that date. Can be repeated |
 | `--won-back 0.01,0.06` | GPU time held by idle jobs, when the log has no GPU use. A low and a high guess, or one number |
 | `--share 0.1,0.75` | One-GPU jobs that would share a GPU. A low and a high guess, or one number. With GPU use in the log, one number, 0.5 to start |
-| `--slower 1.2` | How much longer a shared job runs |
+| `--slower 1.5` | How much longer a shared job runs. Only this number is then used, even 1.2. Without it, 1.2 ranks, and 1.5 and 1.7 are replayed too, to show a range beside sharing |
 | `--gpu-memory 80` | Memory of one GPU in GB. Taken from Jobstats when it is there |
 | `--memory-fill 0.9` | Part of that memory two jobs may use together, at their peaks |
 | `--patience 24` | With smallest jobs first, hours after which a job goes ahead of all others |

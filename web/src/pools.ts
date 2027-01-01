@@ -22,12 +22,14 @@ export interface Saved { id: string; view: View; results: string | null; scenari
 interface Log { id: string; file: File }
 
 /** What the diagnosis assumes, and the sizes the pool had before some dates. */
-export interface Waiting { before: [string, number][]; won_back: number; share: number; slower: number; /** Hours after which a job goes ahead of smaller ones. */ patience?: number; /** Memory of one GPU in GB, when it is not the one in the log. */ gpu_gb?: number; /** Part of it two jobs may use together. */ fill?: number; /** Low and high guesses for a log without GPU use. Missing means the engine's own. */ share_range?: [number, number]; idle_range?: [number, number] }
+export interface Waiting { before: [string, number][]; won_back: number; share: number; slower: number; /** Someone typed slower, even if it is 1.2. Older builds did not keep this. */ slower_typed?: true; /** Hours after which a job goes ahead of smaller ones. */ patience?: number; /** Memory of one GPU in GB, when it is not the one in the log. */ gpu_gb?: number; /** Part of it two jobs may use together. */ fill?: number; /** Low and high guesses for a log without GPU use. Missing means the engine's own. */ share_range?: [number, number]; idle_range?: [number, number] }
 export const WAITING: Waiting = { before: [], won_back: .03, share: .5, slower: 1.2, patience: 24 }
+/** How much longer a shared job runs, if someone gave a number. A saved 1.2 without the mark is the old default. */
+export const typedSlower = ({ slower, slower_typed }: Waiting) => (slower_typed || slower !== WAITING.slower ? slower : null)
 /** A finished diagnosis. key names the log, the settings and the engine it came from. */
 export interface Diagnosis { id: string; key: string; view: Diagnosed }
-export const waitingAsk = ({ scenario: s, waiting = WAITING }: Pick<Pool, 'scenario' | 'waiting'>) => (s.workload.kind !== 'import' ? null
-  : JSON.stringify({ gpus: s.pool.gpus, policy: s.pool.policy, partition: s.workload.partition ?? null, gpu_type: s.workload.gpu_type ?? null, no_slices: s.workload.no_slices === true, ...WAITING, ...waiting }))
+export const waitingAsk = ({ scenario: s, waiting: { slower_typed, ...waiting } = WAITING }: Pick<Pool, 'scenario' | 'waiting'>) => (s.workload.kind !== 'import' ? null
+  : JSON.stringify({ gpus: s.pool.gpus, policy: s.pool.policy, partition: s.workload.partition ?? null, gpu_type: s.workload.gpu_type ?? null, no_slices: s.workload.no_slices === true, ...WAITING, ...waiting, slower: typedSlower({ ...WAITING, ...waiting, slower_typed }) }))
 export const waitingKey = (hash: string, ask: string) => `${ENGINE}|${hash}|${ask}`
 export const current = ({ key }: Diagnosis) => key.startsWith(`${ENGINE}|`)
 /** A result from an earlier version is not shown. The inputs and the log stay, and opening the pool works it out again. */
@@ -163,7 +165,7 @@ export function readBackup(text: string): Backup {
   const within = (x: unknown, low: number, high: number) => (typeof x === 'number' && x >= low && x <= high ? x : damaged())
   const waiting = (x: Waiting): Waiting => ({
     before: Array.isArray(x?.before) && x.before.length <= 50 ? x.before.map(([date, n]) => [/^\d{4}-\d\d-\d\d$/.test(word(date)) ? date : damaged(), within(n, 1, 100_000)]) : damaged(),
-    won_back: within(x.won_back, 0, .5), share: within(x.share, 0, 1), slower: within(x.slower, 1, 3), ...(x.patience !== undefined && { patience: within(x.patience, 1, 10_000) }),
+    won_back: within(x.won_back, 0, .5), share: within(x.share, 0, 1), slower: within(x.slower, 1, 3), ...(x.slower_typed === true && { slower_typed: true as const }), ...(x.patience !== undefined && { patience: within(x.patience, 1, 10_000) }),
     ...(x.gpu_gb !== undefined && { gpu_gb: within(x.gpu_gb, 1, 100_000) }), ...(x.fill !== undefined && { fill: within(x.fill, .1, 1) }),
     ...(x.share_range !== undefined && { share_range: pair(x.share_range, 1) }), ...(x.idle_range !== undefined && { idle_range: pair(x.idle_range, .5) }),
   })
