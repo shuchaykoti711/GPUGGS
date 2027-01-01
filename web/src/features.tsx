@@ -10,7 +10,7 @@ import type { View } from './types'
 
 const LAB = example.view as unknown as View
 /** Fixing, renting and buying in the example lab, with an hour worth $1. */
-export const WAYS = LAB.ways![gridIndex(LAB, 1)]
+const WAYS = LAB.ways![gridIndex(LAB, 1)]
 /** Percent of the waiting in the Blocked line example when too few GPUs were free. A test checks it against that example. */
 export const SHORT = 37
 const colors = assignColors({}, LAB.options)

@@ -250,5 +250,5 @@ Readings chosen where the spec left room, newest section last.
 
 ## Calmer pages (31 December 2026)
 - The owner found the pages overwhelming. The details are folded, and no rule or number changed.
-- One layout on every page felt repetitive, and the home page hid most features. So the home page shows every feature in a rack, and each page has the layout that suits it: a list beside the chosen example, an article for research, a form beside its answer for Pick a model, the map first for Balancing models.
+- One layout on every page felt repetitive, and the home page hid most features. So the home page keeps its first design, with every feature in a rack where the list of tools was, and each other page has the layout that suits it: a list beside the chosen example, an article for research, a form beside its answer for Pick a model, the map first for Balancing models.
 - What keeps someone from misreading an answer stays open: the assumption, whether it holds up, what was not compared, and the warning before sharing GPUs.

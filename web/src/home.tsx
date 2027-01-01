@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { download, hours, money, percent, smallEnough, when } from './format'
 import { exampleUrl, LEAD, logUrl } from './examples'
-import { Features, WAYS } from './features'
+import { Features } from './features'
 import { Welcome } from './first'
 import { pressedEarly, settle } from './handover'
-import { OneWait, Ranges, Star } from './how'
+import { HowShort, Star } from './how'
 import { chosenPart, Command, MatchColumns, NOT_MODELED, WhichJobs } from './importer'
 import { HOUR_HELP, NumberField } from './inputs'
 import { PICKS } from './pick'
@@ -12,7 +12,7 @@ import { fixFirst, headline, type Pools } from './pools'
 import { PugOnRack } from './pug'
 import type { LogInfo, Scenario } from './types'
 import { ENGINE, EXAMPLE, type Engine } from './useEngine'
-import { Bars, Button, buttonClass, Choice, Input, Pick, RadioGroup, RadioItem, Step } from './ui'
+import { Button, buttonClass, Choice, Input, RadioGroup, RadioItem } from './ui'
 
 const TryExamples = () => <p className="no-data">Don't have any data? <a href="#examples">Simulate with examples</a></p>
 
@@ -48,12 +48,41 @@ export function Home({ store }: { store: Pools }) {
       setMessage({ text: said.filter(Boolean).join(' ') })
     } catch (e) { setMessage({ text: (e as Error).message, bad: true }) }
   }
+  const paths = <>
+    <div className="entries">
+      <section aria-labelledby="cluster-title">
+        <h2 id="cluster-title">I run or study a shared cluster</h2>
+        <p>Load a Slurm or CSV job log. See why jobs waited, then which fix would help most.</p>
+        <a href="#new/log">Load a job log</a>
+      </section>
+      <section aria-labelledby="lab-title">
+        <h2 id="lab-title">Our startup shares a few GPUs</h2>
+        <p>No log needed. Enter GPUs, people, how busy and a typical job length. Compare fixing the queue, renting and buying in dollars a month.</p>
+        <a href="#new">Enter a few numbers</a>
+        <button className="link" onClick={() => void open('example-lab', 'overview')}>See a made-up startup lab</button>
+      </section>
+      <section aria-labelledby="solo-title">
+        <h2 id="solo-title">I run models at home</h2>
+        <p>Find out which model to run on a big batch of tasks, and if you have tested enough to choose.</p>
+        <a href={`#pick/${PICKS[0].id}`}>Which model should you run?</a>
+      </section>
+    </div>
+    <Features />
+  </>
   return (
     <main className="home">
       {first && <>
         <Welcome opening={opening} open={() => void open(LEAD, 'why')} />
-        <Features />
-        <Start open={open} opening={opening} />
+        {paths}
+        <section aria-labelledby="do-title">
+          <h2 id="do-title">With your own GPUs</h2>
+          <ol className="steps">
+            <li>Load a Slurm or CSV job log with start times. No log? Enter how many GPUs you share and how busy they are.</li>
+            <li>See why jobs waited. Then your own jobs are replayed with one change at a time, and the fixes are ranked.</li>
+            <li>Compare what fixing, renting and buying cost. Change any number and it runs again.</li>
+          </ol>
+          <TryExamples />
+        </section>
       </>}
       {(!first || pools.length > 1) && <section aria-labelledby="pools-title">
         <div className="bar">
@@ -78,7 +107,7 @@ export function Home({ store }: { store: Pools }) {
           </ul>
         )}
       </section>}
-      {!first && <Features />}
+      {!first && paths}
       {latest.length > 0 && !first && (
         <section aria-labelledby="recent-title">
           <h2 id="recent-title">Recent results</h2>
@@ -92,49 +121,26 @@ export function Home({ store }: { store: Pools }) {
           </ul>
         </section>
       )}
-      <Step title="Your data" short="Everything is saved in this browser and nowhere else. Clearing its site data erases it, so keep a backup file." picture={<>
+      {first && <HowShort />}
+      <section aria-labelledby="data-title">
+        <h2 id="data-title">Your data</h2>
+        <p className="note">
+          Your pools, results, job logs, model comparison and model test are saved in this browser, on this computer. G-PUGGs has no server, accounts or
+          tracking, so nobody else can see them, including whoever made the app. Deleting a pool erases its results, history and
+          job log.
+        </p>
+        <p className="note">Clearing this browser's site data also erases everything, so keep a backup file. Backups leave out job logs.
+        </p>
+        <p className="note">Saved work belongs to this web address, {location.host}. It does not follow to another address, browser or computer. Back up here and restore there.</p>
         <div className="row">
           <Button onClick={() => download(`gpuggs-backup-${new Date().toISOString().slice(0, 10)}.json`, 'application/json', store.backup())}>Back up</Button>
           <label className={buttonClass()}>Restore a backup<input type="file" accept=".json,application/json" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = '' }} /></label>
         </div>
-        <p className="note">Backups leave out job logs.</p>
         {message && <p className={message.bad ? 'problem' : ''} role={message.bad ? 'alert' : 'status'}>{message.text}</p>}
-      </>}>
-        <p>
-          That covers your pools, results, job logs, model comparison and model test. G-PUGGs has no server, accounts or tracking, so nobody
-          else can see them, including whoever made the app. Deleting a pool erases its results, history and job log.
-        </p>
-        <p>Saved work belongs to this web address, {location.host}. It does not follow to another address, browser or computer. Back up here and restore there.</p>
-      </Step>
+      </section>
+      {!first && <HowShort />}
       <Star />
     </main>
-  )
-}
-
-const STARTS = [['log', 'A job log'], ['few', 'A few numbers'], ['models', 'Models to choose from']] as const
-/** One way in for each kind of visitor. */
-function Start({ open, opening }: { open: (id: string, tab: string) => Promise<void>; opening: boolean }) {
-  const [have, setHave] = useState<(typeof STARTS)[number][0]>('log')
-  return (
-    <Step title="With your own numbers" short="Start from what you have. You can change any number later and it runs again." picture={<>
-      <Pick label="I have" options={STARTS} value={have} onChange={setHave} />
-      {have === 'log' && <>
-        <p>Load a Slurm or CSV job log. Each wait is split in two, and then the same jobs are replayed with one thing changed at a time.</p>
-        <OneWait />
-        <div className="go"><a className={buttonClass()} href="#new/log">Load a job log</a></div>
-      </>}
-      {have === 'few' && <>
-        <p>No log needed. Enter GPUs, people, how busy they are and a typical job length. Fixing the queue, renting and buying are compared in dollars a month.</p>
-        <Bars most={Math.max(...WAYS.map((x) => x.gain ?? 0))} rows={WAYS.map((x) => ({ name: x.option ?? x.name, part: x.gain ?? 0, text: x.gain === null ? 'nothing to gain' : `${money(x.gain)} a month` }))} />
-        <p className="note">What each could gain in the made-up example lab, after its cost, when one hour sooner is worth $1.</p>
-        <div className="go"><a className={buttonClass()} href="#new">Enter a few numbers</a><button className="link" disabled={opening} onClick={() => void open('example-lab', 'overview')}>See a made-up startup</button></div>
-      </>}
-      {have === 'models' && <>
-        <p>Find out which model to run on a big batch of tasks, and if you have tested enough to choose.</p>
-        <Ranges />
-        <div className="go"><a className={buttonClass()} href={`#pick/${PICKS[0].id}`}>Which model should you run?</a><a href="#models">Split work between two models</a></div>
-      </>}
-    </>} />
   )
 }
 

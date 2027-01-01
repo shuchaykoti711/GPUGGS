@@ -1,6 +1,7 @@
 import { SOURCE } from './first'
 import { percent } from './format'
 import { PICKS } from './pick'
+import { buttonClass } from './ui'
 export type Bar = { name: string; from: number; to: number; gpu: number; gpus: number }
 const HOUR = 18, ROW = 17
 
@@ -56,7 +57,7 @@ export const Apart = () => <p className="note">G-PUGGs is a separate project. No
 export const Star = () => <p className="star">If you like this, <Out to={SOURCE}>star it on GitHub</Out>.</p>
 
 /** One job's wait, cut in two. A drawing, so it has no numbers. */
-export const OneWait = () => (
+const OneWait = () => (
   <figure className="one-wait">
     <div className="split-bar" role="img" aria-label="A wait has two parts: first too few GPUs were free, then enough were free and the job still waited."><i className="swatch short" /><i className="swatch free" /></div>
     <div className="ends"><span>Submitted</span><span>Started</span></div>
@@ -76,4 +77,78 @@ export const Ranges = () => (
     ))}
     <figcaption>Made-up scores. When the ranges overlap this much, the scores alone cannot say which model is better.</figcaption>
   </figure>
+)
+
+const A = { name: 'A', from: 0, to: 10, gpu: 0, gpus: 3 }, B = { name: 'B', from: 10, to: 15, gpu: 0, gpus: 4 }
+const PLANS: [string, Bar[]][] = [
+  ['First come, first served', [A, B, { name: 'C', from: 15, to: 21, gpu: 3, gpus: 1 }]],
+  ['Backfill', [A, B, { name: 'C', from: 2, to: 8, gpu: 3, gpus: 1 }]],
+]
+/** The worked example from docs/engine.md: three jobs on four GPUs under two schedulers. */
+const Schedules = () => (
+  <figure className="schedules">
+    {PLANS.map(([title, bars]) => <div key={title}><p>{title}</p><Schedule title={title} bars={bars} /></div>)}
+    <figcaption>
+      Four GPUs, hours along the bottom. A holds three GPUs until hour 10 and B needs all four. In strict order C waits until
+      hour 15 while one GPU sits idle. Backfill starts C at hour 2, since it ends at 8 and B can still start at 10.
+    </figcaption>
+  </figure>
+)
+
+/** The short version, under the opening sentence. */
+export const HowShort = () => (
+  <section className="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it works</h2>
+    <div className="beside">
+      <div>
+        <h3>Why jobs waited</h3>
+        <p>
+          From your log, each wait is split in two: the time when too few GPUs were free, and the time when enough were. Then the
+          same jobs are replayed with one thing changed at a time, and the fixes are ranked.
+        </p>
+        <p>If the plain replay is more than 2x off what happened, no savings are shown.</p>
+      </div>
+      <OneWait />
+    </div>
+    <div className="order">
+      <h3>The same jobs in a different order</h3>
+      <Schedules />
+    </div>
+    <div>
+      <h3>Fix, rent or buy</h3>
+      <ol className="stages">
+        <li><b>Simulate the queue</b> The clock jumps from one job arrival or finish to the next. Each job takes all its GPUs at once and keeps them until it ends.</li>
+        <li><b>Repeat it 60 times</b> Each run covers 14 months, and the first two only fill the queue. Every option gets the same 60 job histories.</li>
+        <li><b>Add the prices last</b> Change a price or the value of an hour, and the answer updates without a new simulation.</li>
+      </ol>
+      <p className="sum-line"><span>hours saved × value of an hour</span> <span>− cost a month</span> <span>= what you gain</span></p>
+    </div>
+    <div className="beside">
+      <div>
+        <h3>Which model should you run?</h3>
+        <p>
+          A test score is only a sample. The best plan is worked out at the low, measured and high end of every range. If it never
+          changes, you have tested enough.
+        </p>
+        <Ranges />
+      </div>
+      <div>
+        <h3>Balancing models</h3>
+        <p>What one task is worth on each model:</p>
+        <dl className="tally">
+          <div><dt>Value of the finished work × how often it succeeds</dt><dd>+</dd></div>
+          <div><dt>Running it</dt><dd>−</dd></div>
+          <div><dt>Reviewing it</dt><dd>−</dd></div>
+          <div><dt>Failures</dt><dd>−</dd></div>
+        </dl>
+        <p>The solver then finds the split of tasks that is worth the most within your tasks, energy, money and machine time.</p>
+      </div>
+    </div>
+    <p><a className={buttonClass('normal', 'large')} href="#how">Read the full method</a></p>
+    <div className="cited">
+      <h3>Sources</h3>
+      <Sources />
+      <Apart />
+    </div>
+  </section>
 )
